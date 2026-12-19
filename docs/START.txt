@@ -13,7 +13,9 @@ Snowberry · 雪美的草莓指针
   或独立的 Strawberry 草莓工具图案，画面中就只有一只雪美。
 
 想看每一个动作
-  直接打开 index.html 浏览离线工作室，可切换服装、逐帧查看、制作自己的指针组合。
+  解压 Snowberry-Preview.zip，打开里面的 index.html，试试跟随、急停、连击和换装。
+  在动作图鉴的“指针状态”里选像素尺寸，移动鼠标，在深浅背景上试用实际指针。
+  打开总目录的 index.html 浏览离线工作室，可切换服装、逐帧查看、制作自己的指针组合。
   打开 model.html 查看三维模型和指针片段。打开 .blend 查看全部 42 个动作标记。
   Snowberry-Maker.html 可把你自己的透明图像制作成 Windows 指针。
   Snowberry-CursorKit.zip 是独立工具包。

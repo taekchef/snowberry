@@ -257,7 +257,7 @@ def cover(end=False):
     if end:
         pill(bg,(540,348),'草莓装   ×   雏菊毛衣',35,fg=MINT,bg=WHITE,pad=38)
     else:
-        pill(bg,(540,368),'32 款 3D 动态鼠标指针',36,fg=BERRY,bg=WHITE,pad=38)
+        pill(bg,(540,368),'32 款动态指针  ·  10 种跟随反应',36,fg=BERRY,bg=WHITE,pad=38)
     put(bg,'stage.webp',1272,(540,800))
     if end:
         shadow(bg,366,1091,276)
@@ -266,11 +266,11 @@ def cover(end=False):
         shadow(bg,540,1090,360)
     scallop(bg,1177,34)
     if end:
-        write(bg,(540,1250),'动态指针包  ·  3D 动作图鉴  ·  制作工具源码',38)
+        write(bg,(540,1250),'桌面跟随  ·  动态指针  ·  开源工具',38)
         write(bg,(540,1340),NOTICE,25,SOFT,bold=False)
     else:
-        write(bg,(540,1250),'17 个系统位置    +    15 个应用扩展',40)
-        write(bg,(540,1340),'Windows   /   动态 ANI   ·   静态 CUR',30,SOFT)
+        write(bg,(540,1250),'草莓装和雏菊毛衣，今天穿哪一套？',40)
+        write(bg,(540,1340),'Windows   ·   macOS   ·   Linux',30,SOFT)
     return bg
 
 
@@ -480,7 +480,7 @@ def album(out):
                                 fill=['#ebf0f4','#faf0e5','#ffece6'][i])
             shadow(grid,x,y+122,171)
             center(grid,model_image(key,angle,274),(x,y-6))
-    write(grid,(540,1362),'网格仅显示部分边线。完整模型与 32 段动作保留在 Blender 文件中。',24,SOFT,bold=False)
+    write(grid,(540,1362),'网格仅显示部分边线。完整模型与 42 段动作保留在 Blender 文件中。',24,SOFT,bold=False)
     write(grid,(540,1409),NOTICE,20,SOFT,bold=False)
     save(grid,'04-Model')
     # Include a close view of the alternate sweater and flowers.

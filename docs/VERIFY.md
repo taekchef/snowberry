@@ -50,9 +50,35 @@ python companion/windows/build.py --pointers build/pointer --smoke
 python tests/companion_win.py --zip dist/Snowberry-Companion-Windows.zip --pointers build/pointer
 python companion/linux/build.py --pointers dist/Snowberry-Pointers-Linux.tar.gz
 python companion/linux/test_motion.py
+python companion/linux/check_package.py dist/Snowberry-Companion-Linux.tar.gz --build build --pointers dist/Snowberry-Pointers-Linux.tar.gz
 python companion/macos/build.py --pointers dist/Snowberry-Pointers-macOS.zip
 python companion/macos/check.py --pointers dist/Snowberry-Pointers-macOS.zip
 ```
+
+可用 `python make.py pointers companions` 一次生成三种配套工具和跟随程序。Windows 编译器和资源编译器可分别用环境变量 `MINGW_CC` 和 `MINGW_WINDRES` 指定。要运行单独的 Windows 本机测试程序，请使用上面的 `--smoke`。
+
+## 官网与离线试用
+
+完成 `reactions`、`render`、`windows` 后执行以下命令。
+
+```sh
+python make.py homepage
+```
+
+`build/homepage/` 是静态网页目录。图鉴按需加载 WebP 图集，换装、跟随和转台在浏览器本地运行。相同的静态内容也会打包到 `dist/Snowberry-Preview.zip`。完整解压后直接打开 `index.html`，离线版本不依赖服务器或 ES 模块加载。下载和参考链接需要联网。重新部署到自己的域名时，请同步更新 `site/index.html` 的分享图片地址及 `site/app.js` 的下载地址。
+
+构建会比对动作图集与原始渲染帧的透明通道，并校验两套造型、32 款指针、四档尺寸的 10,880 帧像素和落点。单独验证可使用以下命令。
+
+```sh
+python tests/check_homepage.py build/homepage --cache build --build build
+python tests/site_motion.py --chrome /usr/bin/chromium
+npm install --prefix build/ui --ignore-scripts --no-save linkedom@0.18.12
+NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage
+```
+
+第一项加 `--dist dist` 可核对三个平台的六个下载包与源码包的校验值。第二项使用合成图测试变速、转向、点按、镜像同帧、暂停和慢加载。第三、四项是可选的界面逻辑测试，使用 Node.js 22.7 以上版本，在离线 DOM 中点击 84 种动作和服装组合、试用每个尺寸和落点。可把最后一个参数换为解压出的离线预览目录复测。
+
+只有改动页面代码时，可用 `python site/build.py --pages-only` 快速更新已有的 `build/homepage/`。更新了姿态或衣服时要完整重建。重新生成分享图片用 `python src/cover.py`。
 
 ## 离线工作室与动画试片
 

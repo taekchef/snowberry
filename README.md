@@ -2,7 +2,7 @@
 
 轻轻挪动鼠标，雪美迈着小碎步。甩快一点，她会把两只爪子收在身后跑起来。突然停下，她睁圆眼睛，晃一下才站稳。
 
-[下载与版本记录](https://github.com/taekchef/snowberry/releases) · [动作索引](docs/ACTIONS.md) · [制作自己的指针](docs/ENGINE.md) · [造型与动作参考](docs/REFERENCES.md)
+[跟随动作短片](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Motion.mp4) · [X11 虚拟桌面实录](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-X11.mp4) · [动作索引](docs/ACTIONS.md) · [造型与动作参考](docs/REFERENCES.md)
 
 ![雏菊毛衣与草莓装的六种表情，包含眨眼、看书、送心、惊讶、用力和打盹](docs/expressions.png)
 
@@ -35,6 +35,13 @@ Windows 包包含 17 个系统位置和 15 个可选工具。Linux 有 32 个基
 
 ## 自己动手
 
+源代码在 `main`，预编译文件按版本放在 [downloads 分支](https://github.com/taekchef/snowberry/tree/downloads/v3.0.0)。只取源码可以用下面的命令。
+
+```sh
+git clone --single-branch --branch main https://github.com/taekchef/snowberry.git
+cd snowberry
+```
+
 ### 用自己的角色
 
 [Cursor Kit](docs/ENGINE.md) 可单独使用。用原创的小草莓示例生成一个 Windows 动态指针，只需 Python 3.10 或更新版本，无需 Blender。
@@ -50,6 +57,8 @@ python tests/validate.py build/windows --partial
 
 ### 从三维模型构建
 
+想直接看动作曲线，可以下载 [草莓装 Blender 工程](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry.blend) 或 [雏菊毛衣 Blender 工程](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Daisy.blend)。两套造型也可导入支持 glTF 动画的工具，选择 [草莓装 GLB](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry.glb) 或 [雏菊毛衣 GLB](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Daisy.glb)。
+
 建议使用 Blender 4.3.2 和 Python 3.12。依赖安装在虚拟环境中，确保 `blender` 可在命令行使用，或传入 `--blender` 的完整路径。建模、服装、表情、图鉴、花和蝴蝶均由代码生成。
 
 ```sh
@@ -64,7 +73,9 @@ python make.py windows linux macos
 - Blender 的 Cycles 在 CPU 上渲染全部帧需要较长时间。只试一套可加 `--outfit berry`。未安装 Open Image Denoise 时，可以只安装 `requirements.txt` 并传入 `--no-denoise`。改动模型后请用新的 `--build` 目录，避免 `--resume` 复用旧画面。
 - 原生格式共享同一批像素和点击位置。先构建 `windows`，再运行 `linux` 和 `macos`。生成文件默认在 `dist/`，各平台导出可在同一台机器上完成。
 
-快速查阅 [构建与验证](docs/VERIFY.md)。完整工程在 [art](art/)，指针编码与打包在 [src](src/)，离线工作室在 [web](web/)。
+再运行 `python make.py homepage` 可构建互动网页和可离线打开的预览包。运行 `python make.py pointers companions` 可构建三平台跟随版，需要 MinGW-w64。各系统可以独立打包，步骤见 [构建与验证](docs/VERIFY.md)。
+
+完整工程在 [art](art/)，指针编码与打包在 [src](src/)，官网在 [site](site/)，离线工作室在 [web](web/)。
 
 ## 许可与来源
 

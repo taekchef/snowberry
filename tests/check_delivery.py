@@ -82,7 +82,10 @@ def verify(root,renders):
                      'Snowberry.glb','Snowberry-Daisy.glb','Snowberry-3D.html',
                      'Snowberry-32.jpg','Snowberry-Daisy-32.jpg','Snowberry-Showcase.mp4',
                      'Snowberry-Actions.gif','Snowberry-Views.png','Snowberry-Spin.gif',
-                     'Snowberry-Maker.html','Snowberry-Turntable.gif']:
+                     'Snowberry-Maker.html','Snowberry-Turntable.gif',
+                     'Snowberry-Linux.tar.gz','Snowberry-macOS.zip','Snowberry-Preview.zip',
+                     'Snowberry-Companion-Linux.tar.gz','Snowberry-Companion-Windows.zip',
+                     'Snowberry-Companion-macOS.zip']:
             assert z.read('Snowberry/'+data)==(root/data).read_bytes(),data
         sums=z.read('Snowberry/SHA256SUMS.txt').decode('utf-8').splitlines()
         assert len(sums)==len(z.namelist())-1
@@ -165,7 +168,10 @@ def verify(root,renders):
         assert not any(n.endswith(('.report.json','.glb','.blend','.exe','.pyc')) or
                        '/build/' in n or '/.git/' in n for n in src.namelist())
         for file in ('art/build.py','art/gltf.py','art/reactions.py','src/icons.py',
-                     'src/linux.py','src/macos.py','src/ani.py','LICENSE'):
+                     'src/linux.py','src/macos.py','src/ani.py','LICENSE',
+                     'site/build.py','site/app.js','site/motion.js','site/index.html',
+                     'companion/linux/snowberry.py','companion/macos/Snowberry.swift',
+                     'companion/windows/main.c'):
             assert src.read('Snowberry-Source/'+file)
         for page in ('README.md','docs/ENGINE.md'):
             name=PurePosixPath('Snowberry-Source')/page
@@ -173,7 +179,7 @@ def verify(root,renders):
                 if not target.startswith('https://'):
                     from posixpath import normpath
                     local=normpath(str(name.parent/target))
-                    assert local in src.namelist(),local
+                    assert local in src.namelist() or local+'/' in src.namelist(),local
     with ZipFile(root/'Snowberry-CursorKit.zip') as kit:
         validate_names(kit,'Snowberry-CursorKit')
         for file in kit.namelist():

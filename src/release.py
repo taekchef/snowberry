@@ -100,6 +100,7 @@ def bundle_all(tmp,build,dist):
         shutil.copyfile(dist/filename,folder/filename)
     copy_tree(dist/'Snowberry-Album',folder/'Snowberry-Album')
     for name in ('Snowberry-Grid.gif','Snowberry-Grid.mp4','Snowberry-Motion.mp4',
+                 'Snowberry-Preview.zip','Snowberry-X11.mp4','Snowberry-Wine.mp4',
                  'Snowberry-Linux.tar.gz','Snowberry-macOS.zip',
                  'Snowberry-Companion-Windows.zip','Snowberry-Companion-macOS.zip',
                  'Snowberry-Companion-Linux.tar.gz',

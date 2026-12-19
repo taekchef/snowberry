@@ -1,4 +1,4 @@
-"""Build Snowberry. See README.md for the fast path using the PNG cache."""
+"""Build Snowberry. See README.md and docs/VERIFY.md for dependencies and targets."""
 from argparse import ArgumentParser
 from ctypes.util import find_library
 from pathlib import Path
@@ -33,7 +33,7 @@ def python(file,*args):
 def main():
     parser=ArgumentParser(description=__doc__)
     choices=['model','render','reactions','optical','film','portrait','windows','studio',
-             'showcase','kit','verify','all','glb','linux','macos','pointers']
+             'showcase','kit','verify','all','glb','linux','macos','pointers','homepage','companions']
     parser.add_argument('targets',nargs='+',choices=choices)
     parser.add_argument('--build',type=Path,default=ROOT/'build',help='intermediate outputs')
     parser.add_argument('--dist',type=Path,default=ROOT/'dist',help='delivery directory')
@@ -50,8 +50,8 @@ def main():
         parser.error('Pass an existing .blend and select --outfit berry or daisy')
     if opt.saved_scene and 'optical' in opt.targets:
         parser.error('Optical size is generated from the procedural rig. Omit optical for a custom scene.')
-    if opt.outfit!='both' and set(opt.targets)&{'studio','verify','all','showcase','linux','macos'}:
-        parser.error('The interactive studio and checks use both outfits')
+    if opt.outfit!='both' and set(opt.targets)&{'studio','verify','all','showcase','linux','macos','homepage','companions'}:
+        parser.error('This package or check uses both outfits')
     build, release = opt.build.resolve(), opt.dist.resolve()
     cache=(opt.cache or build).resolve()
     for folder in (build,release,cache):
@@ -161,6 +161,31 @@ def main():
             python('src/'+exporter+'.py','--windows',tools,'--name','Strawberry',
                    '--out',release/('Snowberry-Pointers-'+filename))
 
+    def companions():
+        """Build all three opt-in companions using already rendered loops."""
+        tools = {
+            'windows': build/'pointer',
+            'linux': release/'Snowberry-Pointers-Linux.tar.gz',
+            'macos': release/'Snowberry-Pointers-macOS.zip',
+        }
+        for platform, tool in tools.items():
+            if not tool.exists():
+                parser.error('Run the pointers target before companions')
+            python(f'companion/{platform}/build.py','--build',cache,'--dist',release,'--pointers',tool)
+        python('tests/companion_win.py','--zip',release/'Snowberry-Companion-Windows.zip',
+               '--pointers',tools['windows'])
+        python('companion/linux/test_motion.py')
+        python('companion/linux/check_package.py',release/'Snowberry-Companion-Linux.tar.gz',
+               '--build',cache,'--pointers',tools['linux'])
+        python('companion/macos/check.py','--build',cache,'--dist',release,'--pointers',tools['macos'])
+
+    def homepage():
+        """Build both the static site and an offline double-clickable ZIP."""
+        folder=build/'homepage'
+        python('site/build.py','--cache',cache,'--build',build,'--out',folder,
+               '--offline',release/'Snowberry-Preview.zip',*resume)
+        python('tests/check_homepage.py',folder,'--cache',cache,'--build',build)
+
     def film():
         for outfit in variants:
             raw=build/outfit/'film_raw'
@@ -261,9 +286,9 @@ def main():
             run(node,'tests/check_pose_bounds.js',build/'model')
 
     tasks={fn.__name__:fn for fn in (model,render,reactions,optical,film,portrait,windows,
-                                     linux,macos,pointers,studio,showcase,kit,verify,glb)}
+                                     linux,macos,pointers,studio,showcase,kit,verify,glb,homepage,companions)}
     order=['model','glb','render','reactions','optical','film','portrait','windows','linux',
-           'macos','pointers','studio','verify','showcase']
+           'macos','pointers','companions','homepage','studio','verify','showcase']
     for key in (order if 'all' in opt.targets else opt.targets):
         tasks[key]()
 

@@ -1,0 +1,238 @@
+"""Compile the public Snowberry page with local WebP pose sheets.
+
+No login, tracking, third-party CDN or server-side runtime is needed.
+"""
+from argparse import ArgumentParser
+from io import BytesIO
+from pathlib import Path
+import json
+import shutil
+import sys
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+from PIL import Image
+import resvg_py
+
+SITE = Path(__file__).resolve().parent
+ROOT = SITE.parent
+sys.path.insert(0,str(ROOT/'src'))
+
+from theme import STATES
+from pointer import vector, hotspot
+from atlas import REPRESENTATIVE
+from compose import shrink
+from package_windows import archive
+from ani import load as read_ani
+
+RESPONSES = json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
+NOTES = {
+    'walk':'轻轻移动鼠标，雪美跟着迈小步。',
+    'run':'鼠标移得快，她就向前倾，把两只小爪子背到身后。',
+    'brake':'跑起来再突然停住，她会吃惊地晃一下。',
+    'joy':'点一下，她会跳起来，送你一颗心。',
+    'shy':'连点两下，她就红着脸，悄悄捧住脸颊。',
+    'nap':'安静一会儿，雪美会闭上眼睛打个盹。',
+    'curious':'小蝴蝶飞过耳边，雪美追着它转过头来。',
+    'dance':'连点三下，雪美会踩着拍子跳舞。',
+    'inspect':'她低下头，闻一闻刚摘的小雏菊。',
+    'sing':'听不见的旋律，藏在飘起来的小音符里。',
+}
+HERO = {'arrow','joy','shy','dance','sing','inspect','nap','curious'}
+PET = HERO | {'walk','run','brake','context','grab','grabbing','person'}
+THUMB = dict(REPRESENTATIVE, arrow=.067, link=.4375, text=.377,
+             walk=.136, run=.286, brake=.214, joy=.393, shy=.415, nap=.08,
+             curious=.226, dance=.42, inspect=.797, sing=.61, **{'no-drop':.42})
+CUES = {
+    'walk':'小碎步', 'run':'快跑', 'brake':'急停', 'joy':'送爱心', 'shy':'害羞',
+    'nap':'打盹', 'curious':'追蝴蝶', 'dance':'跳舞', 'inspect':'闻花香', 'sing':'唱歌',
+}
+
+
+def write_sheet(source, target, size, n, thumb, quality):
+    count = (n+7)//8
+    sheet = Image.new('RGBA',(size*8,size*count))
+    pick = None
+    for i in range(n):
+        with Image.open(source/f'{i:03}.png') as frame:
+            if frame.width != frame.height or frame.mode != 'RGBA':
+                raise ValueError(f'Non-square or opaque frame at {source}/{i:03}.png')
+            small = shrink(frame,size)
+            if i==thumb:
+                pick = small
+            sheet.paste(small,((i%8)*size,(i//8)*size))
+    sheet.save(target,quality=quality,method=4)
+    return pick
+
+
+def graphic(out, key):
+    (out/'tools'/(key+'.svg')).write_text(vector(key),encoding='utf-8')
+    # A CSS cursor has a real, fixed hotspot. The companion uses a separate
+    # canvas and never intercepts the pointer.
+    if key in ('arrow','grab','grabbing','link','text','move'):
+        png = resvg_py.svg_to_bytes(svg_string=vector(key,compact=True),
+                                   width=32,height=32,skip_system_fonts=True)
+        with Image.open(BytesIO(png)) as pict:
+            pict.save(out/'tools'/(key+'.png'))
+
+
+def native_sheets(windows, out, item, resume):
+    """Keep all four native DIB sizes and the original cursor hotspots."""
+    key = item['id']
+    poses = read_ani(windows/'animated'/(key+'.ani'))
+    points = {}
+    if set(poses)!={32,48,64,96}:
+        raise ValueError(f'Missing cursor sizes in {key}')
+    for edge, (frames, point, delay) in poses.items():
+        if len(frames)!=item['frames'] or delay!=50:
+            raise ValueError(f'Changed timing for {key}')
+        points[str(edge)]=list(point)
+        filename=out/f'{key}-{edge}.webp'
+        if resume and filename.exists():
+            continue
+        sheet = Image.new('RGBA',(8*edge,edge*((len(frames)+7)//8)))
+        for i, rgba in enumerate(frames):
+            sheet.paste(Image.fromarray(rgba),(i%8*edge,i//8*edge))
+        # Preserve hidden RGB as well as alpha for a byte-for-byte comparison.
+        sheet.save(filename,lossless=True,method=3,exact=True)
+    if item.setdefault('points',points)!=points:
+        raise ValueError(f'Hotspots differ between the two outfits for {key}')
+
+
+def assets(cache, build, out, resume, native_only=False):
+    for name in ('berry','daisy','tools'):
+        (out/name).mkdir(parents=True,exist_ok=True)
+    for name in ('logo.svg','title.svg','mark.svg','clouds.svg','berry-hat.svg','daisy-coat.svg'):
+        shutil.copyfile(ROOT/'web'/name,out/name)
+    shutil.copyfile(ROOT/'docs'/'x11.mp4',out/'x11.mp4')
+    shutil.copyfile(ROOT/'docs'/'share.jpg',out/'share.jpg')
+    for prop in ('stage','flower','berry'):
+        with Image.open(cache/'set'/(prop+'.png')) as picture:
+            picture.save(out/(prop+'.webp'), quality=92, method=5)
+    items = []
+    for state in RESPONSES+STATES:
+        name = state['id']
+        extra = name in NOTES
+        count = state['frames']
+        still = round(count*THUMB.get(name,.26))%count
+        item = dict(id=name, name=CUES[name] if extra else state['name'], action=state['action'],
+                    group='跟随' if extra else state['group'],
+                    cue=NOTES[name] if extra else state['cue'], frames=count, still=still)
+        if not extra:
+            graphic(out,name)
+            item.update(hotspot=hotspot(name,32))
+        items.append(item)
+    for outfit in ('berry','daisy'):
+        thumbsheet = Image.new('RGBA',(144*7,144*6))
+        native=out/outfit/'native'
+        native.mkdir(exist_ok=True)
+        for index, item in enumerate(items):
+            name, count, still = item['id'],item['frames'],item['still']
+            if item['group']!='跟随':
+                native_sheets(build/outfit/'windows',native,item,resume)
+            if native_only:
+                continue
+            origin = cache/outfit/('reactions' if item['group']=='跟随' else 'finished')/name
+            target = out/outfit/(name+'.webp')
+            size = 448 if name=='arrow' else 384 if name in HERO else 288
+            if resume and target.exists():
+                with Image.open(origin/f'{still:03}.png') as img:
+                    frame=shrink(img,size)
+            else:
+                frame = write_sheet(origin,target,size,count,still,90 if name in HERO else 85)
+            thumbsheet.paste(shrink(frame,144), (144*(index%7),144*(index//7)))
+            if name=='arrow':
+                frame.save(out/outfit/'cover.webp',quality=95,method=5)
+            if name in PET:
+                file = out/outfit/(name+'-pet.webp')
+                if not (resume and file.exists()):
+                    write_sheet(origin,file,128,count,still,84)
+            print(outfit,name,flush=True)
+        if native_only:
+            continue
+        thumbsheet.save(out/outfit/'thumbs.webp',quality=92,method=5)
+        spin = out/outfit/'spin.webp'
+        if not (resume and spin.exists()):
+            write_sheet(cache/outfit/'finished'/'spin',spin,384,48,0,90)
+    (out/'actions.js').write_text('export default '+json.dumps(items,ensure_ascii=False,
+                                  separators=(',',':'))+';\n',encoding='utf-8')
+
+
+def pages(out):
+    for name in ('style.css','app.js','index.html','motion.js'):
+        shutil.copyfile(SITE/name,out/name)
+
+
+def offline(out, target):
+    """Replace ES module imports with a classic script for direct file:// use."""
+    with TemporaryDirectory() as work:
+        folder=Path(work)
+        html=(out/'index.html').read_text('utf-8')
+        tag='<script src="app.js" type="module"></script>'
+        assert html.count(tag)==1
+        html=html.replace(tag,'<script defer src="snowberry.js"></script>')
+        (folder/'index.html').write_text(html,encoding='utf-8',newline='\n')
+        app=(out/'app.js').read_text('utf-8')
+        imports="import {createMascot, turntable} from './motion.js';\nimport clips from './media/actions.js';\n"
+        assert app.startswith(imports)
+        catalog=(out/'media/actions.js').read_text('utf-8')
+        assert catalog.startswith('export default ')
+        data='const clips = '+catalog.removeprefix('export default ')
+        motion=(out/'motion.js').read_text('utf-8')
+        assert motion.count('export function ')==2
+        motion=motion.replace('export function ','function ')
+        body="(function(){\n'use strict';\n"+data+motion+'\n'+app.removeprefix(imports)+'\n})();\n'
+        (folder/'snowberry.js').write_text(body,encoding='utf-8',newline='\n')
+        shutil.copyfile(out/'style.css',folder/'style.css')
+        media=out/'media'
+        for path in sorted(media.rglob('*')):
+            if path.is_file() and not path.is_symlink() and path.suffix in {'.svg','.webp','.png','.mp4','.jpg'}:
+                dest=folder/path.relative_to(out)
+                dest.parent.mkdir(parents=True,exist_ok=True)
+                shutil.copyfile(path,dest)
+        shutil.copyfile(ROOT/'art/NOTICE.txt',folder/'NOTICE.txt')
+        shutil.copyfile(ROOT/'LICENSE',folder/'LICENSE')
+        (folder/'README.txt').write_text(
+            'Snowberry · 雪美的草莓指针\n\n'
+            '请先完整解压，然后用浏览器打开 index.html。\n'
+            '换装、动作图鉴、跟随体验和 X11 实录都可以离线使用。\n'
+            '试试慢慢移动、突然加速再停住，以及单击、双击和三击。\n'
+            '按 Esc 退出跟随。触摸屏可以在雪美身上滑动。\n\n'
+            '平台下载与 GitHub 链接需要联网。预览不会安装任何指针或后台程序。\n'
+            '本项目为非官方同人作品，角色说明见 NOTICE.txt。\n',
+            encoding='utf-8-sig',newline='\r\n')
+        archive(folder,target,'Snowberry-Preview/')
+        with ZipFile(target) as bundle:
+            assert bundle.testzip() is None
+            assert bundle.read('Snowberry-Preview/snowberry.js')==body.encode()
+        print('Offline preview',target.name,round(target.stat().st_size/1048576,2),'MiB')
+
+
+def main():
+    cli=ArgumentParser()
+    cli.add_argument('--cache', type=Path,default=ROOT/'build')
+    cli.add_argument('--build', type=Path,default=ROOT/'build',help='Folder with both Windows outputs')
+    cli.add_argument('--out', type=Path,default=ROOT/'build/homepage')
+    cli.add_argument('--resume',action='store_true',help='Use only if the source frames are unchanged')
+    cli.add_argument('--pages-only',action='store_true',help='Keep previously compiled motion assets')
+    cli.add_argument('--native-only',action='store_true',help='Refresh the pixel previews in an existing build')
+    cli.add_argument('--offline',type=Path,help='Also write a portable, double-clickable preview ZIP')
+    opt=cli.parse_args()
+    out=opt.out.resolve()
+    if out==ROOT or out==SITE or out in ROOT.parents or SITE in out.parents:
+        cli.error('Use a separate directory for the static site')
+    if opt.offline and (opt.offline.suffix!='.zip' or opt.offline.resolve().is_relative_to(out)):
+        cli.error('Write the optional preview ZIP outside the static site')
+    if (opt.native_only and opt.pages_only) or ((opt.pages_only or opt.native_only) and not (out/'media/actions.js').is_file()):
+        cli.error('Use only one partial update after a full build')
+    out.mkdir(parents=True,exist_ok=True)
+    if not opt.pages_only:
+        assets(opt.cache.resolve(),opt.build.resolve(),out/'media',opt.resume,opt.native_only)
+    pages(out)
+    if opt.offline:
+        offline(out,opt.offline.resolve())
+    print('Static site size',round(sum(p.stat().st_size for p in out.rglob('*') if p.is_file())/1048576,2),'MiB')
+
+
+if __name__=='__main__':
+    main()
