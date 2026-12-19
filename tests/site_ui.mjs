@@ -105,6 +105,22 @@ click('#try');
 await flush();
 assert(!$('pet').classList.contains('turning'));
 assert(document.documentElement.classList.contains('following'));
+click('#tune');
+assert($('fit').open);
+for (const [control, values] of [['size',[40,48,64,80,96]],['gap',[4,8,16]],['threshold',[1.25,1,0.8]]]) {
+  for (const value of values) {
+    const spec='#fit [data-'+control+'="'+value+'"]';
+    click(spec);
+    assert.equal(query(spec).getAttribute('aria-pressed'),'true');
+    if (control==='size') assert.equal($('current-size').textContent,value+' px');
+  }
+}
+click('#fit-reset');
+assert.equal($('current-size').textContent,'64 px');
+assert.equal(query('#fit [data-gap][aria-pressed="true"]').dataset.gap,'8');
+assert.equal(query('#fit [data-threshold][aria-pressed="true"]').dataset.threshold,'1');
+click('#fit-done');
+assert(!$('fit').open);
 for (const [selector, action] of [['.lead','text'], ['[data-install]','help'], ['.github','link'], ['[data-download]','link']]){
   assert.equal(query(selector).dataset.snowberry,action);
   for(const name of ['berry','daisy'])assert(existsSync(join(dir,'media',name,action+'-pet.webp')));
@@ -144,6 +160,13 @@ for(const [platform,ext,guide] of [
 $('recording').open=true;
 $('recording').dispatchEvent(new window.Event('toggle'));
 assert(query('video').playing);
+for(const reel of ['wine','x11','flight']){
+  click('[data-video="'+reel+'"]');
+  assert.equal(query('video').getAttribute('src'),'media/'+reel+'.mp4');
+  assert.equal(query('[data-video][aria-pressed=true]').dataset.video,reel);
+  assert(existsSync(join(dir,query('video').getAttribute('src'))));
+  assert(query('video').playing && $('video-caption').textContent.length>10);
+}
 click('#get [data-close]');
 assert(!query('video').playing && !$('recording').open);
 click('[data-install]');
@@ -171,6 +194,8 @@ for(const tab of ['cursor','follow']){
     if(tab==='cursor') assert($('tool').src.endsWith('/'+item.id+'.svg'));
     for(const outfit of ['daisy','berry']){
       assert(requested.has('media/'+outfit+'/'+item.id+'.webp'));
+      assert.equal($('custom').getAttribute('href'),'studio.html?outfit='+outfit+'&clip='+item.id);
+      assert.equal($('atelier').getAttribute('href'),'studio.html?outfit='+outfit);
       click('#toggle-look');
       await flush();
     }
@@ -215,4 +240,4 @@ assert.equal($('toggle-clip').textContent,'暂停');
 click('#album [data-close]');
 assert(!query('dialog[open]'));
 assert.equal($('toast').hidden,true);
-console.log('OK: 84 outfit/actions, 256 sized cursors, hotspots, 360° drag, keys, taps, recording and 6 downloads.');
+console.log('OK: 96 outfit/actions, 256 sized cursors, hotspots, 360° drag, size, distance, sensitivity, keys, taps, recording and 6 downloads.');

@@ -9,7 +9,10 @@
 
 const sheets = new Map();
 const idle = ['arrow', 'curious', 'arrow', 'inspect', 'arrow', 'sing', 'dance', 'arrow', 'nap'];
-const stride = id => id === 'walk' || id === 'run';
+const locomotion = new Set(['walk','run','rise','dive','climb','glide']);
+const mirrored = new Set(['walk','run','brake','climb','glide','tug']);
+const stride = id => locomotion.has(id);
+const clamp = (value, lo, hi) => Math.max(lo,Math.min(hi,value));
 
 // A coarse touch target allows a little more imprecision than a mouse.
 function tapAt(last, x, y, touch, count = 1) {
@@ -245,29 +248,95 @@ function axis() {
 // prevent chattering while moving along a narrow strip at the screen edge.
 function anchor() {
   let flipped = false;
-  return (p, size, limit, reverse = false) => {
+  return (p, size, limit, gap, reverse = false, reserve = 0) => {
     const room = reverse ? p : limit - p;
-    flipped = room < size * (flipped ? 1.38 : 1.04);
-    const value = p + size * (flipped !== reverse ? -1.06 : .06);
+    flipped = room < size * (flipped ? 1.27 : 1) + gap + reserve && limit-room >= size+gap;
+    const value = p + (flipped !== reverse ? -size-gap : gap);
     return Math.max(0, Math.min(limit - size, value));
   };
 }
 
-function pointerDriver(canvas, zone, listen, canMove, sync, onHide) {
-  const springX = axis(), springY = axis();
-  const anchorX = anchor(), anchorY = anchor();
+// Apply inertia only to the mascot. Keep its entire canvas clear of the
+// hotspot, including halfway through a flip near the lower screen edge.
+function followerPosition() {
+  const springX=axis(), springY=axis(), anchorX=anchor(), anchorY=anchor();
+  let turn, held=0;
+  const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+  return (x,y,edge,gap,hanging,touch,dt,jump) => {
+    const maxX=Math.max(0,window.innerWidth-edge), maxY=Math.max(0,window.innerHeight-edge);
+    // At 32 px the arrow extends 21 px to the right of its hotspot.
+    const side=anchorX(x,edge,window.innerWidth,gap+Math.max(0,21-edge*.20));
+    const center=clamp(x-edge/2,0,maxX);
+    const drop=gap+(touch?26:hanging?21:9);
+    const ty=anchorY(y,edge,window.innerHeight,drop,touch,hanging?edge*.48:0);
+    let top=clamp(springY(ty,dt,jump),0,maxY);
+    let left=clamp(springX(hanging?center:side,dt,jump),0,maxX);
+    if(hanging){
+      // Three stages: swing out, cross beside the cursor, swing back.
+      // Use time rather than distance to avoid a snap when dragged fast.
+      const below=Number(ty>=y);
+      if(jump || !held)turn=below;
+      held=jump?1:clamp(held+dt/.15,0,1);
+      const pull=ease(held), swing=.26, travel=.52;
+      turn+=clamp(below-turn,-dt/travel,dt/travel);
+      // A very fast drag can use up the free margin before the swing has
+      // finished. Move aside early enough to keep the hotspot clear.
+      if(!below)turn=Math.min(turn,1-swing+swing*clamp((maxY-y-gap)/(edge*.48),0,1));
+      else turn=Math.max(turn,swing*clamp((edge+drop-y)/(drop-gap),0,1));
+      const limit=.28*edge;
+      left+=pull*(clamp(left,center-limit,center+limit)-left);
+      const outside=ease(Math.min(turn,1-turn)/swing);
+      left+=(side-left)*outside;
+      const offset=clamp(top-ty,-edge*.09,edge*.09)*(1-outside);
+      const yArc=y-edge-drop+(edge+2*drop)*ease((turn-swing)/(1-2*swing));
+      top=clamp(top+(yArc+offset-top)*pull,0,maxY);
+    } else held=0;
+    if(left<x+gap && left+edge>x-gap && top<y+gap && top+edge>y-gap){
+      // Prefer a small correction along the current trajectory. A fast
+      // diagonal should never send the mascot through the pointer.
+      const clearX=side>=x?x+gap:x-edge-gap;
+      const clearY=ty>=y?y+gap:y-edge-gap;
+      const fitsX=clearX>=0 && clearX<=maxX;
+      const fitsY=clearY>=0 && clearY<=maxY;
+      if(fitsX && (!fitsY || Math.abs(left-clearX)<Math.abs(top-clearY)))left=clearX;
+      else if(fitsY)return [left,clearY];
+    }
+    return [left,top];
+  };
+}
+
+// Classify the *filtered* velocity, with a six-degree dead band on both
+// sides of sector edges. Vertical travel stays frontal through small jitters.
+function travelBand(x,y,previous) {
+  const angle = Math.atan2(Math.abs(y),Math.abs(x)) * 180 / Math.PI;
+  const low = 22.5 + (!previous ? 0 : previous === 'across' ? 6 : -6);
+  const high = 67.5 + (!previous ? 0 : previous === 'vertical' ? -6 : 6);
+  return angle <= low ? 'across' : angle >= high ? 'vertical' : 'diagonal';
+}
+
+function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
+  const follow=followerPosition();
   let x, y, px, py, jump, active = false, touch, pressed, tap, context;
   let speed = 0, turn = 0, right = false, lastMove, activity;
   let lastRun = -Infinity, distanceRun = 0;
+  let vx=0, vy=0, band, sprint=false, pace=1, downward=false;
+  let pendingBand=null, turnAt=0;
   let motion, reaction, hideAt = Infinity;
+
+  function clearMotion() {
+    lastRun = -Infinity;
+    motion = band = pendingBand = null;
+    speed = distanceRun = vx = vy = turn = 0;
+    sprint = false;
+    pace = 1;
+  }
 
   function hide() {
     if (!active) return;
     active = false;
     pressed = motion = reaction = tap = null;
     hideAt = Infinity;
-    speed = turn = distanceRun = 0;
-    lastRun = -Infinity;
+    clearMotion();
     canvas.style.visibility = 'hidden';
     sync();
     onHide();
@@ -293,7 +362,11 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide) {
       hideAt = Infinity;
       lastMove = activity = now;
       if (reaction && Math.hypot(x - reaction.x, y - reaction.y) > 9) reaction = null;
-      if (pressed && Math.hypot(x - pressed.x, y - pressed.y) > 5) pressed.drag = true;
+      if (pressed) {
+        const distance = Math.hypot(x - pressed.x, y - pressed.y);
+        if (distance > (touch ? 9 : 5)) pressed.drag = true;
+        if (distance >= 24) pressed.lift = true;
+      }
     }
     return true;
   }
@@ -302,9 +375,8 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide) {
   listen(zone, 'pointermove', position);
   listen(zone, 'pointerdown', e => {
     if ((e.button !== 0 && e.button !== 2) || !position(e)) return;
-    reaction = motion = null;
-    lastRun = -Infinity;
-    speed = distanceRun = 0;
+    reaction = null;
+    clearMotion();
     hideAt = Infinity;
     activity = performance.now();
     if (e.button === 2) {
@@ -317,12 +389,13 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide) {
     const now = activity = performance.now();
     if (pressed.drag) {
       tap = null;
-      reaction = {id: 'person', x, y};
+      reaction = {id: pressed.lift ? 'land' : 'person', released: !!pressed.lift, x, y};
     } else if (now - pressed.time < 430) {
       reaction = tap = tapAt(tap, x, y, touch);
     } else tap = null;
     if (touch) hideAt = now + (reaction ? 3200 : 350);
     pressed = null;
+    clearMotion();
   });
   listen(zone, 'pointercancel', e => { if (e.isPrimary && canMove(e)) hide(); });
   listen(zone, 'pointerout', e => {
@@ -333,9 +406,10 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide) {
 
   function step(now, dt) {
     if (now >= hideAt) return hide();
-    const tx = anchorX(x, canvas.offsetWidth, window.innerWidth);
-    const ty = anchorY(y, canvas.offsetHeight, window.innerHeight, touch);
-    const left = springX(tx, dt, jump), top = springY(ty, dt, jump);
+    const gap = tuning.gap ?? 8;
+    const hanging = pressed?.lift || reaction?.released;
+    const edge = canvas.offsetWidth;
+    const [left,top]=follow(x,y,edge,gap,hanging,touch,dt,jump);
     const transform = 'translate3d(' + left + 'px, ' + top + 'px, 0px)';
     if (canvas.style.transform !== transform) canvas.style.transform = transform;
     jump = false;
@@ -347,21 +421,46 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide) {
     const d = Math.max(.004, dt);
     const distance = Math.hypot(dx, dy);
     const instant = distance / d;
-    speed += (instant - speed) * (1 - Math.exp(-d / .042));
-    turn = Math.max(-4, Math.min(4, turn + dx));
-    if (Math.abs(turn) === 4) right = turn > 0;
+    const smooth = 1 - Math.exp(-d / .042);
+    speed += (Math.min(3600, instant) - speed) * smooth;
+    vx += (dx/d-vx)*smooth;
+    vy += (dy/d-vy)*smooth;
+    if (distance) {
+      const next = travelBand(vx,vy,band);
+      if (next === band) pendingBand=null;
+      else {
+        if (pendingBand !== next) { pendingBand=next; turnAt=now; }
+        // On a sharp direction change, a brief deceleration can look like
+        // one frame of slow walking. Let the next sector settle first.
+        if (!band || now-turnAt >= 25 || instant >= 1080 || speed >= 700) {
+          band=next;
+          pendingBand=null;
+        }
+      }
+      if (band !== 'vertical') {
+        turn = clamp(turn + dx,-4,4);
+        if (Math.abs(turn) === 4) right = turn > 0;
+      }
+      if (Math.abs(vy)>12) downward=vy>0;
+    }
     if (pressed) {
       const held = now - pressed.time;
+      if (pressed.lift) return 'tug';
       if (pressed.drag || held > 320) return 'grabbing';
       return held > 120 ? 'grab' : (context || 'arrow');
     }
-    const sudden = distance > 12 && instant > 1080;
+    const sensitivity = tuning.threshold ?? 1;
+    const sudden = distance > 12 && instant > 1080*sensitivity;
     if (now - lastMove < 86 && (speed > (motion ? 20 : 44) || sudden || (motion && !distance))) {
       // Avoid inserting a single walk frame between a sprint and its skid.
       if (distance) {
-        const run = sudden || speed > (motion === 'run' ? 445 : 700);
-        motion = run ? 'run' : 'walk';
-        if (run) {
+        sprint = sudden || speed > (sprint ? 445 : 700)*sensitivity;
+        motion = band === 'vertical' ? (downward ? 'dive' : 'rise') :
+          band === 'diagonal' ? (downward ? 'glide' : 'climb') : sprint ? 'run' : 'walk';
+        const rate = sprint ? .90 + .36 * clamp((speed-445)/1205,0,1)
+                            : .78 + .42 * clamp((speed-45)/515,0,1);
+        pace += (rate-pace)*(1-Math.exp(-d/.088));
+        if (sprint) {
           distanceRun = distance + (now - lastRun < 175 ? distanceRun : 0);
           lastRun = now;
         }
@@ -369,12 +468,11 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide) {
       return motion;
     }
     if (motion) {
-      speed = 0;
-      motion = null;
       const skid = now - lastRun < 175 && distanceRun > 38;
-      distanceRun = 0;
+      const vertical = band === 'vertical';
+      clearMotion();
       if (skid) {
-        reaction = {id: 'brake', x, y};
+        reaction = {id: vertical ? 'land' : 'brake', x, y};
         return reaction.id;
       }
     }
@@ -385,6 +483,7 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide) {
   return {
     get active() { return active; },
     get right() { return right; },
+    get pace() { return pace; },
     get reaction() { return reaction; },
     step, hide,
     idle(now) {
@@ -418,7 +517,7 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide) {
  */
 export function createMascot(canvas, {
   source, outfit = 'berry', follow, interaction, autoIdle = true, initial = 'arrow',
-  touch = false, exclude = [], mirror, onHide = () => {},
+  touch = false, exclude = [], mirror, tuning = {}, onHide = () => {},
   enabled, onChange = () => {}, onError = () => {},
 } = {}) {
   const ctx = canvas.getContext('2d');
@@ -440,7 +539,7 @@ export function createMascot(canvas, {
     if (!playing || (pointer && (!pointer.active || request !== playing))) return;
     const {sheet, id} = playing;
     const frame = Math.min(sheet.frames - 1, Math.floor(phase * sheet.frames / sheet.duration));
-    const right = (stride(id) || id === 'brake') && pointer?.right;
+    const right = mirrored.has(id) && pointer?.right;
     const key = frame * 2 + (right ? 1 : 0);
     if (stamp === key && !upgrade) return;
     if (stamp !== key) paint(ctx, sheet, frame, right);
@@ -512,7 +611,8 @@ export function createMascot(canvas, {
     previous = now;
     // A cold decode can take longer than one tick. Do not spend the first
     // beats of a new gesture while its sheet is still being prepared.
-    phase += Math.min(delta, now - firstPaint);
+    const tempo = pointer && !manual && stride(playing?.id) ? pointer.pace : 1;
+    phase += Math.min(delta, now - firstPaint) * tempo;
     if (playing && phase >= playing.sheet.duration) {
       phase %= playing.sheet.duration;
       if (request === playing) {
@@ -574,7 +674,7 @@ export function createMascot(canvas, {
       request = playing = null;
       if (large) large.canvas.style.visibility = 'hidden';
       onHide();
-    });
+    }, tuning);
   } else {
     if ('IntersectionObserver' in window) {
       observer = new IntersectionObserver(([entry]) => {

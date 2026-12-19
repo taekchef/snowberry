@@ -24,6 +24,7 @@ from atlas import REPRESENTATIVE
 from compose import shrink
 from package_windows import archive
 from ani import load as read_ani
+import studio
 
 RESPONSES = json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
 NOTES = {
@@ -37,15 +38,23 @@ NOTES = {
     'dance':'连点三下，雪美会踩着拍子跳舞。',
     'inspect':'她低下头，闻一闻刚摘的小雏菊。',
     'sing':'听不见的旋律，藏在飘起来的小音符里。',
+    'rise':'往上提鼠标，她仰起头，轮流伸出两只小爪子。',
+    'dive':'垂直向下移，她会朝下看，双爪收回胸前。',
+    'climb':'向左上或右上方移动，她会侧身向上扑腾。',
+    'glide':'斜着往下滑，她会展开双臂顺风滑翔。',
+    'tug':'按住拖远一点，她就悬在指针下，晃着脚丫。',
+    'land':'长拖后松开，或竖直快移后停下，看她轻轻弹回来。',
 }
-HERO = {'arrow','joy','shy','dance','sing','inspect','nap','curious'}
-PET = HERO | {'walk','run','brake','context','grab','grabbing','person','link','help','text'}
+HERO = {'arrow','joy','shy','dance','sing','inspect','nap','curious','tug','land'}
+PET = set(NOTES) | {'arrow','context','grab','grabbing','person','link','help','text'}
 THUMB = dict(REPRESENTATIVE, arrow=.067, link=.4375, text=.377,
              walk=.136, run=.286, brake=.214, joy=.393, shy=.415, nap=.08,
+             rise=.25, dive=.65, climb=.26, glide=.41, tug=.25, land=.25,
              curious=.226, dance=.42, inspect=.797, sing=.61, **{'no-drop':.42})
 CUES = {
     'walk':'小碎步', 'run':'快跑', 'brake':'急停', 'joy':'送爱心', 'shy':'害羞',
     'nap':'打盹', 'curious':'追蝴蝶', 'dance':'跳舞', 'inspect':'闻花香', 'sing':'唱歌',
+    'rise':'往上提','dive':'往下探','climb':'斜上扑','glide':'斜下滑','tug':'悬空踢腿','land':'弹落地',
 }
 
 
@@ -104,7 +113,8 @@ def assets(cache, build, out, resume, native_only=False):
         (out/name).mkdir(parents=True,exist_ok=True)
     for name in ('logo.svg','title.svg','mark.svg','clouds.svg','berry-hat.svg','daisy-coat.svg'):
         shutil.copyfile(ROOT/'web'/name,out/name)
-    shutil.copyfile(ROOT/'docs'/'x11.mp4',out/'x11.mp4')
+    for name in ('flight','wine','x11'):
+        shutil.copyfile(ROOT/'docs'/(name+'.mp4'),out/(name+'.mp4'))
     shutil.copyfile(ROOT/'docs'/'share.jpg',out/'share.jpg')
     for prop in ('stage','flower','berry'):
         with Image.open(cache/'set'/(prop+'.png')) as picture:
@@ -123,7 +133,7 @@ def assets(cache, build, out, resume, native_only=False):
             item.update(hotspot=hotspot(name,32))
         items.append(item)
     for outfit in ('berry','daisy'):
-        thumbsheet = Image.new('RGBA',(144*7,144*6))
+        thumbsheet = Image.new('RGBA',(144*8,144*6))
         native=out/outfit/'native'
         native.mkdir(exist_ok=True)
         for index, item in enumerate(items):
@@ -140,7 +150,7 @@ def assets(cache, build, out, resume, native_only=False):
                     frame=shrink(img,size)
             else:
                 frame = write_sheet(origin,target,size,count,still,90 if name in HERO else 85)
-            thumbsheet.paste(shrink(frame,144), (144*(index%7),144*(index//7)))
+            thumbsheet.paste(shrink(frame,144), (144*(index%8),144*(index//8)))
             if name=='arrow':
                 frame.save(out/outfit/'cover.webp',quality=95,method=5)
             if name in PET:
@@ -161,6 +171,7 @@ def assets(cache, build, out, resume, native_only=False):
 def pages(out):
     for name in ('style.css','app.js','index.html','motion.js'):
         shutil.copyfile(SITE/name,out/name)
+    studio.code(out)
 
 
 def offline(out, target):
@@ -190,13 +201,17 @@ def offline(out, target):
                 dest=folder/path.relative_to(out)
                 dest.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copyfile(path,dest)
+        studio.offline(out,folder)
         shutil.copyfile(ROOT/'art/NOTICE.txt',folder/'NOTICE.txt')
         shutil.copyfile(ROOT/'LICENSE',folder/'LICENSE')
         (folder/'README.txt').write_text(
             'Snowberry · 雪美的草莓指针\n\n'
             '请先完整解压，然后用浏览器打开 index.html。\n'
-            '换装、动作图鉴、跟随体验和 X11 实录都可以离线使用。\n'
-            '试试慢慢移动、突然加速再停住，以及单击、双击和三击。\n'
+            '换装、动作图鉴、跟随体验和演示视频都可以离线使用。\n'
+            '点击试试跟随，然后点跟随设置，选择大小、间距和起跑灵敏度。\n'
+            '试试斜着滑动、按住拖远再松手，以及单击、双击和三击。\n'
+            '打开 studio.html 旋转模型、截取透明图片、调整角色与图标大小，导出适用于 Windows、macOS 或 Linux 的指针。\n'
+            '离线 3D 工坊需要支持 WebGL 2 和 DecompressionStream 的浏览器。\n'
             '按 Esc 退出跟随。触摸屏可以在雪美身上滑动。\n\n'
             '平台下载与 GitHub 链接需要联网。预览不会安装任何指针或后台程序。\n'
             '本项目为非官方同人作品，角色说明见 NOTICE.txt。\n',
@@ -228,6 +243,8 @@ def main():
     out.mkdir(parents=True,exist_ok=True)
     if not opt.pages_only:
         assets(opt.cache.resolve(),opt.build.resolve(),out/'media',opt.resume,opt.native_only)
+        if not opt.native_only:
+            studio.assets(opt.build.resolve(),out)
     pages(out)
     if opt.offline:
         offline(out,opt.offline.resolve())

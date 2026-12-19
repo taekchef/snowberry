@@ -22,6 +22,7 @@
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M3 7h3m6 0h9M3 17h10m6 0h2"/><circle cx="9" cy="7" r="3"/><circle cx="16" cy="17" r="3"/></symbol>
     <symbol id="github" viewBox="0 0 24 24">
       <path fill="currentColor" stroke="none" d="M12 .5C5.49.5.2 5.78.2 12.3c0 5.22 3.38 9.64 8.07 11.2.59.1.8-.26.8-.57v-2.21c-3.28.71-3.97-1.4-3.97-1.4-.54-1.36-1.31-1.72-1.31-1.72-1.07-.74.08-.72.08-.72 1.19.08 1.82 1.22 1.82 1.22 1.05 1.81 2.76 1.29 3.43.99.11-.77.41-1.3.75-1.6-2.62-.3-5.37-1.31-5.37-5.84 0-1.28.45-2.34 1.21-3.16-.12-.3-.53-1.49.12-3.12 0 0 .99-.32 3.25 1.21a11.24 11.24 0 0 1 5.91 0c2.25-1.53 3.24-1.21 3.24-1.21.65 1.63.24 2.82.12 3.12.76.82 1.22 1.88 1.22 3.16 0 4.54-2.77 5.54-5.4 5.83.42.37.8 1.09.8 2.2v3.25c0 .31.22.68.81.57 4.68-1.56 8.02-5.98 8.02-11.2C23.8 5.78 18.52.5 12 .5Z"/>
     </symbol>
@@ -68,6 +69,10 @@
           <button data-platform="macOS"><svg class="icon"><use href="#mac"/></svg>macOS</button>
           <button data-platform="Linux"><svg class="icon"><use href="#linux"/></svg>Linux</button>
         </div>
+        <div class="systems fitting" data-snowberry="off">
+          <button id="tune" aria-haspopup="dialog"><svg class="icon"><use href="#sliders"/></svg>跟随设置 <span id="current-size">64 px</span></button>
+          <span>按住拖一拖</span>
+        </div>
         <div class="scene">
           <div class="sky"></div>
           <img class="garden" src="media/stage.webp" width="1536" height="960" alt="">
@@ -93,7 +98,7 @@
     <section class="wrap samples" id="actions" aria-labelledby="gallery-title">
       <div class="sample-heading">
         <h2 id="gallery-title"><img src="media/flower.webp" width="52" height="52" alt="">动作图鉴</h2>
-        <button class="more" id="browse" aria-haspopup="dialog"><svg class="icon"><use href="#grid"/></svg>全部 42 个动作</button>
+        <button class="more" id="browse" aria-haspopup="dialog"><svg class="icon"><use href="#grid"/></svg>全部 48 个动作</button>
       </div>
       <div class="strip" id="strip"></div>
     </section>
@@ -101,11 +106,34 @@
   <footer>
     <div class="wrap foot">
       <p>非官方同人作品<span class="sep"> · </span><span>雪美及相关角色权利归任天堂等权利人所有</span></p>
-      <div><a href="https://github.com/taekchef/snowberry/releases/tag/v3.0.0">v3.0.0</a><a href="https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Source.zip">下载源码</a><a href="https://github.com/taekchef/snowberry/blob/main/docs/REFERENCES.md" target="_blank" rel="noopener">制作参考</a></div>
+      <div><a href="studio.html" id="atelier">3D 工坊</a><a href="https://github.com/taekchef/snowberry/releases/tag/v3.0.0">v3.0.0</a><a href="https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Source.zip">下载源码</a><a href="https://github.com/taekchef/snowberry/blob/main/docs/REFERENCES.md" target="_blank" rel="noopener">制作参考</a></div>
     </div>
   </footer>
   <canvas id="follower" width="128" height="128" aria-hidden="true"></canvas>
   <div id="toast" role="status" hidden></div>
+  <dialog id="fit" aria-labelledby="fit-title" data-snowberry="off">
+    <button class="close round" data-close aria-label="关闭"><svg class="icon"><use href="#close"/></svg></button>
+    <h2 id="fit-title">跟随设置</h2>
+    <div class="swatch" aria-label="小草莓和雪美在网页上的显示比例">
+      <div class="sample-pair"><img src="media/tools/arrow.png" alt="" width="32" height="32"><canvas width="128" height="128" id="fit-pet"></canvas></div>
+    </div>
+    <div class="sizing">
+      <h3>雪美大小 <small>像素</small></h3>
+      <div role="group" aria-label="雪美大小">
+        <button data-size="40">40</button><button data-size="48">48</button><button data-size="64">64</button><button data-size="80">80</button><button data-size="96">96</button>
+      </div>
+      <h3>跟随间距</h3>
+      <div role="group" aria-label="跟随间距">
+        <button data-gap="4">贴近</button><button data-gap="8">标准</button><button data-gap="16">稍远</button>
+      </div>
+      <h3>起跑灵敏度</h3>
+      <div role="group" aria-label="起跑灵敏度">
+        <button data-threshold="1.25">舒缓</button><button data-threshold="1">标准</button><button data-threshold="0.8">灵敏</button>
+      </div>
+      <p id="fit-hint">滑得快时，她会从碎步变成小跑。</p>
+    </div>
+    <div class="fit-end"><button id="fit-reset">恢复默认</button><button id="fit-done" class="big primary">继续试用</button></div>
+  </dialog>
   <dialog id="get" aria-labelledby="download-title">
     <button class="close round" data-close aria-label="关闭"><svg class="icon"><use href="#close"/></svg></button>
     <h2 id="download-title">带雪美回家</h2>
@@ -117,9 +145,14 @@
     <div class="choices" id="choices"></div>
     <p class="single">想让雪美跟着跑，下载跟随版就够了。两种都含草莓装和雏菊毛衣。</p>
     <details id="recording">
-      <summary>看 15 秒桌面实录<svg class="icon"><use href="#chevron"/></svg></summary>
-      <video controls muted playsinline preload="none" width="1460" height="1120" aria-label="Linux X11 虚拟桌面演示，雪美跟着草莓指针碎步、快跑、急停，单击送心，双击捧脸，三击跳舞。" src="media/x11.mp4"></video>
-      <p>Linux X11 虚拟桌面，使用模拟鼠标输入。试试单击、双击和连续点三下。</p>
+      <summary>看看跟随效果<svg class="icon"><use href="#chevron"/></svg></summary>
+      <div class="reels" role="group" aria-label="选择演示视频">
+        <button data-video="flight" aria-pressed="true">八向跟随</button>
+        <button data-video="wine" aria-pressed="false">Windows</button>
+        <button data-video="x11" aria-pressed="false">Linux</button>
+      </div>
+      <video controls muted playsinline preload="none" width="1080" height="1350" aria-label="八向跟随" aria-describedby="video-caption" src="media/flight.mp4"></video>
+      <p id="video-caption">网页模拟鼠标轨迹，下方同步放大表情。第 10 秒开始拖动，松手看她落地。</p>
     </details>
     <details id="guide">
       <summary>安装与恢复<svg class="icon"><use href="#chevron"/></svg></summary>
@@ -155,10 +188,11 @@
           <button id="toggle-look"><img width="24" height="24" alt="" src="media/daisy-coat.svg"><span>换雏菊毛衣</span></button>
           <button id="toggle-clip"><svg class="icon"><use href="#pause"/></svg><span>暂停</span></button>
         </div>
+        <a id="custom" href="studio.html">用这个动作做指针 <span aria-hidden="true">→</span></a>
       </div>
       <div class="library">
         <div class="tabs" role="group" aria-label="动作类型">
-          <button data-tab="follow" aria-pressed="true">跟随反应 <span>10</span></button>
+          <button data-tab="follow" aria-pressed="true">跟随反应 <span>16</span></button>
           <button data-tab="cursor" aria-pressed="false">指针状态 <span>32</span></button>
         </div>
         <div id="list" aria-label="选择动作"></div>

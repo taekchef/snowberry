@@ -643,7 +643,7 @@
   const orbitPlay = $('#orbit-play');
   const dial = $('#angle');
   const notes = {
-    spin:'左右拖动看一圈。下载 Blender 文件后，可编辑模型和 42 段动作。',
+    spin:'左右拖动看一圈。下载 Blender 文件后，可编辑模型和 48 段动作。',
     clay:'去掉服装和毛发的色彩，观察脸颊、耳窝与裙摆的体积。',
     wire:'展示原网格的部分边线，便于小屏查看。完整拓扑可在 Blender 中查看。'
   };

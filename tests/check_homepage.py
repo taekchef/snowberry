@@ -4,6 +4,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from xml.etree import ElementTree
 from urllib.parse import urlsplit
+import base64
+import gzip
 import hashlib
 import json
 import re
@@ -25,7 +27,7 @@ from ani import load as read_ani
 
 REACTIONS = json.loads((ROOT/'art/reactions.json').read_text('utf-8'))
 SMALL = {s['id'] for s in REACTIONS} | {'arrow','grab','grabbing','context','person','text','help','link'}
-BIG = {'joy','shy','dance','sing','inspect','nap','curious'}
+BIG = {'joy','shy','dance','sing','inspect','nap','curious','tug','land'}
 
 
 class Page(HTMLParser):
@@ -64,6 +66,34 @@ class Page(HTMLParser):
                 self.anchors.add(url.fragment)
 
 
+def check_studio(folder, build):
+    page = Page()
+    page.feed((folder/'studio.html').read_text('utf-8'))
+    for name in ('mesh.js','model.js','model.css','cursor-encode.js','cape-encode.js','xcursor-encode.js','compositor.js','workshop.js','front.js'):
+        source=ROOT/('site' if name=='front.js' else 'web')/name
+        assert (folder/name).read_bytes()==source.read_bytes(), name
+        assert name in page.refs, name
+    assert not (page.anchors-page.ids), page.anchors-page.ids
+    for ref in page.refs:
+        assert (folder/ref).is_file() and (folder/ref).resolve().is_relative_to(folder), ref
+    for name in ('data','reactions'):
+        js=(folder/'media'/(name+'.js')).read_text('utf-8')
+        data=json.loads(js.split(' = ',1)[1].removesuffix(';\n'))
+        if name=='data':
+            assert data['homepage'] and data['columns']==8
+            assert [s['id'] for s in data['states']]==[s['id'] for s in STATES]
+        else:
+            assert [s['id'] for s in data]==[s['id'] for s in REACTIONS]
+    for look in ('berry','daisy'):
+        js=(folder/'media'/look/'scene.js').read_text('ascii')
+        payload=js.removeprefix(f'window.Snowberry.modelData("{look}","').removesuffix('");\n')
+        scene=gzip.decompress(base64.b64decode(payload,validate=True))
+        assert scene.startswith(b'glTF') and int.from_bytes(scene[8:12],'little')==len(scene), look
+        if build:
+            assert scene==(build/'model'/look/'Snowberry.glb').read_bytes(),look
+    print('3D studio, 48 animation choices and both GLB packets OK.')
+
+
 def check_page(folder, dist):
     app = (folder/'app.js').read_text('utf-8')
     html = (folder/'index.html').read_text('utf-8')
@@ -83,7 +113,9 @@ def check_page(folder, dist):
     dl = re.search(r"const dl = '(https://[^']+)';", app).group(1)
     assert dl+'Snowberry-Source.zip' in page.urls
     assert dl+'Snowberry-Preview.zip' in page.urls
-    assert (folder/'media/x11.mp4').read_bytes() == (ROOT/'docs/x11.mp4').read_bytes()
+    for reel in ('flight','wine','x11'):
+        assert f'data-video="{reel}"' in html
+        assert (folder/'media'/(reel+'.mp4')).read_bytes()==(ROOT/'docs'/(reel+'.mp4')).read_bytes()
     assert (folder/'media/share.jpg').read_bytes() == (ROOT/'docs/share.jpg').read_bytes()
     with Image.open(folder/'media/share.jpg') as card:
         assert card.size==(1200,630)
@@ -99,7 +131,8 @@ def check_page(folder, dist):
             assert sums[name] == hashlib.sha256((dist/name).read_bytes()).hexdigest(), name
         print('All six platform packages, preview and source match local SHA-256.')
     if shutil.which('node'):
-        for name in ['app.js','motion.js','media/actions.js']:
+        for name in ['app.js','motion.js','media/actions.js','mesh.js','model.js','front.js',
+                     'cursor-encode.js','cape-encode.js','xcursor-encode.js','compositor.js','workshop.js','media/tools.js']:
             subprocess.run(['node','--input-type=module','--check'],check=True,
                            input=(folder/name).read_bytes())
     for p in folder.rglob('*'):
@@ -160,7 +193,7 @@ def check_assets(folder, cache, build):
     root = folder/'media'
     data = (root/'actions.js').read_text('utf-8')
     clips = json.loads(data.removeprefix('export default ').removesuffix(';\n'))
-    assert len(clips)==len(set(s['id'] for s in clips))==42
+    assert len(clips)==len(set(s['id'] for s in clips))==48
     for clip, row in zip(clips, REACTIONS+STATES, strict=True):
         key = row['id']
         for field in ('id','frames','action'):
@@ -180,7 +213,7 @@ def check_assets(folder, cache, build):
     for outfit in ('berry','daisy'):
         frames = small = native = 0
         origin = root/outfit
-        sheet((origin/'thumbs.webp').read_bytes(),144,42,cols=7,strict=False)
+        sheet((origin/'thumbs.webp').read_bytes(),144,48,cols=8,strict=False)
         sheet((origin/'cover.webp').read_bytes(),448,1,cols=1)
         for clip in clips:
             key,n = clip['id'], clip['frames']
@@ -192,12 +225,12 @@ def check_assets(folder, cache, build):
             if 'points' in clip:
                 inputs=build/outfit/'windows' if build else None
                 native+=check_cursor(origin/'native',clip,inputs)
-        assert frames==1752 and small==sum(c['frames'] for c in clips if c['id'] in SMALL)
+        assert frames==1856 and small==sum(c['frames'] for c in clips if c['id'] in SMALL)
         assert native==1360*4 and len(list((origin/'native').glob('*.webp')))==128
         spin_input = cache/outfit/'finished/spin' if cache else None
         check_sheet(origin/'spin.webp',384,48,spin_input)
-        assert len(list(origin.glob('*.webp')))==42+len(SMALL)+3
-        print(f'{outfit}: {frames} large, {small} follower, {native} native, 42 thumbnails, 48 angles OK.',flush=True)
+        assert len(list(origin.glob('*.webp')))==48+len(SMALL)+3
+        print(f'{outfit}: {frames} large, {small} follower, {native} native, 48 thumbnails, 48 angles OK.',flush=True)
 
 
 if __name__=='__main__':
@@ -208,4 +241,5 @@ if __name__=='__main__':
     cli.add_argument('--dist',type=Path,help='Check downloads against SHA256SUMS.txt')
     args = cli.parse_args()
     check_page(args.folder.resolve(),args.dist)
+    check_studio(args.folder.resolve(),args.build)
     check_assets(args.folder.resolve(),args.cache,args.build)

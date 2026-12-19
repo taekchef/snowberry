@@ -38,11 +38,15 @@ const data = {
 const platform = navigator.userAgentData?.platform || navigator.platform || '';
 let os = /Mac|iPhone|iPad/i.test(platform) ? 'macOS'
   : /Linux/i.test(platform) && !/Android/i.test(navigator.userAgent) ? 'Linux' : 'Windows';
-let outfit = 'berry';
+const deepLink=new URLSearchParams(globalThis.location?.search || '');
+let outfit = deepLink.get('outfit')==='daisy'?'daisy':'berry';
 let animated = !reduce.matches;
 let following = false, turning = false;
 let dialogClip, current, subset, preview, activePreview;
 let edge=0, hitTimer;
+const defaults = {size:64,gap:8,threshold:1};
+const tuning = {...defaults};
+let fitting = null;
 let detailsPlaying = animated;
 let toastId;
 const icon = id => '<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>';
@@ -53,7 +57,7 @@ const petSrc = (look,id) => smallClips.has(id)
 function thumb(id) {
   const i=byId[id].index;
   return '<span aria-hidden="true" class="thumb" style="background-position:'+
-         (i%7)*100/6+'% '+Math.floor(i/7)*20+'%"></span>';
+         (i%8)*100/7+'% '+Math.floor(i/8)*20+'%"></span>';
 }
 function message(str,delay=3300){
   clearTimeout(toastId);
@@ -81,13 +85,14 @@ const prompts = {
   shy:'害羞啦', dance:'跳个舞', nap:'呼噜噜', inspect:'好香呀', sing:'啦啦啦',
   curious:'蝴蝶！', person:'谢谢你', context:'看这里', grab:'伸伸手', grabbing:'抱紧啦',
   help:'想一想', text:'读图鉴', link:'比个心',
+  rise:'往上看', dive:'低头啦', climb:'够一够', glide:'飞起来', tug:'抓紧我', land:'站稳啦',
 };
 function restHint(){
   $('pet').classList.remove('mirroring');
   hint.textContent = following ? (touch.matches?'摸摸我':'动一动') : '点点我';
 }
 const pet = createMascot($('follower'),{
-  source:petSrc, follow:document, enabled:false, touch:true,
+  source:petSrc, follow:document, enabled:false, touch:true, tuning,
   mirror:{canvas:$('mirror'),source:src},
   onChange:id=>{
     if(!following || $('follower').style.visibility!=='visible')return;
@@ -135,8 +140,8 @@ function follow(flag) {
   restHint();
   coordinate();
   if (flag){
-    if (!navigator.connection?.saveData) pet.warm(['arrow','walk','run','brake','joy','shy','grab','grabbing']);
-    message(touch.matches?'在雪美的舞台上滑动或轻点，试试连点两下。':'缓慢移动、快速甩动、点击或拖拽。按 Esc 退出跟随。',4100);
+    if (!navigator.connection?.saveData) pet.warm(['arrow','walk','run','brake','joy','tug','land','rise','dive','climb','glide']);
+    message(touch.matches?'在舞台上斜着滑、轻点，或按住拖一拖。':'斜着移、按住拖动，松开看她落地。按 Esc 结束跟随。',4100);
   } else {
     $('toast').hidden=true;
     hero.idle();
@@ -175,6 +180,7 @@ $('hello').addEventListener('click',()=>{
 function switchLook(look) {
   turn.stop();
   outfit=look;
+  studioLink();
   root.style.setProperty('--thumbs','url("media/'+look+'/thumbs.webp")');
   $('pet').classList.remove('ready');
   $('pet').querySelector('img').src='media/'+look+'/cover.webp';
@@ -203,8 +209,54 @@ function modal(id){
   $(id).scrollTop=0;
   coordinate();
 }
+function updateFit() {
+  root.style.setProperty('--pet-edge',tuning.size+'px');
+  root.style.setProperty('--pet-gap',tuning.gap+'px');
+  $('current-size').textContent=tuning.size+' px';
+  for(const key of Object.keys(defaults)) {
+    for(const button of all('#fit [data-'+key+']')){
+      button.setAttribute('aria-pressed',String(Number(button.dataset[key])===tuning[key]));
+    }
+  }
+  $('fit-hint').textContent=tuning.threshold===1?'滑得快时，她会从碎步变成小跑。':
+    tuning.threshold>1?'她会多走几步，用力甩动时才跑。':'轻轻一滑，她就会跑起来。';
+}
+for(const key of Object.keys(defaults)){
+  for(const button of all('#fit [data-'+key+']')){
+    button.onclick=()=>{tuning[key]=Number(button.dataset[key]);updateFit();};
+  }
+}
+$('tune').onclick=()=>{
+  modal('fit');
+  fitting=createMascot($('fit-pet'),{source:petSrc,outfit,autoIdle:false,enabled:animated,initial:'arrow',onError:fail});
+  fitting.play('arrow',{loop:true});
+};
+$('fit-reset').onclick=()=>{Object.assign(tuning,defaults);updateFit();};
+$('fit-done').onclick=()=>$('fit').close();
+updateFit();
 const recording=$('recording');
 const video=recording.querySelector('video');
+const reels={
+  flight:[1080,1350,$('video-caption').textContent],
+  wine:[960,540,'Windows 跟随版在 Wine 虚拟桌面运行。模拟鼠标输入，试试斜向移动、提起和松手。'],
+  x11:[1460,1120,'Linux X11 虚拟桌面录屏，使用模拟鼠标输入。还有单击送心、双击害羞和三击跳舞。']
+};
+for(const button of all('[data-video]')){
+  button.onclick=()=>{
+    if(button.getAttribute('aria-pressed')==='true')return;
+    for(const option of all('[data-video]')) option.setAttribute('aria-pressed',String(button===option));
+    const name=button.dataset.video;
+    const [w,h,caption]=reels[name];
+    video.pause();
+    video.setAttribute('width',w);
+    video.setAttribute('height',h);
+    video.setAttribute('aria-label',button.textContent+' 跟随演示');
+    video.setAttribute('src','media/'+name+'.mp4');
+    $('video-caption').textContent=caption;
+    if(animated && recording.open && $('get').open)video.play().catch(()=>{});
+    video.scrollIntoView({block:'nearest'});
+  };
+}
 recording.addEventListener('toggle',()=>{
   if(recording.open && $('get').open){
     if(animated)video.play().catch(()=>{});
@@ -222,6 +274,9 @@ for(const dlg of all('dialog')) {
     if(dlg===$('album')){
       dialogClip?.destroy();
       dialogClip=null;
+    } else if(dlg===$('fit')){
+      fitting?.destroy();
+      fitting=null;
     } else {
       video.pause();
       recording.open=false;
@@ -262,6 +317,7 @@ function choose(id) {
     for(const el of all('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===key));
   }
   current=id;
+  studioLink();
   for (const el of all('.tile')) {
     const active=el.dataset.id===id;
     el.setAttribute('aria-pressed',String(active));
@@ -274,6 +330,12 @@ function choose(id) {
   $('resolution').hidden=reaction;
   $('now').textContent=item.action;
   present();
+}
+
+function studioLink(){
+  const base='studio.html?outfit='+outfit;
+  $('atelier').href=base;
+  $('custom').href=base+'&clip='+(current||'arrow');
 }
 
 // The native tab uses the literal frames decoded from the Windows package.
@@ -377,7 +439,7 @@ function stopPeek(){
   preview?.destroy();
   preview=null;
 }
-for(const [id,title] of [['run','快步跑'],['joy','送爱心'],['text','读图鉴'],['grabbing','抱草莓'],['curious','追蝴蝶'],['nap','打瞌睡']]){
+for(const [id,title] of [['run','快步跑'],['tug','悬空踢腿'],['joy','送爱心'],['text','读图鉴'],['curious','追蝴蝶'],['nap','打瞌睡']]){
   const b=document.createElement('button');
   b.className='postcard';
   b.setAttribute('aria-haspopup','dialog');
@@ -400,3 +462,5 @@ for(const [id,title] of [['run','快步跑'],['joy','送爱心'],['text','读图
   b.onclick=()=>album(id);
   $('strip').appendChild(b);
 }
+const requestedClip=deepLink.get('clip');
+if(Object.hasOwn(byId,requestedClip))album(requestedClip);

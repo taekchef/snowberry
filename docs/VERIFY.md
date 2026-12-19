@@ -17,7 +17,7 @@ blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P tests/im
 node tests/check_pose_bounds.js build/model
 ```
 
-`model` 会用独立的 Blender 进程重新打开工程，对照控制器检查时间轴上每一帧的位移、头部和身体旋转、缩放和道具显隐。GLB 读回检查关键帧、蒙皮、转向和动作总时长。几何测试覆盖 42 个片段，按可见顶点相对相机中心的最大半径计算旋转视角下的取景范围。
+`model` 会用独立的 Blender 进程重新打开工程，对照控制器检查时间轴上每一帧的位移、头部和身体旋转、缩放和道具显隐。GLB 读回检查关键帧、蒙皮、转向和动作总时长。几何测试覆盖 48 个片段，按可见顶点相对相机中心的最大半径计算旋转视角下的取景范围。
 
 只看关键动作时，可以先做这组小图。
 
@@ -29,6 +29,7 @@ blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P art/buil
 
 ```sh
 python make.py reactions render optical --resume
+python tests/check_clearance.py --cache build
 python make.py windows linux macos pointers
 python tests/validate.py build/berry/windows --archive dist/Snowberry-Berry.zip
 python tests/validate.py build/daisy/windows --archive dist/Snowberry-Daisy.zip
@@ -36,6 +37,7 @@ python tests/check_macos.py --build build --archive dist/Snowberry-macOS.zip
 python tests/check_linux.py --build build --archive dist/Snowberry-Linux.tar.gz
 ```
 
+- `check_clearance.py` 按实际导出位置拆开角色与工具图层，核对四档尺寸的留白和相对比例。
 - 每套指针循环提供 1,360 帧，每个 Windows 文件内置四种分辨率。解析 RIFF、嵌套 CUR、32 位 DIB 和 AND 掩码，检查时间、透明边界、热点和方案顺序。
 - Linux 默认用 libXcursor 把导出结果逐像素读回。安装了 libwayland-client、libwayland-server、libwayland-cursor 和 Xvfb 的 Linux 主机还可在最后一行追加 `--wayland --xvfb /usr/bin/Xvfb`。这会在隔离环境中核对共享内存图像和屏幕上的指针。
 - macOS 在跨平台测试中解开每个属性列表和 PNG 垂直帧条，检查两档比例的像素、热点、时长和系统标识。实际可用性需要在对应版本的 macOS 上用 Mousecape 导入测试。
@@ -59,7 +61,7 @@ python companion/macos/check.py --pointers dist/Snowberry-Pointers-macOS.zip
 
 ## 官网与离线试用
 
-完成 `reactions`、`render`、`windows` 后执行以下命令。
+完成 `glb`、`reactions`、`render`、`windows` 后执行以下命令。
 
 ```sh
 python make.py homepage
@@ -76,7 +78,7 @@ npm install --prefix build/ui --ignore-scripts --no-save linkedom@0.18.12
 NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage
 ```
 
-第一项加 `--dist dist` 可核对三个平台的六个下载包与源码包的校验值。第二项使用合成图测试变速、转向、点按、镜像同帧、暂停和慢加载。第三、四项是可选的界面逻辑测试，使用 Node.js 22.7 以上版本，在离线 DOM 中点击 84 种动作和服装组合、试用每个尺寸和落点。可把最后一个参数换为解压出的离线预览目录复测。
+第一项加 `--dist dist` 可核对三个平台的六个下载包与源码包的校验值。第二项使用合成图测试变速、转向、点按、镜像同帧、暂停和慢加载。第三、四项是可选的界面逻辑测试，使用 Node.js 22.7 以上版本，在离线 DOM 中点击 96 种动作和服装组合、试用每个尺寸和落点。可把最后一个参数换为解压出的离线预览目录复测。
 
 只有改动页面代码时，可用 `python site/build.py --pages-only` 快速更新已有的 `build/homepage/`。更新了姿态或衣服时要完整重建。重新生成分享图片用 `python src/cover.py`。
 
@@ -86,7 +88,10 @@ NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage
 python make.py studio verify
 python src/motion_reel.py
 python src/reaction_strip.py
+node tests/pointer_path.mjs
+node tests/pointer_edges.mjs
+python src/flight_reel.py
 python make.py film portrait showcase
 ```
 
-工作室用本地资源展示两套造型和 32 款指针，附打包、预览、三维查看和自选搭配。跟随试片使用渲染好的三维帧，按固定路线演示，方便比较每次构建后的动作。可用 `python src/release.py source sums` 打包当前 Git 提交和生成校验值。
+工作室用本地资源展示两套造型和 32 款指针，附打包、预览、三维查看和自选搭配。八向试片使用网站的动作控制器重放 921 个时刻的模拟输入，再用相应的三维渲染帧绘制原尺寸和放大视图。边缘测试覆盖五档尺寸、三档间距、三种视口、鼠标和触屏输入，分别按 30、60、90、120 和 144 Hz 回放。可用 `python src/release.py source sums` 打包当前 Git 提交和生成校验值。

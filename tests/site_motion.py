@@ -203,6 +203,39 @@ RUN = r"""async ({counts, reduce}) => {
   check(pet.style.visibility === 'hidden', 'tap did not dismiss');
   touch.destroy();
 
+  for (const hz of [30,60,90,120,144]) {
+    const step = 1000 / hz;
+    for (const [x,y,id] of [
+      [-1,0,'run'],[1,0,'run'],[0,1,'dive'],[0,-1,'rise'],
+      [-1,-1,'climb'],[1,-1,'climb'],[-1,1,'glide'],[1,1,'glide']
+    ]) {
+      const demo=make(pet,{...config,follow:zone,enabled:true,autoIdle:false});
+      input('move',400,300); await tick(step);
+      for(let i=1;i<=hz*.22;i++){
+        input('move',400+x*i*990/hz,300+y*i*990/hz);
+        await tick(step);
+      }
+      expect(demo,id);
+      const [a,b]=pixels(pet);
+      check(x>0 ? b>a : a>b,'wrong mirror on '+id+' at '+hz);
+      await tick(110); expect(demo,x===0?'land':'brake');
+      await tick(810); expect(demo,'arrow');
+      demo.destroy();
+    }
+  }
+  for (const type of ['mouse','touch','pen']) {
+    const drag=make(pet,{...config,follow:zone,touch:true,enabled:true});
+    input('down',300,240,zone,type); await tick(130); expect(drag,'grab');
+    input('move',308,250,zone,type); await tick(); expect(drag,'grabbing');
+    input('move',310,283,zone,type); await tick(); expect(drag,'tug');
+    input('move',300,245,zone,type); await tick(50); expect(drag,'tug');
+    input('up',300,245,zone,type); await tick(); expect(drag,'land');
+    await tick(815);
+    if(type!=='touch')expect(drag,'arrow');
+    else check(pet.style.visibility==='hidden','touch release leaked companion');
+    drag.destroy();
+  }
+
   for (const hz of [30, 60, 120]) {
     const dt = 1000 / hz;
     const demo = make(pet, {...config, follow:zone, enabled:true, autoIdle:false,
@@ -295,7 +328,9 @@ RUN = r"""async ({counts, reduce}) => {
   await hd.arrow.release(); pair(20, 20, true);
   input('move', 176); await tick(50); pair(21, 21, true);
   await hd.run.release(); pair(21, 49, true);
-  input('move', 140); await tick(50); pair(22, 50);
+  // At this speed the feet ease slightly below 1×. Stay within the third
+  // frame, clear of the exact 100 ms boundary, for the mirrored pair check.
+  input('move', 140); await tick(57); pair(22, 50);
   check(changes.join() === 'arrow,run', 'mirror upgrade replayed a clip');
   mirrored.setOutfit('daisy'); await tick(0); await hd.daisy.ready(); pair(130);
   mirrored.setOutfit('berry'); await tick(0); await flush(); pair(22, 50);
