@@ -9,6 +9,19 @@ STATES=json.loads((Path(__file__).resolve().parents[1]/'art/states.json').read_t
 REACTIONS=json.loads((Path(__file__).resolve().parents[1]/'art/reactions.json').read_text(encoding='utf-8'))
 
 
+def check_swing(centers):
+    """Maximum lateral displacement caused by mirroring a hanging pose."""
+    x=np.array(centers)
+    assert len(x)%2==0, 'Each hanging pose needs a matching opposite phase'
+    direct=np.abs(x+x)
+    matched=np.abs(x+np.roll(x,len(x)//2))
+    # Input may arrive on the tick when the next source frame is due.
+    advancing=np.abs(x+np.roll(x,len(x)//2-1))
+    print(f'Turn at 64 px: largest centroid jump {direct.max():.2f} px direct, '
+          f'{matched.max():.2f} px matched, {advancing.max():.2f} px with a step')
+    assert matched.max()<2 and advancing.max()<3, 'Discontinuous suspended turn'
+
+
 def check(root, mode='finished'):
     total=0
     edges=[]
@@ -19,6 +32,7 @@ def check(root, mode='finished'):
         name=state['id']
         count=state['frames']
         small=[]
+        centers=[]
         border=1
         sizes=set()
         for i in range(count):
@@ -31,9 +45,16 @@ def check(root, mode='finished'):
                 margin=min(left,top,frame.width-r,frame.height-b)/frame.width
                 border=min(border,margin)
                 assert alpha.getextrema()==(0,255)
+                if name=='tug':
+                    # Project the alpha-weighted silhouette onto a 64 px
+                    # canvas, relative to the vertical axis of reflection.
+                    weights=np.asarray(alpha).sum(axis=0)
+                    x=np.average(np.arange(frame.width)+.5,weights=weights)
+                    centers.append(64*(x/frame.width-.5))
                 small.append(np.asarray(frame.convert('RGBa').resize((72,72),Image.Resampling.BOX),np.float32))
             total+=1
         assert len(sizes)==1,name
+        if centers: check_swing(centers)
         seq=np.array(small)
         diff=np.mean(np.abs(seq-np.roll(seq,1,axis=0)),axis=(1,2,3))
         print(f'{name:16} margin {100*border:5.2f}%  mean change {diff.mean():5.2f} '

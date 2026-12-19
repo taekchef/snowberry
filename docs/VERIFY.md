@@ -37,13 +37,16 @@ python tests/check_macos.py --build build --archive dist/Snowberry-macOS.zip
 python tests/check_linux.py --build build --archive dist/Snowberry-Linux.tar.gz
 ```
 
-- `check_clearance.py` 按实际导出位置拆开角色与工具图层，核对四档尺寸的留白和相对比例。
+- `check_clearance.py` 按实际导出位置拆开角色与工具图层，核对四档尺寸的留白和相对比例。用 `--json geometry.json` 保留各尺寸的统计结果。角色高度和工具长边都取可见轮廓的包围盒，透明度达到 128/255 的像素计入轮廓。
+- `min_margin` 量角色白边到画布边缘的距离。`min_body_gap` 和 `min_outline_gap` 分别量工具到角色本体、工具到白边的空像素数，按相邻八个方向计算。数值为 0 表示像素紧邻，两层只要共用一个可见像素，检查就会报错。另行核对点击点是否落在工具上。
 - 每套指针循环提供 1,360 帧，每个 Windows 文件内置四种分辨率。解析 RIFF、嵌套 CUR、32 位 DIB 和 AND 掩码，检查时间、透明边界、热点和方案顺序。
 - Linux 默认用 libXcursor 把导出结果逐像素读回。安装了 libwayland-client、libwayland-server、libwayland-cursor 和 Xvfb 的 Linux 主机还可在最后一行追加 `--wayland --xvfb /usr/bin/Xvfb`。这会在隔离环境中核对共享内存图像和屏幕上的指针。
 - macOS 在跨平台测试中解开每个属性列表和 PNG 垂直帧条，检查两档比例的像素、热点、时长和系统标识。实际可用性需要在对应版本的 macOS 上用 Mousecape 导入测试。
 - Windows 可在真实系统上运行每个方案内的 `Test-Windows.ps1` 做只读绘制测试。兼容层的测试不代表所有 Windows 版本和硬件组合的行为。
 
 ## 可选跟随程序
+
+`python tests/check_renders.py build/berry/reactions --mode reactions` 会逐帧检查「悬空踢腿」的换向。把透明度加权的角色重心投影到 64 像素画布，分别衡量直接翻转、错开半个摆动周期翻转，以及翻转时恰好往前播放一帧的水平位移。后两项分别要求小于 2 和 3 像素。把 `berry` 换成 `daisy` 可以检查另一套衣服。此数值仅反映姿势切换，不含鼠标移动和窗口跟随距离。
 
 完成 `reactions`、`render` 和 `pointers` 后即可独立构建。Windows 需要 MinGW-w64，macOS 的源码包由最终用户在本机完成最后一步编译。各目录的 README 列出依赖和使用方式。
 

@@ -84,6 +84,21 @@ def tile(alpha, n):
     return np.asarray(alpha.resize((n, n), compose.RESAMPLE))
 
 
+def blank_pixels(symbol, coated):
+    """Number of blank pixels on the shortest 8-neighbour path between masks."""
+    zone=symbol
+    for gap in range(len(symbol)):
+        vertical=zone.copy()
+        vertical[1:] |= zone[:-1]
+        vertical[:-1] |= zone[1:]
+        zone=vertical.copy()
+        zone[:,1:] |= vertical[:,:-1]
+        zone[:,:-1] |= vertical[:,1:]
+        if np.any(zone & coated):
+            return gap
+    raise AssertionError('empty mask in gap measurement')
+
+
 def measure(body, sticker, final, rgba, hot):
     x, y = hot
     tool = rgba[..., 3]
@@ -111,7 +126,8 @@ def measure(body, sticker, final, rgba, hot):
     rows, cols = np.nonzero(symbol)
     longest = int(max(np.ptp(rows), np.ptp(cols))) + 1
     height = int(np.ptp(np.nonzero(char)[0])) + 1
-    return margin, int(tool_edge[:, 3].max()), int(tool[y, x]), height, longest, body_edge, sticker_edge
+    return (margin, int(tool_edge[:, 3].max()), int(tool[y, x]), height, longest, body_edge,
+            sticker_edge, blank_pixels(symbol,coated),blank_pixels(symbol,char))
 
 
 def audit(folder, states, tiny):
@@ -147,8 +163,10 @@ def audit(folder, states, tiny):
                 raise AssertionError(f'{path} {error}') from error
     results = {}
     for n, rows in readings.items():
-        margin, edge_alpha, tip_alpha, height, longest, body_edge, sticker_edge = np.asarray(rows).T
+        margin, edge_alpha, tip_alpha, height, longest, body_edge, sticker_edge, gap, inner = np.asarray(rows).T
         results[n] = dict(frames=len(rows), min_margin=int(margin.min()),
+                          min_body_gap=int(inner.min()), min_outline_gap=int(gap.min()),
+                          adjacent_outlines=int((gap==0).sum()),
                           tool_fringe_frames=int((edge_alpha >= 128).sum()),
                           peak_tool_edge_alpha=int(edge_alpha.max()), min_hotspot_alpha=int(tip_alpha.min()),
                           peak_body_edge_alpha=int(body_edge.max()), peak_sticker_edge_alpha=int(sticker_edge.max()),
@@ -195,7 +213,8 @@ def main():
         for n, stats in group.items():
             print(f"{outfit} {n}px · {stats['frames']} frames · body height {stats['body_height']} · "
                   f"tool long side {stats['tool_long_side']} · median ratio {stats['median_body_to_tool']} · "
-                  f"min margin {stats['min_margin']}px · {stats['tool_fringe_frames']} white fringe frames · "
+                  f"canvas margin {stats['min_margin']}px · tool to body {stats['min_body_gap']}px · "
+                  f"outline gap {stats['min_outline_gap']}px · {stats['tool_fringe_frames']} white fringe frames · "
                   f"peak tool edge alpha {stats['peak_tool_edge_alpha']} · min tip alpha {stats['min_hotspot_alpha']}",
                   flush=True)
     if args.json:
