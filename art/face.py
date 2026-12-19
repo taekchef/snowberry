@@ -1,0 +1,355 @@
+"""Flurry's face. The patches are drawings projected onto the head surface.
+
+All coordinates are in model units. Bilateral contours are defined once on the
+right, with x pointing outwards. A single white spot sits on each dark iris.
+The animation switches between open, lowered, closed and sleeping eyes.
+"""
+from bisect import bisect_right
+from math import cos, exp, pi, sin, sqrt, tau
+from functools import lru_cache
+
+from forms import ZERO, grid, lathe, mix, pivot, rgb, surface
+
+CENTER = 2.31
+IRIS_X = .487
+IRIS_Z = .067
+BROW_X = .45
+BROW_Z = .497
+MOUTH_Z = -.486
+
+# A meridian from chin to crown. The broadest point is below the eyes.
+# Use a smooth cubic spline for radius squared, which also rounds the poles.
+PROFILE = [
+    (1.378, .001), (1.386, .36), (1.408, .554), (1.457, .724),
+    (1.529, .833), (1.625, .953), (1.749, 1.030), (1.875, 1.064),
+    (1.978, 1.070), (2.085, 1.060), (2.22, 1.028), (2.382, .968),
+    (2.582, .897), (2.747, .831), (2.87, .775), (2.993, .706),
+    (3.096, .623), (3.181, .52), (3.263, .386), (3.318, .237),
+    (3.343, .001)]
+Z = [z-CENTER for z, _ in PROFILE]
+R2 = [r*r for _, r in PROFILE]
+
+
+def smooth(t):
+    u = max(0, min(t, 1))
+    return u*u*(3-2*u)
+
+
+def tangent(i):
+    slope = lambda j: (R2[j+1]-R2[j])/(Z[j+1]-Z[j])
+    if i == 0:
+        return slope(0)*1.28
+    if i == len(Z)-1:
+        return slope(i-1)
+    a, b = slope(i-1), slope(i)
+    return 2*a*b/(a+b) if a*b > 0 else 0
+
+
+SLOPES = tuple(tangent(i) for i in range(len(Z)))
+
+
+@lru_cache(4096)
+def radius(z):
+    i = max(0, min(bisect_right(Z, z)-1, len(Z)-2))
+    span = Z[i+1]-Z[i]
+    u = (z-Z[i])/span
+    k = smooth(u)
+    r = R2[i]*(1-k)+R2[i+1]*k + span*u*(1-u)*((1-u)*SLOPES[i]-u*SLOPES[i+1])
+    return sqrt(max(.000001, r))
+
+
+def face_depth(x, z, raw):
+    # The snout is part of the cheek volume, not a second sphere.
+    if raw >= 0:
+        return raw
+    return raw - .161*exp(-((x/.464)**2+((z+.417)/.338)**2))
+
+
+def head_point(u, v):
+    z = Z[0]+(Z[-1]-Z[0])*(.5-.5*cos(pi*v))
+    r = radius(z)
+    x = r*sin(tau*u)
+    return x, face_depth(x, z, -.894*r*cos(tau*u)), z
+
+
+def front(x, z):
+    return face_depth(x, z, -.894*sqrt(max(.0001, radius(z)**2-x*x)))
+
+
+def fur_color(x, y, z):
+    white = rgb('fff3ef')
+    if y > -.001:
+        return white
+    # Irregular pear-shaped peach marking. The vertical fade is softer
+    # against the eyes, where the pale edge merges into the white fur.
+    v = (z+.42)/.354
+    u = x/(.451*(1-.153*max(-1, min(1, v))))
+    rad = sqrt(u*u+v*v)
+    pink = mix(rgb('ffc0b7'), rgb('ffbcb3'), smooth((v+.75)*.86))
+    fade = .243+.133*smooth(v+.09)
+    pink=tuple(c*(1+.11*smooth(.42-v)) if k<3 else c for k,c in enumerate(pink))
+    return mix(white,pink,smooth((1.11-rad)/fade))
+
+
+def ear_color(x, y, z):
+    d = sqrt(x*x+(y*.965)**2)
+    pink = mix(rgb('e84b91'), rgb('ffabea'), smooth(.468-1.1*y+(.245-d)*1.12))
+    pink = mix(pink, rgb('cc4376'), .242*smooth((d-.187)/.066))
+    t = smooth((.259-d)*65) if z > -.025 else 0
+    return mix(rgb('fff5f0'), pink, t)
+
+
+def ear(head, m, side):
+    node = pivot('CTRL · ear '+('R' if side > 0 else 'L'), head,
+                 (.654*side, .08, .946), (1.48, .07*side, .29*side))
+    lathe('Ear · pink velvet', [
+        (.0001, -.142), (.158, -.134), (.268, -.101), (.373, -.044),
+        (.411, .032), (.416, .083), (.392, .14), (.34, .178),
+        (.292, .184), (.263, .163), (.252, .144), (.245, .128),
+        (.23, .096), (.208, .08), (.13, .057), (.06, .045), (.0001, .043)],
+        m['inner'], node, n=64, depth=1.021, color=ear_color, subdivision=2)
+    # A very slight pinch where the ear joins the lower cheek.
+    for vertex in node.children[0].data.vertices:
+        u = smooth((-vertex.co.y+.034)/.454)
+        vertex.co.x = vertex.co.x*(1-.096*u)-side*.053*u
+        vertex.co.y += .009*u
+        # The inner cavity sits just inside the outer ring.
+        weight=1.-smooth((sqrt(vertex.co.x**2+vertex.co.y**2)-.245)/.169)
+        vertex.co.x -= side*.039*weight
+        # A higher inner corner, and a subtle taper towards the scalp.
+        edge = smooth((vertex.co.y+.093)/.32)
+        vertex.co.x -= side*.039*(edge-.33)*weight
+        vertex.co.x *= 1-.098*weight*edge
+        vertex.co.y -= .018*weight*edge
+    return node
+
+
+def outline(start, *segments, steps=12):
+    """Chain cubic arcs. Each segment has two handle pairs and an end pair."""
+    x, z = start
+    result = []
+    for x1, z1, x2, z2, x3, z3 in segments:
+        for i in range(steps):
+            t = i/steps
+            a, b, c, d = (1-t)**3, 3*t*(1-t)**2, 3*t*t*(1-t), t**3
+            result.append((a*x+b*x1+c*x2+d*x3, a*z+b*z1+c*z2+d*z3))
+        x, z = x3, z3
+    return result
+
+
+def ink(label, parent, anchor, m, edge, *, side=1, gap=.005, color=None,
+        rings=10, center=(0, 0)):
+    """Project a star-shaped painted region onto the curved snout or forehead."""
+    x0, y0, z0 = anchor
+    cx, cz = center
+    def point(u, v):
+        x, z = edge[round(u*len(edge)) % len(edge)]
+        px = side*(cx+(x-cx)*max(v, 1e-5))
+        pz = cz+(z-cz)*max(v, 1e-5)
+        return px, front(x0+px, z0+pz)-y0-gap, pz
+    order = sum(a*d-b*c for (a, b), (c, d) in zip(edge, edge[1:]+edge[:1]))
+    obj = grid(label, len(edge), rings, point, m, parent, flip=side*order>0,
+               color=color)
+    obj.visible_shadow = False
+    return obj
+
+
+def ellipse(rx, rz, dx=0, dz=0, n=48):
+    return [(dx+rx*sin(tau*i/n), dz+rz*cos(tau*i/n)) for i in range(n)]
+
+
+def paint_line(name, parent, anchor, mat, points, width, gap=.009):
+    """Continuous ribbon with variable width laid flush with the painted face."""
+    q = []
+    x0, y0, z0 = anchor
+    for i, (x, z) in enumerate(points):
+        a, b = points[max(0, i-1)], points[min(len(points)-1, i+1)]
+        dx, dz = b[0]-a[0], b[1]-a[1]
+        dist = max(1e-7, sqrt(dx*dx+dz*dz))
+        r = width(i/(len(points)-1))
+        for side in (-1, 1):
+            X, Z = x+side*r*dz/dist, z-side*r*dx/dist
+            q.append((X, front(x0+X, z0+Z)-y0-gap, Z))
+    obj = surface(name, q, [(i, i+1, i+3, i+2) for i in range(0, len(q)-2, 2)],
+                  mat, parent)
+    obj.visible_shadow = False
+    return obj
+
+
+def eye(head, m, side, small=False):
+    x, z = side*IRIS_X, IRIS_Z
+    anchor = (x, front(x, z), z)
+    target = pivot('Eye · orbit', head, anchor)
+    lid = pivot('CTRL · open eye', target)
+    # The outside lower corner of each eye is a little squarer. A single
+    # flame-shaped flick is continuous with the top edge of the eye.
+    dark = rgb('2a222a')
+    edge = rgb('5d1332')
+    def iris(u, v, w):
+        r = sqrt(((u*side+.017)/.21)**2+((w-.002)/.208)**2)
+        return mix(dark, edge, .893*smooth((r-.53)*1.95))
+    shape = outline(
+        (-.193, .005), (-.193, .138, -.096, .199, .006, .191),
+        (.1, .186, .169, .092, .196, -.009),
+        (.215, -.143, .159, -.202, .048, -.193),
+        (-.061, -.184, -.193, -.119, -.193, .005))
+    if small:
+        shape = [(x*1.071,z*1.06) for x,z in shape]
+    ink('Eye · plum', lid, anchor, m['glass'], shape, side=side, color=iris, rings=17)
+    lash = outline(
+        (.074, .137), (.141, .114, .205, .056, .227, .144),
+        (.23, .161, .236, .158, .241, .147),
+        (.252, .081, .232, .025, .18, -.002),
+        (.148, .044, .107, .079, .074, .137))
+    ink('Eye · swept lash', lid, anchor, m['glass'], lash, side=side,
+        center=(.19, .068), gap=.0056, color=iris)
+    glance = pivot('CTRL · glance', lid)
+    # At native 32 px the standard glint covers less than half a pixel.
+    # Paint a wider spot on the moving, curved surface for the small sizes.
+    rx,rz=(.108,.110) if small else (.067,.074)
+    def glint(u, v, w):
+        r = sqrt(((u*side+.006+.234*(w-.034))/rx)**2+((w-.034)/rz)**2)
+        shade=smooth((r-.774)*4.425) if small else smooth((r-.60)*2.53)
+        return mix(rgb('fffefb'), dark, shade)
+    def spot(target):
+        ink('Eye · catchlight', target, anchor, m['catch'],
+            [(x-.234*(z-.034),z) for x,z in ellipse(rx, rz, -.006, .034)], side=side,
+            gap=.013, color=glint, center=(-.006, .034), rings=12)
+    spot(glance)
+    lowered = pivot('CTRL · lowered eyelid', target)
+    half = outline(
+        (-.2, .038), (-.075, .014, .116, -.012, .185, .004),
+        (.223, .013, .247, .029, .266, .064),
+        (.266, .011, .244, -.018, .202, -.037),
+        (.201, -.161, .123, -.21, .032, -.2),
+        (-.1, -.193, -.207, -.115, -.2, .038))
+    ink('Eye · half moon', lowered, anchor, m['glass'], half, side=side,
+        center=(.045, -.071), color=iris, rings=16)
+    ink('Eye · sleepy glint', lowered, anchor, m['catch'],
+        ellipse(.047, .031, -.02, -.043), side=side, gap=.01,
+        center=(-.02, -.043), color=lambda *args: rgb('fff8f1'))
+    # A startled Flurry loses the pupil entirely. Retain the lash and a
+    # plum line about one sixth of the eye diameter on either side.
+    startled = pivot('CTRL · startled eye', target)
+    ink('Eye · astonished', startled, anchor, m['dark'], ellipse(.196, .205), side=side)
+    ink('Eye · astonished flick', startled, anchor, m['dark'], lash, side=side,
+        center=(.19, .068), gap=.0056)
+    ink('Eye · pale center', startled, anchor, m['catch'], ellipse(.128, .134),
+        side=side, gap=.011, color=lambda *args: rgb('fff3ee'))
+    smile = pivot('CTRL · laughing eye', target)
+    rest = pivot('CTRL · sleeping eye', target)
+    for node, sign in ((smile, 1), (rest, -1)):
+        rise, base = (.116, -.038) if sign > 0 else (-.052, -.055)
+        line = [(-.186+.369*i/40, base+rise*(1-(2*i/40-1)**2))
+                for i in range(41)]
+        strength = (.044 if sign > 0 else .035)*(1.28 if small else 1.)
+        paint_line('Eye · crescent', node, anchor, m['dark'],
+                   [(side*u, w) for u, w in line], lambda t: .004+strength*sin(pi*t)**.63)
+        tail = outline(
+            (.079, .052), (.137, .016, .191, .034, .219, .091),
+            (.235, .057, .222, -.003, .18, -.042),
+            (.149, -.013, .122, .025, .079, .052))
+        if sign < 0:
+            tail = outline((.103, -.085), (.141, -.071, .17, -.048, .179, -.023),
+                           (.181, -.075, .21, -.133, .239, -.154),
+                           (.188, -.151, .133, -.121, .103, -.085))
+        ink('Eye · closed lash', node, anchor, m['dark'], tail, side=side,
+            gap=.01, center=(.176, .017 if sign>0 else -.093), rings=8)
+    squeeze = pivot('CTRL · squeezed eye', target)
+    tight = [(-.154+.327*abs(i/20-1), .125*(i/20-1)-.022) for i in range(41)]
+    paint_line('Eye · squeezed', squeeze, anchor, m['dark'],
+               [(side*u, z) for u,z in tight],
+               lambda t: strength*(.25+.79*sin(pi*t)**.6), gap=.01)
+    paint_line('Eye · squeezed flick', squeeze, anchor, m['dark'],
+               [(side*(.089+.098*i/14), .063+.014*(i/14)**3) for i in range(15)],
+               lambda t: .021*(1.-t)+.002, gap=.012)
+    # Warm eyelids, recessed against the descending sleeping lash.
+    eyelid = outline((-.18, -.049), (-.18, .12, -.083, .183, .009, .183),
+                     (.125, .183, .171, .028, .179, -.052),
+                     (.075, -.12, -.092, -.118, -.18, -.049))
+    ink('Eye · resting eyelid', rest, anchor, m['mint'], eyelid, side=side,
+        color=lambda *args: rgb('ffb5a6'), gap=.005)
+    bx, bz = side*BROW_X, BROW_Z
+    brow_center = (bx, front(bx, bz), bz)
+    brow = pivot('CTRL · brow', head, brow_center)
+    arch = outline(
+        (-.171, -.006), (-.171, .059, -.108, .107, -.029, .102),
+        (.056, .095, .173, .044, .173, -.01), (.173, -.069, .077, -.095, -.012, -.093),
+        (-.111, -.092, -.171, -.065, -.171, -.006))
+    arch=[(x*1.069,z*1.023) for x,z in arch]
+    if small:
+        arch=[(x*1.086,z*1.112) for x,z in arch]
+    def mint(u, v, w):
+        if small:
+            return rgb('48c5b9')
+        return mix(rgb('7bd9d5'), rgb('9aeeec'), .925 if side>0 else .077)
+    patch=ink('Brow · mint', brow, brow_center, m['mint'], arch,
+        gap=.005, color=mint, side=side, rings=22)
+    # Alpha is a radial attribute so the edges disappear into the same fleece.
+    attr=patch.data.color_attributes['Pigment']
+    for i,v in enumerate(attr.data):
+        u=(i//len(arch))/22.
+        alpha=1.-smooth((u-.709)/.291)
+        v.color=tuple(v.color[:3])+(alpha,)
+    return lid, smile, brow, glance, lowered, rest, startled, squeeze
+
+
+def expression(head, m, small=False):
+    origin = (0, front(0, MOUTH_Z), MOUTH_Z)
+    smile = pivot('CTRL · smile', head, origin)
+    # Trace two smooth U curves, with a round junction instead of a sharp cusp.
+    weight=1.385 if small else 1.
+    for s in (-1, 1):
+        pts = outline((0, .049),
+                      (.032, -.016, .098, -.072, .177, -.068),
+                      (.257, -.066, .288, -.02, .283, .026), steps=22)
+        pts.append((.283, .026))
+        paint_line('Mouth · smile', smile, origin, m['lip'],
+                   [(s*x, z) for x, z in pts],
+                   lambda t: weight*(.0283+.002*cos(t*pi)), gap=.014)
+        ink('Mouth · tip', smile, origin, m['lip'], ellipse(.0284*weight, .0284*weight, .283, .026),
+            center=(.283, .026), side=s, gap=.0145, rings=3)
+    ink('Mouth · join', smile, origin, m['lip'], ellipse(.032*weight, .032*weight, 0, .049),
+        center=(0, .049), gap=.0145, rings=4)
+    mouth = pivot('CTRL · delight', head, origin)
+    form = outline((-.204, -.062),
+                   (-.086, -.069, -.026, .048, 0, .047),
+                   (.026, .048, .086, -.069, .204, -.062),
+                   (.131, -.246, -.131, -.246, -.204, -.062))
+    ink('Mouth · open', mouth, origin, m['mouth'], form,
+        center=(0, -.094), gap=.008)
+    ink('Mouth · tongue', mouth, origin, m['tongue'],
+        ellipse(.105, .03, 0, -.152), center=(0, -.152), gap=.011)
+    oh = pivot('CTRL · surprised', head, origin)
+    ink('Mouth · o', oh, origin, m['mouth'], ellipse(.087, .097),
+        gap=.009)
+    ink('Mouth · little tongue', oh, origin, m['tongue'],
+        ellipse(.048, .018, 0, -.057), center=(0, -.057), gap=.012)
+    # A quiet, peaked mouth separates puzzlement from fright. A wider
+    # variation opens on the accented notes of the singing animation.
+    pout = pivot('CTRL · puzzled', head, origin)
+    line = [(-.129+.258*i/48, .057-.102*abs(1-i/24)**1.18) for i in range(49)]
+    paint_line('Mouth · pursed', pout, origin, m['lip'], line,
+               lambda t: weight*(.019+.011*sin(t*pi)**.64), gap=.014)
+    gasp = pivot('CTRL · gasp', head, origin)
+    peak = outline((0, .098),
+                   (-.029, .098, -.103, .033, -.149, .015),
+                   (-.197, -.06, -.113, -.114, 0, -.097),
+                   (.113, -.114, .197, -.06, .149, .015),
+                   (.103, .033, .029, .098, 0, .098))
+    ink('Mouth · gasp', gasp, origin, m['mouth'], peak, gap=.013)
+    ink('Mouth · gasp tongue', gasp, origin, m['tongue'],
+        ellipse(.073, .02, 0, -.068), center=(0, -.068), gap=.016)
+    blush = pivot('CTRL · blush', head)
+    for side in (-1, 1):
+        anchor = (.685*side, front(.685, -.244), -.244)
+        cheek = pivot('Flushed cheek', blush, anchor)
+        patch = ink('Cheek · rose tint', cheek, anchor, m['mint'],
+                    ellipse(.193, .11), gap=.007, rings=12, color=lambda *args: rgb('ff657d'))
+        for i, v in enumerate(patch.data.color_attributes['Pigment'].data):
+            v.color = tuple(v.color[:3])+(.66*(1-smooth((i//48)/12)),)
+        for j in (-1, 0, 1):
+            pts = [(.058*j+.021*(i/8-.5), .063*(i/8-.5)) for i in range(9)]
+            paint_line('Cheek · blush dash', cheek, anchor, m['cheek'], pts,
+                       lambda t: .009*(.35+.65*sin(pi*t)), gap=.01)
+    return smile, mouth, oh, pout, gasp, blush

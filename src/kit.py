@@ -1,0 +1,52 @@
+"""Build the standalone engine from an explicit allowlist. No themed art."""
+import argparse
+from pathlib import Path
+from shutil import copyfile
+
+from package_windows import archive
+from theme import ROOT
+from maker import build as build_maker
+
+
+def build(out):
+    if out.exists() and any(out.iterdir()):
+        raise ValueError('Use an empty output directory for a clean kit export')
+    manifest = [
+        '.gitignore', 'requirements.txt', 'examples/berry.py', 'examples/gallery.html', 'examples/preview.png',
+        'art/states.json', 'web/native.js', 'web/mark.svg', 'web/cursor-encode.js',
+        'web/compositor.js', 'web/workshop.js', 'examples/maker.html', 'examples/maker.js',
+        'src/maker.py', 'tests/browser_maker.py', 'tests/test_js_encoder.py','requirements-browser.txt',
+        'src/compose.py', 'src/export.py', 'src/formats.py', 'src/icons.py',
+        'src/package_windows.py', 'src/theme.py', 'src/gallery.py', 'src/packets.py',
+        'src/ani.py','src/linux.py','src/macos.py','src/pointer.py','linux/install.py',
+        'docs/LINUX.md','docs/MACOS.md',
+        'tests/check_packets.py','tests/gallery_browser.py','tests/browser_utils.py',
+        'tests/gdk.py', 'tests/test_engine.py', 'tests/validate.py', 'tests/check_ps.ps1',
+        'tests/check_windows.py', 'tests/draw_cursor.c', 'web/zip.js', 'tests/test_zip.py',
+        'tests/install_sandbox.py',
+        'windows/Install.cmd.in', 'windows/Uninstall.cmd.in', 'windows/Readme.txt',
+        'windows/Test-Windows.ps1'
+    ]
+    entries = {path:path for path in manifest}
+    entries.update({'docs/LICENSE-ENGINE.txt':'LICENSE', 'docs/ENGINE.md':'README.md'})
+    for rel, name in entries.items():
+        dest = out/name
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        if name in ('src/linux.py','docs/LINUX.md'):
+            dest.write_text((ROOT/rel).read_text(encoding='utf-8').replace('雪美','Snowberry'),
+                            encoding='utf-8',newline='\n')
+        elif name=='README.md':
+            docs=(ROOT/rel).read_text(encoding='utf-8').replace('../examples/preview.png','examples/preview.png')
+            dest.write_text(docs,encoding='utf-8',newline='\n')
+        else:
+            copyfile(ROOT/rel,dest)
+    build_maker(out/'Snowberry-Maker.html')
+
+
+if __name__ == '__main__':
+    p = argparse.ArgumentParser()
+    p.add_argument('output',type=Path)
+    p.add_argument('archive',type=Path)
+    args = p.parse_args()
+    build(args.output)
+    archive(args.output, args.archive, 'Snowberry-CursorKit/')

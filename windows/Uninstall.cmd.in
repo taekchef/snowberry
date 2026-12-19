@@ -1,0 +1,55 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+chcp 65001 >nul
+title Snowberry - 移除指针方案
+if not defined LOCALAPPDATA goto :missing
+set "dest=%LOCALAPPDATA%\Snowberry\@KEY@-v2"
+set "key=HKCU\Control Panel\Cursors"
+set "reg=%SystemRoot%\System32\reg.exe"
+if not exist "%dest%\Snowberry-v2.txt" goto :missing
+"%reg%" query "%key%" >nul 2>&1 || goto :failure
+"%reg%" query "%key%" | "%SystemRoot%\System32\findstr.exe" /i /l /c:"@KEY@-v2" >nul
+if errorlevel 2 goto :failure
+if not errorlevel 1 goto :inuse
+echo.
+echo    将移除 Snowberry 的两套方案及其已安装文件。
+echo    解压目录及其他方案会保留。
+echo.
+"%SystemRoot%\System32\choice.exe" /c YN /n /m "   按 Y 移除，按 N 退出 [Y/N] "
+if errorlevel 2 exit /b 0
+if not errorlevel 1 exit /b 0
+for %%S in ("Snowberry - @KEY@ (Animated)" "Snowberry - @KEY@ (Still)") do (
+    "%reg%" query "%key%\Schemes" /v "%%~S" >nul 2>&1
+    if not errorlevel 1 (
+        "%reg%" delete "%key%\Schemes" /v "%%~S" /f >nul || goto :failure
+    )
+)
+for %%I in (@FILES@) do (
+    if exist "%dest%\animated\%%I.ani" del /q "%dest%\animated\%%I.ani"
+    if exist "%dest%\static\%%I.cur" del /q "%dest%\static\%%I.cur"
+    if exist "%dest%\animated\%%I.ani" goto :failure
+    if exist "%dest%\static\%%I.cur" goto :failure
+)
+del /q "%dest%\Snowberry-v2.txt"
+rmdir "%dest%\animated" 2>nul
+rmdir "%dest%\static" 2>nul
+rmdir "%dest%" 2>nul
+rmdir "%LOCALAPPDATA%\Snowberry" 2>nul
+echo    已移除。其他文件会保留。
+pause
+exit /b 0
+
+:inuse
+echo    正在使用@LABEL@指针。请先在“鼠标属性”切换到原方案并点击“应用”。
+echo    然后再运行一次 Uninstall.cmd。
+start "" "%SystemRoot%\System32\control.exe" main.cpl,,1
+pause
+exit /b 2
+:missing
+echo    未找到此版本的安装记录。没有删除文件。
+pause
+exit /b 0
+:failure
+echo    移除未完成。请确认已切换到其他方案，关闭鼠标属性后重试。
+pause
+exit /b 1

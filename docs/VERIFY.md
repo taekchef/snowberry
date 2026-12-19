@@ -1,0 +1,52 @@
+# 构建与验证
+
+[返回项目首页](../README.md)
+
+## 环境
+
+使用 Blender 4.3.2 的后台模式、Python 3.12、Pillow、NumPy 和 resvg-py。普通图像导出安装 `requirements.txt`，Cycles 降噪还需 `requirements-render.txt`。浏览器测试用 `requirements-browser.txt` 和 Chromium。网页的几何检查使用 Node.js 18 或更新版本。视频演示用 FFmpeg（含 libx264）与 Noto Sans CJK，可通过环境变量 `SNOWBERRY_FONTS` 指向包含 `NotoSansCJK-Bold.ttc` 和 `NotoSansCJK-Regular.ttc` 的目录。
+
+以下检查使用 Python 断言，请保持默认模式。长时间渲染可用 `--resume` 跳过已生成的帧。不要对改过模型的旧帧缓存使用此选项。
+
+## 先检查动作，再渲染
+
+```sh
+python -m unittest discover -s tests -p 'test_*.py'
+python make.py model glb
+blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P tests/import_glb.py -- dist/Snowberry.glb dist/Snowberry-Daisy.glb
+node tests/check_pose_bounds.js build/model
+```
+
+`model` 会用独立的 Blender 进程重新打开工程，对照控制器检查时间轴上每一帧的位移、头部和身体旋转、缩放和道具显隐。GLB 读回检查关键帧、蒙皮、转向和动作总时长。几何测试覆盖 42 个片段，按可见顶点相对相机中心的最大半径计算旋转视角下的取景范围。
+
+只看关键动作时，可以先做这组小图。
+
+```sh
+blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P art/build.py -- --costume daisy --states walk run brake joy shy curious sing --fraction 0.15 0.38 0.68 --out build/sample --size 384 --samples 12
+```
+
+## 生成与核对各平台文件
+
+```sh
+python make.py reactions render optical --resume
+python make.py windows linux macos pointers
+python tests/validate.py build/berry/windows --archive dist/Snowberry-Berry.zip
+python tests/validate.py build/daisy/windows --archive dist/Snowberry-Daisy.zip
+python tests/check_macos.py --build build --archive dist/Snowberry-macOS.zip
+python tests/check_linux.py --build build --archive dist/Snowberry-Linux.tar.gz
+```
+
+- 每套指针循环提供 1,360 帧，每个 Windows 文档内置四种分辨率。解析 RIFF、嵌套 CUR、32 位 DIB 和与蒙版，检查时间、透明边界、热点和方案顺序。
+- Linux 默认用 libXcursor 把导出结果逐像素读回。安装了 libwayland-client、libwayland-server、libwayland-cursor 和 Xvfb 的 Linux 主机还可在最后一行追加 `--wayland --xvfb /usr/bin/Xvfb`。这会在隔离环境中核对共享内存图像和屏幕上的指针。
+- macOS 在跨平台测试中解开每个属性列表和 PNG 垂直帧条，检查两档比例的像素、热点、时长和系统标识。实际可用性需要在对应版本的 macOS 上用 Mousecape 导入测试。
+- Windows 可在真实系统上运行每个方案内的 `Test-Windows.ps1` 做只读绘制测试。兼容层的测试不代表所有 Windows 版本和硬件组合的行为。
+
+## 离线工作室与动画试片
+
+```sh
+python make.py studio verify
+python src/motion_reel.py
+python make.py film portrait showcase
+```
+
+工作室用本地资源展示两套造型和 32 款指针，附打包、预览、三维查看和自选搭配。跟随试片使用渲染好的三维帧，按固定路线演示，方便比较每次构建后的动作。可用 `python src/release.py source sums` 打包当前 Git 提交和生成校验值。

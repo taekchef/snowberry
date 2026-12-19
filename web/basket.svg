@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 146 132" fill="none">
+  <defs>
+    <linearGradient id="reed" x1="0" x2=".25" y2="1">
+      <stop stop-color="#ffe29e"/><stop offset="1" stop-color="#d99656"/>
+    </linearGradient>
+    <pattern id="weave" width="26" height="22" patternUnits="userSpaceOnUse">
+      <path d="M-8 11 9-3M0 22 26 0M17 25 34 11M-7 12 7 24M0 0 26 22M17-3 33 10" stroke="#b27044" opacity=".53" stroke-width="3.8" stroke-linejoin="round"/>
+    </pattern>
+    <clipPath id="bowl"><path d="M13 56 23 109 Q25 121 38 121H108Q121 121 124 108L133 56Z"/></clipPath>
+  </defs>
+  <ellipse fill="#d4846d" cx="74" cy="123" rx="53" ry="5" opacity=".2"/>
+  <path d="M27 63Q34 9 73 9Q113 10 118 63" stroke="#9f5c3e" stroke-linecap="round" stroke-width="15"/>
+  <path d="M27 63Q34 9 73 9Q113 10 118 63" stroke="#f4bd70" stroke-linecap="round" stroke-width="8"/>
+  <path d="M13 56 23 109 Q25 121 38 121H108Q121 121 124 108L133 56Z" fill="url(#reed)" stroke="#a9623d" stroke-width="4.5"/>
+  <g clip-path="url(#bowl)"><path fill="url(#weave)" d="M10 64h130v60H10z"/></g>
+  <rect x="5" y="51" width="136" height="19" rx="9.5" fill="url(#reed)" stroke="#aa6440" stroke-width="4.5"/>
+  <path d="M14 57H124" stroke="#fff1c4" stroke-width="3.5" stroke-linecap="round"/>
+  <path d="M72 100C42 86 59 70 73 85C87 70 104 86 72 100Z" fill="#f94758" stroke="#fff9eb" stroke-width="4.5"/>
+</svg>

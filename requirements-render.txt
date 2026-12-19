@@ -1,0 +1,2 @@
+-r requirements.txt
+oidn==0.2.1

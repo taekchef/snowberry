@@ -1,0 +1,71 @@
+@echo off
+setlocal EnableExtensions DisableDelayedExpansion
+chcp 65001 >nul
+title Snowberry - @LABEL@指针
+echo.
+echo    Snowberry   /   @LABEL@指针
+echo.
+echo    将为当前用户添加两套方案。现用指针保持不变。
+echo    文件只会复制到本机用户目录，安装无需管理员权限。
+echo.
+if not defined LOCALAPPDATA goto :failure
+set "dest=%LOCALAPPDATA%\Snowberry\@KEY@-v2"
+set "key=HKCU\Control Panel\Cursors\Schemes"
+set "reg=%SystemRoot%\System32\reg.exe"
+set "motion=Snowberry - @KEY@ (Animated)"
+set "still=Snowberry - @KEY@ (Still)"
+if not "%dest:,=%"=="%dest%" goto :badpath
+if not "%dest:~0,175%"=="%dest%" goto :badpath
+for %%I in (@FILES@) do (
+    if not exist "%~dp0animated\%%I.ani" goto :missing
+    if not exist "%~dp0static\%%I.cur" goto :missing
+)
+if exist "%dest%\Snowberry-v2.txt" goto :confirm
+if exist "%dest%" goto :occupied
+"%reg%" query "%key%" /v "%motion%" >nul 2>&1
+if not errorlevel 1 goto :occupied
+"%reg%" query "%key%" /v "%still%" >nul 2>&1
+if not errorlevel 1 goto :occupied
+:confirm
+echo    目标文件夹  "%dest%"
+echo.
+"%SystemRoot%\System32\choice.exe" /c YN /n /m "   按 Y 继续，按 N 退出 [Y/N] "
+if errorlevel 2 exit /b 0
+if not errorlevel 1 exit /b 0
+if not exist "%dest%" (mkdir "%dest%" || goto :failure)
+>"%dest%\Snowberry-v2.txt" echo Snowberry @KEY@
+if not exist "%dest%\Snowberry-v2.txt" goto :failure
+if not exist "%dest%\animated" (mkdir "%dest%\animated" || goto :failure)
+if not exist "%dest%\static" (mkdir "%dest%\static" || goto :failure)
+for %%I in (@FILES@) do (
+    copy /b /y "%~dp0animated\%%I.ani" "%dest%\animated\%%I.ani" >nul || goto :failure
+    copy /b /y "%~dp0static\%%I.cur" "%dest%\static\%%I.cur" >nul || goto :failure
+)
+"%reg%" add "%key%" /v "%motion%" /t REG_SZ /d "@ANIMATED@" /f >nul || goto :failure
+"%reg%" add "%key%" /v "%still%" /t REG_SZ /d "@STATIC@" /f >nul || goto :failure
+echo.
+echo    两套方案已经添加。在“指针”页的“方案”中选择
+echo    %motion%   动态版
+echo    %still%      静态版
+echo    点击“应用”即可。部分应用使用自己的指针。
+echo.
+start "" "%SystemRoot%\System32\control.exe" main.cpl,,1
+pause
+exit /b 0
+
+:occupied
+echo    已存在同名目录或方案。为避免覆盖，未进行更改。
+goto :manual
+:missing
+echo    未找到完整的指针文件。请全部解压后再运行。
+goto :manual
+:badpath
+echo    当前用户目录过长或包含英文逗号，无法写入系统方案列表。
+goto :manual
+:failure
+echo    安装未完成。请检查本地用户目录及当前用户的注册表写入权限。
+echo    已复制的文件可由 Uninstall.cmd 清理。
+:manual
+echo    也可在“鼠标属性”中用“浏览”手动指定文件。详见“先读我.txt”。
+pause
+exit /b 1

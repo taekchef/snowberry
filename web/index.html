@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#fffaf2">
+  <meta name="description" content="雪美的草莓指针，草莓装和雏菊毛衣任选。在线试用 32 款动态指针，查看 3D 动作，下载 Windows 动态与静态指针包。非官方同人作品。">
+  <title>雪美的草莓指针 · Snowberry</title>
+  <link rel="icon" href="mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="preload" href="media/berry/hello.webp" as="image">
+  <script src="media/data.js" defer></script>
+  <script src="native.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body id="top">
+  <a class="skip" href="#collection">跳到指针图鉴</a>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="cube" viewBox="0 0 24 24"><path d="M12 1.8 21.2 7v10L12 22.2 2.8 17V7zM3.3 7.2l8.7 5 8.7-5M12 12.2v9.6M7.7 4.3l8.9 5.2"/></symbol>
+    <symbol id="mouse" viewBox="0 0 24 24"><path d="m3.2 3.1 17.6 7.1-7.1 2.9-3.3 7.8z"/><path d="m14 14 6.7 6.7"/></symbol>
+    <symbol id="windows" viewBox="0 0 24 24"><path d="M1.5 4.4 10 3.2v8H1.5zm10-1.5 11-1.6v9.9h-11zm-10 9.9H10v8l-8.5-1.2zm10 0h11v9.9l-11-1.6z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5m-13 6v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol id="left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M8 6v12m8-12v12" stroke-width="4.5"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m6 4 13 8-13 8z" fill="currentColor"/></symbol>
+    <symbol id="refresh" viewBox="0 0 24 24"><path d="M4 10a8.3 8.3 0 1 1 1.4 6m-2-11V11h6"/></symbol>
+    <symbol id="tick" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="3"/></symbol>
+    <symbol id="turn" viewBox="0 0 24 24"><path d="M9 18c-4.2-.7-7-2.7-7-5 0-3 4.5-5.4 10-5.4S22 10 22 13c0 2.4-3 4.4-7.1 5m1.6-3.4-3 3.7 4 2.4"/></symbol>
+    <symbol id="cross" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r=".8"/></symbol>
+    <symbol id="spark" viewBox="0 0 32 32"><path d="M16 1 Q18 14 31 16Q19 18 16 31Q14 18 1 16Q14 14 16 1Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="plus" viewBox="0 0 24 24"><path d="M4 12h16M12 4v16"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M3.5 6h17m-17 6h17m-17 6h17"/></symbol>
+    <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21 3 12C-3 4 7 0 12 7c5-7 15-3 9 5z" fill="currentColor" stroke="none"/></symbol>
+  </svg>
+  <header class="mast">
+    <div class="wrap mast-content">
+      <a class="logo" href="#top" aria-label="Snowberry 首页">
+        <img src="mark.svg" width="43" height="45" alt="">
+        <img src="logo.svg" width="146" height="32" alt="Snowberry">
+      </a>
+      <nav id="links" aria-label="主导航">
+        <a href="#collection" aria-current="location">指针图鉴</a>
+        <a href="#try">互动试用</a>
+        <a href="mix.html" data-mix>自选方案</a>
+        <button id="model-link" aria-haspopup="dialog" type="button">模型展示</button>
+        <a href="#install">安装指南</a>
+      </nav>
+      <div class="mast-buttons">
+        <button type="button" id="motion" role="switch" aria-label="动态效果" aria-checked="true">
+          <span>动态效果</span>
+          <span class="switch"><span></span></span>
+        </button>
+        <button class="icon-button hamburger" aria-label="打开导航" aria-controls="links" aria-expanded="false">
+          <svg><use href="#menu"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="hero" aria-label="雪美的草莓指针">
+      <div class="clouds" aria-hidden="true"></div>
+      <div class="wrap hero-content">
+        <div class="copy">
+          <div class="edition" role="group" aria-label="给雪美换装">
+            <button data-costume="berry" aria-pressed="true"><img src="berry-hat.svg" width="25" height="25" alt="">草莓装</button>
+            <button data-costume="daisy" aria-pressed="false"><img src="daisy-coat.svg" width="25" height="25" alt="">雏菊毛衣</button>
+          </div>
+          <h1><img src="title.svg" width="761" height="147" alt="雪美的草莓指针"></h1>
+          <p>32 款动态指针，和雪美一起摘草莓、比爱心。</p>
+          <div class="hero-actions">
+            <a class="button primary" data-zip href="Snowberry-Berry.zip" download>
+              <svg><use href="#windows"/></svg>下载 Windows 版
+            </a>
+            <a class="button outline" data-3d href="model.html">
+              <svg><use href="#cube"/></svg>3D 动作
+            </a>
+          </div>
+        </div>
+        <div class="scene">
+          <div class="sun"></div>
+          <img class="cake" src="media/stage.webp" width="1536" height="960" alt="">
+          <div class="contact"></div>
+          <div id="turntable" role="slider" tabindex="0" aria-label="拖动旋转雪美，方向键也能旋转，按回车回正" aria-valuemin="0" aria-valuemax="353" aria-valuenow="0">
+            <img id="hello" alt="" src="media/berry/hello.webp" width="480" height="480">
+            <canvas id="mascot" width="480" height="480" aria-hidden="true"></canvas>
+          </div>
+          <svg viewBox="0 0 156 112" class="trail" aria-hidden="true">
+            <path d="M3 102C42 97 81 60 61 54C36 46 45 96 87 79Q120 68 142 17" stroke="currentColor" fill="none" stroke-dasharray="4 7" stroke-width="3.6" stroke-linecap="round"/>
+          </svg>
+          <img class="hero-cursor" src="media/cursor.svg" width="88" height="98" alt="">
+          <span class="twinkle s1"><svg><use href="#spark"/></svg></span>
+          <span class="twinkle s2"><svg><use href="#spark"/></svg></span>
+          <span class="twinkle s3"><svg><use href="#spark"/></svg></span>
+          <span class="twinkle s4"><svg><use href="#spark"/></svg></span>
+          <button id="spin" aria-label="旋转展示雪美 360 度" aria-pressed="false">
+            <svg><use href="#turn"/></svg><span>拖动旋转</span>
+          </button>
+        </div>
+      </div>
+      <div class="lace" aria-hidden="true"></div>
+    </section>
+
+    <section class="wrap section gallery" id="collection">
+      <div class="section-bar">
+        <h2><img src="media/berry.webp" width="40" height="40" alt="">指针图鉴<button type="button" id="wall" aria-label="播放图鉴中的所有指针" aria-pressed="false" aria-controls="cards"><span id="total">32</span><svg aria-hidden="true"><use href="#play"/></svg></button></h2>
+        <div class="filters" role="group" aria-label="筛选指针"></div>
+        <div class="papers" role="group" aria-label="图鉴底色">
+          <span>背景</span>
+          <button class="swatch milk" aria-label="奶白色" aria-pressed="true" data-paper="milk"><svg><use href="#tick"/></svg></button>
+          <button class="swatch rose" aria-label="草莓粉" aria-pressed="false" data-paper="rose"><svg><use href="#tick"/></svg></button>
+          <button class="swatch checkers" aria-label="透明棋盘格" aria-pressed="false" data-paper="checkers"><svg><use href="#tick"/></svg></button>
+          <button class="swatch cocoa" aria-label="深可可色" aria-pressed="false" data-paper="cocoa"><svg><use href="#tick"/></svg></button>
+        </div>
+      </div>
+      <div class="cards" id="cards" aria-label="点击指针卡片查看动作和热点"></div>
+      <noscript>请启用 JavaScript 查看动画。Windows 指针包可用上方按钮直接下载。</noscript>
+      <p class="gallery-note"><svg><use href="#mouse"/></svg>点卡片看落点，<a href="#try">动手试试</a>或<a href="mix.html" data-mix>自选整套方案</a>。</p>
+    </section>
+
+    <section class="wrap section" id="try">
+      <div class="section-bar">
+        <h2><img src="media/flower.webp" width="40" height="40" alt="">互动试用</h2>
+        <div class="sizes" role="group" aria-label="试用尺寸"></div>
+      </div>
+      <div class="playground">
+        <div class="game drag-game" data-tool="arrow">
+          <div class="game-top">
+            <h3>把草莓放进篮子</h3>
+            <button id="reset" class="icon-button" type="button" aria-label="清空篮子"><svg><use href="#refresh"/></svg></button>
+          </div>
+          <div id="orchard">
+            <button id="fruit" aria-label="拖动草莓放入篮子，也可以按回车收集" data-tool="grab">
+              <img draggable="false" src="media/berry.webp" width="128" height="128" alt="">
+            </button>
+            <span class="route">•••<svg><use href="#right"/></svg></span>
+            <div id="basket">
+              <img draggable="false" src="basket.svg" width="135" height="122" alt="">
+              <div id="harvest"></div>
+            </div>
+          </div>
+          <div class="game-foot"><span id="drag-note" role="status">抓起草莓，拖到右边</span><strong id="score">0 / 3</strong></div>
+        </div>
+        <div class="game writing" data-tool="text">
+          <div class="game-top"><h3>给雪美写张便签</h3><svg class="heart"><use href="#heart"/></svg></div>
+          <textarea id="letter" maxlength="48" rows="3" spellcheck="false" aria-label="给雪美的便签">今天也要记得，&#10;留一颗草莓给自己。</textarea>
+          <div class="game-foot"><span>选中文字，或写几句话</span><span id="count"></span></div>
+        </div>
+        <div class="game targets" data-tool="precision">
+          <div class="game-top"><h3>点中小花</h3><strong id="hits" role="status">0 / 5</strong></div>
+          <div id="meadow">
+            <button id="target" aria-label="点击花心" data-tool="precision"><img draggable="false" width="58" height="58" src="media/flower.webp" alt=""></button>
+          </div>
+          <div class="game-foot"><span id="shot-note">用十字准星瞄准花心</span><button id="replay" type="button" data-tool="link">重新开始</button></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="wrap section installation" id="install">
+      <div class="section-bar">
+        <h2><img src="media/cursor.svg" alt="" width="36" height="38">安装指南</h2>
+        <a class="small-link" data-zip href="Snowberry-Berry.zip" download><svg><use href="#download"/></svg>下载<span data-costume-label>草莓装</span></a>
+      </div>
+      <div class="guide">
+        <div class="mix-link">
+          <div class="mix-art" aria-hidden="true"><img src="media/berry/stills/grabbing.png" alt=""><img src="media/daisy/stills/link.png" alt=""></div>
+          <div><h3>想让雪美一直抱着草莓？</h3><p>为 17 个系统位置单独选服装和动作，保留各自的图标和落点。</p></div>
+          <a data-mix href="mix.html">自选指针方案<svg><use href="#right"/></svg></a>
+        </div>
+        <div class="steps">
+          <div><b>1</b><h3>完整解压</h3><p>在 Windows 10 或 11 上右键点击压缩包，选择“全部解压缩”。</p></div>
+          <div><b>2</b><h3>添加两套方案</h3><p>双击 <code>Install.cmd</code> 并按 Y 确认。脚本只为当前用户注册方案，不会自动切换指针。</p></div>
+          <div><b>3</b><h3>选中并应用</h3><p>在“鼠标属性 → 指针”中选 <span data-scheme>FlurryBerry</span> 的 Animated 动态版或 Still 静态版，点击“应用”。</p></div>
+        </div>
+        <details><summary>两套衣服能同时安装吗？</summary>
+          <p>可以。<a href="Snowberry-Berry.zip" download>草莓装</a>和<a href="Snowberry-Daisy.zip" download>雏菊毛衣</a>各有独立的安装文件夹。分别安装后，在系统方案列表中切换 FlurryBerry 和 FlurryDaisy。</p></details>
+        <details><summary>32 款都能在 Windows 里自动切换吗？</summary>
+          <p>主题对应 Windows 的 17 个系统位置。抓取、放大、复制等另外 15 款用于网页或支持自定义指针的软件，也可以手动分配给系统位置。部分应用会自行绘制指针。</p></details>
+        <details><summary>只想换一款，或者不想运行脚本？</summary>
+          <p>保留解压的文件夹，按 Win + R，输入 <code>main.cpl</code>。在“指针”页选中要改的项目，点击“浏览”，从 animated 选择 .ani 动画，或从 static 选择 .cur 静态文件，最后点击“应用”。</p></details>
+        <details><summary>如何恢复之前的指针？</summary>
+          <p>在“鼠标属性 → 指针”中切换回原方案并应用。使用脚本安装过的用户，再运行对应服装目录中的 <code>Uninstall.cmd</code>，按 Y 移除这套服装的动态与静态方案。</p></details>
+        <details><summary>可以换成自己画的角色吗？</summary>
+          <p>可以。<a class="maker" href="Snowberry-Maker.html">打开小草莓指针工坊</a>，拖入自己画的透明 PNG 或 WebP，选一个图标就能导出。图片只在本机处理。想改代码可以<a class="kit" href="Snowberry-CursorKit.zip" download>下载通用工具源码</a>。它采用 MIT 许可，包含 32 种工具图形，雪美的模型和动画单独提供。</p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><a href="#top" class="logo" aria-label="返回顶部"><img src="mark.svg" width="30" height="31" alt=""><img src="logo.svg" width="113" height="25" alt="Snowberry"></a>
+    <p>《动物森友会》非官方同人作品，雪美及相关角色权利归原权利人所有。</p>
+  </footer>
+
+  <dialog id="viewer" aria-labelledby="viewer-title">
+    <div class="viewer-head">
+      <span id="position"></span>
+      <div id="inspect" role="group" aria-label="指针显示方式">
+        <button data-view="art" aria-pressed="true">大图</button>
+        <button data-view="actual" aria-pressed="false" title="按所选像素大小显示 Windows 文件">原尺寸</button>
+        <button data-view="pixel" aria-pressed="false" title="放大 Windows 文件里的像素">像素</button>
+      </div>
+      <button class="icon-button" id="dismiss" aria-label="关闭详情" autofocus><svg><use href="#close"/></svg></button>
+    </div>
+    <div id="demo">
+      <button id="prev" class="icon-button" aria-label="上一个"><svg><use href="#left"/></svg></button>
+      <div class="sample-wrap">
+        <div id="sample">
+          <img id="still" alt="" width="256" height="256">
+          <canvas width="256" height="256" aria-hidden="true" id="loop"></canvas>
+          <canvas aria-hidden="true" id="raw-frame" hidden></canvas>
+          <i id="pin" hidden></i>
+        </div>
+        <span id="reading" role="status" hidden>读取指针文件中…</span>
+      </div>
+      <button id="next" class="icon-button" aria-label="下一个"><svg><use href="#right"/></svg></button>
+    </div>
+    <div class="viewer-content">
+      <div class="viewer-buttons">
+        <button id="local-play" class="icon-button" aria-label="暂停动作"><svg><use href="#pause"/></svg></button>
+        <input type="range" aria-label="逐帧查看" min="0" step="1" value="0" id="seek">
+        <span id="frame"></span>
+        <button type="button" id="show-pin" aria-pressed="false"><svg><use href="#cross"/></svg>落点</button>
+      </div>
+      <h2 id="viewer-title"></h2>
+      <p id="cue"></p>
+      <div class="details-list">
+        <div><span>适用范围</span><strong id="scope"></strong></div>
+        <div><span>点击坐标</span><strong id="coords"></strong></div>
+      </div>
+      <div class="sizes" role="group" aria-label="指针实际尺寸"></div>
+      <div class="viewer-actions">
+        <button class="button primary" id="use" type="button"><svg><use href="#mouse"/></svg>在页面试用</button>
+        <a class="button outline" href="model.html" data-3d="current"><svg><use href="#cube"/></svg>3D 动作</a>
+      </div>
+      <div id="individual">
+        <span>单款下载</span>
+        <button data-format="ani" disabled><svg><use href="#download"/></svg>动态 .ani</button>
+        <button data-format="cur" disabled><svg><use href="#download"/></svg>静态 .cur</button>
+        <a id="save-loop" download title="下载这款指针的透明 WebP 动画"><svg><use href="#download"/></svg>透明动图</a>
+      </div>
+      <div id="fallback" hidden>单款预览暂不可用，可<a data-zip href="Snowberry-Berry.zip" download>下载完整指针包</a>。</div>
+    </div>
+  </dialog>
+  <dialog id="lab" aria-labelledby="lab-title" aria-describedby="outfit-note">
+    <div class="lab-header">
+      <h2 id="lab-title">模型展示</h2>
+      <button class="icon-button" id="close-lab" aria-label="关闭模型展示" autofocus><svg><use href="#close"/></svg></button>
+    </div>
+    <div class="lab-tabs" role="group" aria-label="模型材质">
+      <button data-look="spin" aria-pressed="true">成品</button>
+      <button data-look="clay" aria-pressed="false">白模</button>
+      <button data-look="wire" aria-pressed="false">网格</button>
+    </div>
+    <div class="lab-stage" data-mode="spin">
+      <div class="lab-shadow"></div>
+      <canvas id="orbit" width="480" height="480" role="img" aria-label="雪美模型，可水平拖动旋转"></canvas>
+      <button id="orbit-play" class="icon-button" aria-label="自动旋转" aria-pressed="false"><svg><use href="#play"/></svg></button>
+      <button id="straight" class="icon-button" aria-label="回到正面"><svg><use href="#refresh"/></svg></button>
+      <div id="orbit-wait" role="status">正在载入模型视图…</div>
+    </div>
+    <div class="angle-input">
+      <span><svg><use href="#turn"/></svg>旋转</span>
+      <input type="range" id="angle" min="0" max="47" value="0" step="1" aria-label="模型旋转角度">
+      <output id="degrees" for="angle">0°</output>
+    </div>
+    <div class="lab-notes">
+      <div><p id="model-note"></p><a class="free-view" data-3d href="model.html"><svg><use href="#cube"/></svg>自由视角看动作</a></div>
+      <a id="blend" class="button outline" href="Snowberry.blend" download><svg><use href="#download"/></svg>下载 .blend</a>
+    </div>
+    <div class="sr" id="outfit-note">
+      当前服装为<span data-costume-label>草莓装</span>
+    </div>
+  </dialog>
+  <div id="testbar" hidden><img width="42" height="42" alt=""><span id="in-use"></span>
+    <button id="exit" type="button">结束试用</button></div>
+  <canvas id="live" width="256" height="256" hidden aria-hidden="true"></canvas>
+  <div class="sr" id="status" role="status"></div>
+</body>
+</html>

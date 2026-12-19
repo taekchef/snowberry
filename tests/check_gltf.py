@@ -1,0 +1,121 @@
+"""Read the binary scene independently and compare it with the source motion."""
+import json
+from pathlib import Path
+import struct
+import sys
+import numpy as np
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/'art'))
+from motion import pose
+
+
+def quaternion(rx,ry,rz):
+    a,b,c=np.cos(np.asarray((rx,ry,rz))/2)
+    x,y,z=np.sin(np.asarray((rx,ry,rz))/2)
+    return np.array((x*b*c-a*y*z, a*y*c+x*b*z, a*b*z-x*y*c, a*b*c+x*y*z))
+
+
+def check(file):
+    blob=file.read_bytes()
+    header=struct.unpack_from('<4sIII4s',blob)
+    assert header[:3]==(b'glTF',2,len(blob)) and header[4]==b'JSON'
+    end=20+header[3]
+    doc=json.loads(blob[20:end])
+    binary=memoryview(blob)[end+8:]
+    assert struct.unpack_from('<I4s',blob,end)==(len(binary),b'BIN\0')
+    assert doc['buffers']==[{'byteLength':len(binary)}]
+    assert not doc.get('images') and not doc.get('textures')
+    assert doc['extras']['outfit'] in ('berry','daisy')
+    nodes=doc['nodes']
+    data=[]
+    for attr in doc['accessors']:
+        v=doc['bufferViews'][attr['bufferView']]
+        assert v['byteOffset']%4==0
+        columns={'SCALAR':1,'VEC3':3,'VEC4':4,'MAT4':16}[attr['type']]
+        t={5126:'<f4',5121:'u1',5123:'<u2',5125:'<u4'}[attr['componentType']]
+        arr=np.frombuffer(binary,dtype=t,offset=v['byteOffset'],count=attr['count']*columns)
+        assert arr.nbytes==v['byteLength']
+        assert np.isfinite(arr).all()
+        data.append(arr.reshape(-1,columns))
+    seen=set()
+    def walk(i):
+        assert i not in seen
+        seen.add(i)
+        for child in nodes[i].get('children',[]):
+            walk(child)
+    for i in doc['scenes'][0]['nodes']:
+        walk(i)
+    assert len(seen)==len(nodes)
+    faces=0
+    for mesh in doc['meshes']:
+        for p in mesh['primitives']:
+            attrs={k:data[i] for k,i in p['attributes'].items()}
+            count=len(attrs['POSITION'])
+            assert all(len(v)==count for v in attrs.values())
+            assert np.allclose(np.linalg.norm(attrs['NORMAL'],axis=1),1.,atol=.001)
+            ids=data[p['indices']]
+            assert ids.max()<count and len(ids)%3==0
+            faces+=len(ids)//3
+            if 'WEIGHTS_0' in attrs:
+                assert np.allclose(attrs['WEIGHTS_0'].sum(axis=1),1)
+                assert attrs['JOINTS_0'].max()==2
+    assert len(doc['skins'])==1 and len(doc['skins'][0]['joints'])==3
+    states=json.loads((ROOT/'art/states.json').read_text(encoding='utf-8'))
+    states+=json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
+    total=0
+    assert len(doc['animations'])==len(states)
+    for clip,state in zip(doc['animations'],states):
+        n=state['frames']
+        loop=state.get('loop',True)
+        assert clip['extras']['loop']==loop
+        assert clip['name']==state['id'] and clip['extras']['frames']==n
+        frames=np.arange(n)/20
+        curves={}
+        for ch in clip['channels']:
+            target=ch['target']
+            sampler=clip['samplers'][ch['sampler']]
+            times=data[sampler['input']][:,0]
+            values=data[sampler['output']]
+            assert times[0]==0 and abs(times[-1]-n/20)<.0001
+            assert len(times)==len(values) and all(np.diff(times)>0)
+            if target['path']=='rotation':
+                assert np.allclose(np.linalg.norm(values,axis=1),1,atol=.0001)
+                if loop:
+                    assert abs(values[0]@values[-1])>.99999
+            else:
+                if loop:
+                    assert np.allclose(values[0],values[-1],atol=.0001)
+            if not loop:
+                final=np.searchsorted(times,frames[-1]+1e-6,side='right')-1
+                assert np.allclose(values[final],values[-1],atol=.0001)
+            # All nonconstant intervals have a key at every 20 Hz sample.
+            prev=np.searchsorted(times,frames+1e-6,side='right')-1
+            curves[nodes[target['node']]['name'],target['path']]=values[prev]
+        def values(name,kind):
+            if (name,kind) in curves:
+                return curves[name,kind]
+            val=next(x[kind] for x in nodes if x['name']==name)
+            return np.tile(val,(n,1))
+        poses=[pose(state['id'],j/n) for j in range(n)]
+        assert np.allclose(values('雪美 · Flurry','translation'),
+                           [[s.dx,s.depth,s.jump] for s in poses],atol=1e-5)
+        expected=[quaternion(s.pitch,s.tilt,s.yaw) for s in poses]
+        dots=np.sum(values('CTRL · head','rotation')*expected,axis=1)
+        assert np.abs(dots).min()>.99999
+        expected=[quaternion(s.forward,s.lean,0.) for s in poses]
+        dots=np.sum(values('CTRL · hips','rotation')*expected,axis=1)
+        assert np.abs(dots).min()>.99999
+        for node in nodes:
+            if not node['name'].startswith('PROP · '):
+                continue
+            key=node['name'].split(' · ')[1]
+            active=[s.props[key][2] if key in s.props else .00001 for s in poses]
+            assert np.allclose(values(node['name'],'scale')[:,0],active,atol=.0001)
+        total+=n
+    print('OK:',file.name,doc['extras']['outfit'],len(states),'clips,',total,
+          'poses,',faces,'triangles')
+
+
+if __name__=='__main__':
+    check(Path(sys.argv[1]))

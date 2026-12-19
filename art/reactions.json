@@ -1,0 +1,12 @@
+[
+  {"id":"walk","name":"慢移","action":"迈着小碎步","frames":22,"loop":true},
+  {"id":"run","name":"快移","action":"迎风跑起来","frames":14,"loop":true},
+  {"id":"brake","name":"急停","action":"刹住脚步","frames":14,"loop":false},
+  {"id":"joy","name":"轻点","action":"送你一颗心","frames":22,"loop":false},
+  {"id":"shy","name":"连点","action":"捧脸害羞","frames":32,"loop":false},
+  {"id":"nap","name":"休息","action":"安静打盹","frames":72,"loop":true},
+  {"id":"curious","name":"好奇","action":"听到什么了","frames":48,"loop":true},
+  {"id":"dance","name":"开心","action":"踩着节拍跳舞","frames":48,"loop":true},
+  {"id":"inspect","name":"观察","action":"看看雏菊","frames":56,"loop":true},
+  {"id":"sing","name":"唱歌","action":"哼一首小曲","frames":64,"loop":true}
+]

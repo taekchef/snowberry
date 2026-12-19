@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fffaf3">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>小草莓指针工坊 · Snowberry Cursor Kit</title>
+<link rel="icon" href="@MARK@">
+<style>
+:root {--milk:#fffaf3;--red:#da304c;--dark:#4f302c;--line:#f3e0d4;--soft:#7f615c;--mint:#197861;
+ color:var(--dark);background:var(--milk);font-family:"PingFang SC","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;font-synthesis:weight}
+* {box-sizing:border-box}
+body,h1,h2,p {margin:0}
+[hidden] {display:none!important}
+button,input,select {font:inherit;color:inherit;accent-color:var(--red)}
+button {border:0;padding:0;background:none;cursor:pointer;touch-action:manipulation}
+button:disabled,input:disabled {opacity:.48;cursor:default}
+button:focus-visible,input:focus-visible,select:focus-visible {outline:3px solid #299979;outline-offset:3px}
+svg {width:20px;height:20px;display:block;flex:none;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.icons {width:0;height:0;position:absolute}
+header {background:#fffefa;border-bottom:1px solid var(--line)}
+.wrap {width:min(1120px,91%);margin-inline:auto}
+.nav,.brand,.renew,.heading,.heading>div,.buttons,.buttons button,.demo-bar,.time,.meter-line,footer,.upload-btn,.true-size,.swatches,.heading p {display:flex;align-items:center}
+.nav,.heading,.demo-bar,.meter-line,footer {justify-content:space-between;gap:12px}
+.nav {height:72px;font-size:14px;font-weight:650}
+.brand {gap:9px;font:bold 21px Arial,sans-serif;letter-spacing:-.5px}
+.brand span {color:var(--red)}
+.brand img {width:37px}
+.renew {gap:6px;padding:8px 12px;border-radius:21px;color:#845b51}
+.renew:hover {background:#ffede5}
+.heading {margin-block:23px 21px;align-items:end}
+h1 {font-size:clamp(30px,3.1vw,42px);letter-spacing:.02em;line-height:1.25}
+h1 span {color:var(--red)}
+.heading p {font-size:14px;color:var(--mint);gap:6px}
+.heading svg {width:17px}
+.workspace {display:grid;grid-template-columns:minmax(0,1.07fr) minmax(440px,1fr);gap:22px;align-items:start}
+.left,.controls {border-radius:27px;border:1px solid var(--line);overflow:hidden;background:white;box-shadow:0 4px 0 #a15c2610}
+.demo {--a:#ffdbd5;--b:#fff2d1;--grid:#fff8ef29;display:grid;place-items:center;isolation:isolate;position:relative;overflow:hidden;
+  background:repeating-linear-gradient(90deg,var(--grid) 0 22px,transparent 22px 44px),
+  repeating-linear-gradient(0deg,var(--grid) 0 22px,transparent 22px 44px),linear-gradient(var(--a),var(--b))}
+.demo[data-tone=mint] {--a:#bce9dc;--b:#faffd7}
+.demo[data-tone=night] {--a:#403648;--b:#65546b;--grid:#ffe8f00b}
+.demo::before,.demo::after {content:"";width:63%;aspect-ratio:1;position:absolute;z-index:-1;border-radius:50%;background:#fffcf557}
+.demo::after {width:59%;background:none;border:2px dashed #fffdf197}
+.demo[data-tone=night]::before {background:#fff6e30b}
+.demo[data-tone=night]::after {border-color:#fff6e337}
+.demo::before,.demo::after {transform:translateY(-10%)}
+.star {position:absolute;fill:#ffb343;stroke:none;width:30px;height:30px;left:22%;top:8%}
+.star.s2 {fill:white;left:81%;top:56%;width:24px}
+#big {width:min(72%,348px);height:auto;position:relative;z-index:1;pointer-events:none;margin:12px auto 107px}
+.swatches {position:absolute;left:19px;bottom:20px;gap:8px;z-index:3}
+.swatches button {background:#ffaba8;border-radius:50%;width:22px;height:22px;border:2px solid white;box-shadow:0 2px 5px #4d302429}
+.swatches [data-tone=mint] {background:#8bcbae}
+.swatches [data-tone=night] {background:#493e50}
+.swatches button[aria-pressed=true] {box-shadow:0 0 0 2px var(--mint)}
+.swatches button[data-tone=night][aria-pressed=true] {box-shadow:0 0 0 2px #ffc796}
+.true-size {flex-direction:row-reverse;gap:9px;padding:4px 12px 4px 15px;border-radius:20px;background:#fffef6d9;position:absolute;bottom:11px;right:19px;font-size:12px;font-weight:650;color:#74514b;z-index:3}
+#tiny {display:block;image-rendering:pixelated}
+.demo[data-tone=night] .true-size {background:#372f43d1;color:white}
+.playback {padding:18px 23px}
+.demo-bar strong {font-size:17px}
+#make-hot {color:#89605c;font-size:13px}
+#make-spec {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:72%}
+.time {gap:12px;margin-top:13px}
+#make-play {width:40px;height:40px;border-radius:50%;background:#ffedef;color:var(--red);display:grid;place-items:center}
+#work-seek {flex:1;min-width:24px;cursor:pointer}
+#pixel-tabs {display:flex;font-size:13px;gap:6px;margin-top:18px;background:#fff4ef;border-radius:45px;padding:4px}
+#pixel-tabs button {flex:1;min-height:31px;padding:4px;font-weight:650;white-space:nowrap;border-radius:22px}
+#pixel-tabs button[aria-pressed=true] {background:white;box-shadow:0 2px 6px #8a37291a;color:var(--red)}
+.controls {padding:22px 25px 24px}
+h2 {font-size:20px;display:flex;align-items:center;gap:10px;margin-bottom:11px}
+h2 b {font:700 14px/1 Arial,sans-serif;border-radius:50%;background:#ffe8e8;color:var(--red);width:26px;height:26px;display:grid;place-items:center}
+.upload-btn {width:100%;justify-content:center;gap:10px;border:2px dashed #e5b2af;border-radius:18px;background:#fff8f4;padding:15px 10px;color:#ae2740;font-size:15px;font-weight:700}
+.upload-btn:hover,.dragging .upload-btn {background:#fff1e8;border-color:var(--red)}
+.info {font-size:13px;line-height:1.7;color:var(--soft);margin:7px 0 19px}
+#tool-grid {display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px}
+#tool-grid button {aspect-ratio:1.17;border-radius:11px;border:1px solid #f2ded7;display:grid;place-items:center;background:#fffcfa;min-width:0;position:relative}
+#tool-grid button:hover {background:#fff3e7}
+#tool-grid button[aria-pressed=true] {border-color:var(--red);background:#ffecec;box-shadow:0 0 0 1px var(--red)}
+#tool-grid canvas {width:78%;height:auto;display:block}
+.fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:13px 0 14px}
+label {font-size:13px;color:#835e57}
+select {width:100%;cursor:pointer;font-size:14px;font-weight:650;color:var(--dark);background:white;border:1px solid #edcfc4;border-radius:11px;margin-top:5px;padding:8px}
+.meter-line {min-height:26px}
+#make-state {font-size:13px;color:#83625a;line-height:1.6}
+#make-progress {height:6px;border-radius:8px;background:#fff1ec;overflow:hidden;width:23%}
+#make-progress i {display:block;width:0;height:100%;background:#53b996}
+.buttons {gap:12px;margin-top:12px}
+.buttons button {height:46px;flex:1;justify-content:center;gap:8px;white-space:nowrap;font-size:16px;font-weight:700;border-radius:28px;background:#f24860;box-shadow:0 3px 0 var(--red);color:white}
+.buttons button:not(:disabled):hover {transform:translateY(-2px)}
+.buttons #still-file {border:2px solid #fa9c9c;background:#fff9f4;color:#b52740;box-shadow:0 3px 0 #f6dad3}
+footer {margin-block:22px;color:var(--soft);font-size:13px}
+footer p {flex-shrink:0}
+summary {cursor:pointer}
+details p {line-height:1.7;max-width:62ch;margin-top:8px}
+@media(max-width:960px) {
+ .workspace {grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+ .controls {padding:17px 15px}
+ #tool-grid {gap:4px}
+ #tool-grid button {aspect-ratio:1}
+ #big {width:80%;margin:20px auto 107px}
+ .true-size {right:12px;bottom:8px;padding:4px 9px}
+ .playback {padding:15px}
+ .info {font-size:12px}
+}
+@media(max-width:755px) {
+ .workspace {display:flex;flex-direction:column}
+ .left,.controls {width:100%}
+ .wrap {width:min(92%,520px)}
+ .nav {height:59px}
+ .brand {font-size:18px;gap:6px}
+ .brand img {width:30px}
+ .renew {padding-inline:3px;font-size:13px}
+ .heading {display:block;margin-block:20px 15px}
+ .heading p {margin-top:8px;font-size:12px}
+ .heading h1 {font-size:30px}
+ #big {width:min(77%,260px);margin:15px auto 107px}
+ .swatches {left:13px;bottom:16px}
+ .swatches button {width:20px;height:20px}
+ #tool-grid button {border-radius:8px}
+ .fields {gap:9px}
+ .fields select {font-size:13px;padding:7px 4px}
+ .buttons button {font-size:14px}
+ footer {font-size:12px;align-items:flex-start}
+}
+@media(max-width:380px) {
+ .brand {font-size:16px}
+ .renew {font-size:12px}
+ .renew svg {width:17px}
+ .demo-bar strong {font-size:14px}
+ .upload-btn,.fields select {font-size:12px}
+ .controls {padding:16px 12px}
+ .true-size {font-size:10px;padding:4px 6px;gap:4px}
+ #pixel-tabs {gap:2px}
+}
+</style>
+</head>
+<body>
+<svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4"/></symbol>
+  <symbol id="resume" viewBox="0 0 24 24"><path d="M7 4v16l12-8Z" fill="currentColor"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 17V4M7 9l5-5 5 5M4 15v5h16v-5"/></symbol>
+  <symbol id="reload" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1 7M3 4v7h7"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M12 0Q13 11 24 12 13 13 12 24 11 13 0 12 11 11 12 0"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="3"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 14v3"/></symbol>
+</svg>
+<header><div class="wrap nav">
+ <div class="brand"><img src="@MARK@" alt="">Snowberry <span>Cursor Kit</span></div>
+ <button class="renew" id="reset"><svg><use href="#reload"></use></svg>恢复示例</button>
+</div></header>
+<main class="wrap" id="maker">
+ <div class="heading"><h1>小草莓<span>指针工坊</span></h1>
+ <p><svg><use href="#lock"></use></svg>图片只在本机处理，可断网使用</p></div>
+ <div class="workspace">
+  <section class="left" aria-label="效果预览">
+   <div class="demo" id="demo" data-tone="rose">
+    <svg class="star"><use href="#spark"></use></svg><svg class="star s2"><use href="#spark"></use></svg>
+    <canvas id="big" width="288" height="288" aria-label="放大的指针"></canvas>
+    <div class="swatches" role="group" aria-label="预览底色">
+     <button data-tone="rose" aria-pressed="true" aria-label="蜜桃粉"></button>
+     <button data-tone="mint" aria-pressed="false" aria-label="薄荷绿"></button>
+     <button data-tone="night" aria-pressed="false" aria-label="夜色"></button>
+    </div>
+    <div class="true-size"><canvas id="tiny" width="64" height="64" aria-label="原尺寸指针"></canvas><span id="pixel-label"></span></div>
+   </div>
+   <div class="playback">
+    <div class="demo-bar"><strong id="make-spec"></strong><span id="make-hot"></span></div>
+    <div class="time">
+     <button id="make-play" aria-label="暂停预览" disabled><svg><use href="#pause"></use></svg></button>
+     <input id="work-seek" type="range" min="0" max="39" step="1" aria-label="选择动画起始帧" disabled>
+    </div>
+    <div id="pixel-tabs" role="group" aria-label="预览尺寸"></div>
+   </div>
+  </section>
+  <section class="controls" aria-label="导入图片与制作指针">
+   <h2><b>1</b>选择素材</h2>
+   <input id="files" type="file" accept="image/png,image/webp" multiple hidden>
+   <button class="upload-btn" id="open-files"><svg><use href="#upload"></use></svg>选择图片，或把图片拖到这里</button>
+   <p class="info" id="source-note" role="status">支持透明 PNG 和 WebP。单张做静态指针，多张按文件名中的数字顺序播放。</p>
+   <h2><b>2</b>搭配工具图标</h2>
+   <div id="tool-grid" role="group" aria-label="32 种工具图形"></div>
+   <div class="fields">
+    <label>指针用途<select id="pick"></select></label>
+    <label>播放速度<select id="speed">
+      <option value="6">慢速 · 10 帧/秒</option><option value="4">舒缓 · 15 帧/秒</option>
+      <option value="3" selected>原速 · 20 帧/秒</option><option value="2">快速 · 30 帧/秒</option>
+    </select></label>
+   </div>
+   <div class="meter-line"><p id="make-state" role="status">正在准备示例…</p><div id="make-progress"><i></i></div></div>
+   <div class="buttons">
+    <button id="motion-file" disabled><svg><use href="#download"></use></svg>动态 .ani</button>
+    <button id="still-file" disabled><svg><use href="#download"></use></svg>静态 .cur</button>
+   </div>
+  </section>
+ </div>
+</main>
+<footer class="wrap">
+ <details><summary>如何安装与使用？</summary>
+  <p>下载后把文件留在固定位置。按 Win + R，输入 main.cpl，在「指针」页选择要更换的位置，点「浏览」，选择下载的文件并应用。</p>
+  <p>每个文件都含 32、48、64、96 像素四档图像。底色只影响预览。建议每帧使用相同画布，保持脚底位置一致。拖动进度条可以选择静态图片和动画起点。</p>
+ </details>
+ <p>Cursor Kit · MIT License</p>
+</footer>
+<script>@SCRIPT@</script>
+</body>
+</html>

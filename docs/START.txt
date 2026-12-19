@@ -1,0 +1,23 @@
+Snowberry · 雪美的草莓指针
+
+想试用系统指针
+  Windows    打开 Berry 或 Daisy 文件夹中的 Install.cmd，按 Y 添加方案，
+             再在「鼠标属性 → 指针」里选择方案并应用。
+  macOS      解压 Snowberry-macOS.zip，按系统版本用 Mousecape 导入一个 .cape。
+  Linux      解压 Snowberry-Linux.tar.gz，进入 Snowberry-Linux，
+             用普通用户运行 python3 install.py，在桌面设置里选择主题。
+
+想让雪美跟着鼠标跑
+  按平台打开名称含 Companion 的独立程序包，先读包内说明。
+  普通指针包会把角色绘制在指针里。使用跟随模式时，建议用系统默认指针
+  或独立的 Strawberry 草莓工具图案，画面中就只有一只雪美。
+
+想看每一个动作
+  直接打开 index.html 浏览离线工作室，可切换服装、逐帧查看、制作自己的指针组合。
+  打开 model.html 查看三维模型和指针片段。打开 .blend 查看全部 42 个动作标记。
+  Snowberry-Maker.html 可把你自己的透明图像制作成 Windows 指针。
+  Snowberry-CursorKit.zip 是独立工具包。
+
+分享和改编
+  工具代码按 MIT 开放。角色和衍生美术权利归原权利人，代码许可不含角色授权。
+  非官方同人项目。源代码见 https://github.com/taekchef/snowberry

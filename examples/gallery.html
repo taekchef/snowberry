@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snowberry Cursor Kit</title>
+<link rel="icon" href="mark.svg">
+<style>
+:root {--red:#ca2346; --tone:#705143; --paper:#fff; --edge:#efdcd6; color:#462e26;
+  font:15px/1.6 system-ui,"Microsoft YaHei","Noto Sans CJK SC",sans-serif; background:#fff9f1}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {width:min(1072px,92vw); margin:0 auto; padding-bottom:36px}
+h1,p,header {margin:0}
+h1 {font-size:clamp(24px,4.3vw,38px); line-height:1.32}
+p {color:var(--tone)}
+a,button {font:inherit; color:inherit; text-decoration:none; padding:0; border:none; background:none;
+  cursor:pointer; touch-action:manipulation}
+:focus-visible {outline:3px solid #006c5d; outline-offset:3px}
+header,section,nav,.bar,.tools,.links {display:flex; align-items:center; flex-wrap:wrap; gap:12px}
+header,section {justify-content:space-between}
+header {padding:36px 0 26px}
+nav {font-weight:750; color:var(--red); margin-bottom:12px; gap:8px}
+header p {margin-top:8px}
+section {border-top:1px solid var(--edge); padding:19px 0; gap:10px}
+.bar {gap:5px}
+section button,.links button,header a {font-weight:600; padding:7px 15px; border-radius:22px;
+ background:white; border:1px solid var(--edge); color:var(--tone); white-space:nowrap}
+button[aria-pressed=true],header a {background:var(--red); color:white; border-color:var(--red)}
+#grid {display:grid; grid-template-columns:repeat(8,1fr); gap:12px}
+#grid button {display:flex; flex-direction:column; align-items:center; padding:9px 4px 14px;
+  background:var(--paper); border:2px solid var(--edge); border-radius:18px; font-weight:600; gap:6px}
+#grid button[aria-pressed=true],#grid button:hover {border-color:#f55370; color:inherit}
+#grid.dark {--paper:#3c303d; --edge:#49323b; color:#fff8f3}
+#grid span {position:relative; width:min(100%,96px); aspect-ratio:1}
+#grid img,#grid canvas {position:absolute; width:100%; height:100%; inset:0}
+#grid button[aria-pressed=true] {box-shadow:0 3px 5px #840e221c}
+#live {position:fixed; pointer-events:none; top:0; left:0; z-index:1}
+#grid.live,#grid.live * {cursor:none}
+.tools {color:var(--tone); background:white; border:1px solid var(--edge); border-radius:18px;
+  padding:12px 16px; justify-content:space-between; margin-bottom:20px}
+#info {font-variant-numeric:tabular-nums; font-weight:600; color:var(--red)}
+.links {gap:8px}
+.links button {color:var(--red); font-size:14px}
+small {display:block; margin-top:22px; color:var(--tone)}
+@media (max-width:880px) {#grid{grid-template-columns:repeat(5,1fr)}}
+@media (max-width:600px) {
+  body {font-size:14px}
+  #grid {grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
+  header {padding:19px 0 17px}
+  .tools {padding:10px 12px; gap:8px}
+  section button,.links button,header a {padding:6px 10px}
+  .links {flex-wrap:nowrap}
+}
+</style>
+<script src="catalog.js"></script>
+<script src="native.js"></script>
+</head>
+<body>
+<header>
+  <div>
+    <nav><img src="mark.svg" width="32" height="32" alt="">Snowberry Cursor Kit</nav>
+    <h1></h1>
+    <p id="intro"></p>
+  </div>
+  <a id="zip" href="Windows.zip" download hidden>下载 Windows 指针包 ↓</a>
+</header>
+<section aria-label="预览设置">
+  <div class="bar" id="sizes" role="group" aria-label="指针大小"></div>
+  <div class="bar">
+    <button id="dark" aria-pressed="false">深色背景</button>
+    <button id="motion" aria-pressed="true">动态效果</button>
+  </div>
+</section>
+<div class="tools">
+  <div id="info" role="status"></div>
+  <div class="links">
+    <button data-format="ani" disabled>下载 .ani</button>
+    <button data-format="cur" disabled>下载 .cur</button>
+  </div>
+</div>
+<main id="grid"></main>
+<canvas id="live" hidden aria-hidden="true"></canvas>
+<small>原尺寸试用使用 Windows 文件里的像素。显示器缩放和浏览器缩放会影响实际大小。Esc 退出锁定。</small>
+<script>
+(() => {
+  'use strict';
+  const $ = q => document.querySelector(q);
+  const {states,sizes,fps,title,native,archive} = window.Snowberry;
+  const grid=$('#grid'), live=$('#live'), buttons=[];
+  let selected=0, pinned=false, started=0, pointer=null, packet=null;
+  let size=sizes.includes(64) ? 64 : sizes[0];
+  let motion=!matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const press=(b,v) => b.setAttribute('aria-pressed',String(v));
+  $('#zip').hidden=!archive;
+  $('h1').textContent=title;
+  document.title=title+' · Snowberry';
+  $('#intro').textContent=states.length+' 款指针 · 移入卡片试用，点击锁定。再点一次取消。';
+  function label() {
+    const s=states[selected];
+    $('#info').textContent=s.name+' · '+size+' px · 落点 ('+s.hotspots[size].join(', ')+')'+(pinned?' · 已锁定':'');
+  }
+  function hide() {
+    pointer=null;
+    live.hidden=true;
+    grid.classList.remove('live');
+  }
+  function choose(i,lock=false) {
+    const last=buttons[selected];
+    if (selected!==i) {
+      last.querySelector('img').hidden=false;
+      last.querySelector('canvas').hidden=true;
+    }
+    selected=i;
+    pinned=lock;
+    buttons.forEach((b,j) => press(b,j===i));
+    label();
+    const state=states[i];
+    packet=null;
+    live.hidden=true;
+    grid.classList.remove('live');
+    document.querySelectorAll('[data-format]').forEach(b=>b.disabled=true);
+    native.get(state).then(raw=>{
+      if (selected!==i) return;
+      if (!raw) { $('#info').textContent='请使用新版浏览器并检查网页文件完整性。'; return; }
+      packet=raw;
+      started=performance.now();
+      document.querySelectorAll('[data-format]').forEach(b=>b.disabled=false);
+    });
+  }
+  for (const n of sizes) {
+    const button=document.createElement('button');
+    button.textContent=n+'px';
+    button.onclick=()=>{
+      size=n;
+      for (const b of $('#sizes').children) press(b,b===button);
+      label();
+    };
+    press(button,n===size);
+    $('#sizes').append(button);
+  }
+  states.forEach((s,i)=>{
+    const b=document.createElement('button'), slot=document.createElement('span');
+    const art=document.createElement('img'), c=document.createElement('canvas');
+    art.alt='';
+    art.src='media/'+s.id+'.png';
+    c.hidden=true;
+    slot.append(art,c);
+    b.append(slot,document.createTextNode(s.name));
+    b.onpointerenter=e=>{ if (!pinned && i!==selected && e.pointerType!=='touch') choose(i); };
+    b.onfocus=()=>{ if (!pinned && b.matches(':focus-visible')) choose(i); };
+    b.onclick=()=>choose(i,!(pinned && i===selected));
+    buttons.push(b);
+    grid.append(b);
+  });
+  grid.onpointermove=e=>{
+    if (e.pointerType!=='touch') pointer={x:e.clientX,y:e.clientY};
+  };
+  grid.onpointerleave=hide;
+  window.addEventListener('scroll',hide,{passive:true});
+  window.addEventListener('blur',hide);
+  $('#dark').onclick=()=>press($('#dark'),grid.classList.toggle('dark'));
+  $('#motion').onclick=()=>{motion=!motion;press($('#motion'),motion);};
+  press($('#motion'),motion);
+  document.addEventListener('keydown',e=>{if (e.key==='Escape') {pinned=false;label();hide();}});
+  for (const b of document.querySelectorAll('[data-format]')) b.onclick=()=>{
+    if (!packet) return;
+    const ext=b.dataset.format;
+    const a=document.createElement('a');
+    const url=URL.createObjectURL(new Blob([packet.bytes(ext)],{type:'application/octet-stream'}));
+    a.href=url;
+    a.download=states[selected].id+'.'+ext;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),30000);
+  };
+  function loop(now) {
+    if (packet) {
+      const state=states[selected];
+      const frame=motion ? Math.max(0,Math.floor((now-started)*fps/1000))%state.frames : 0;
+      const b=buttons[selected], canvas=b.querySelector('canvas');
+      packet.draw(canvas,Math.max(...sizes),frame);
+      if (canvas.hidden) {b.querySelector('img').hidden=true; canvas.hidden=false;}
+      if (pointer) {
+        packet.draw(live,size,frame);
+        const [x,y]=state.hotspots[size];
+        live.style.transform='translate('+(pointer.x-x)+'px,'+(pointer.y-y)+'px)';
+        if(live.hidden) {live.hidden=false; grid.classList.add('live');}
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+  choose(0);
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

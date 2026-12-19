@@ -1,0 +1,15 @@
+雪美的草莓指针  /  Snowberry
+Windows 10 和 11
+
+Berry    草莓装       Snowberry - FlurryBerry
+Daisy    雏菊毛衣     Snowberry - FlurryDaisy
+
+1. 完整解压后，打开你喜欢的服装文件夹，双击 Install.cmd，按 Y 添加方案。
+2. 在“鼠标属性 → 指针”中选对应名称，Animated 为动态，Still 为静态。点击“应用”。
+3. 两套可同时保留。切回原方案并应用后，在相应文件夹运行 Uninstall.cmd 即可移除那一套。
+
+也可直接按 Win + R，输入 main.cpl，手动为单个位置指定 animated 下的 .ani 文件。
+每套 32 款中，17 款对应 Windows 系统位置。其余 15 款可手动指定或用于支持自定义指针的应用。
+各目录均有详细说明、落点表与可选的本地自检脚本。此包不需要后台程序。
+
+非官方同人制作。雪美及《动物森友会》相关权利归原权利人。

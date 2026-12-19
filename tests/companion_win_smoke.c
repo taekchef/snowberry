@@ -1,0 +1,186 @@
+/* Native integration test. It neither positions the cursor nor injects input.
+ * Build with --smoke. Run on an isolated desktop with no other copy open.
+ * Optional --launch starts the sibling release executable and closes just
+ * that process's own tray window after verifying its presentation style. */
+#include "main.c"
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK(condition) do { if (!(condition)) { \
+    fprintf(stderr, "Line %d failed: %s [Win32 %lu]\n", __LINE__, #condition, GetLastError()); \
+    return 1; \
+} } while (0)
+
+static int launch(void) {
+    wchar_t path[MAX_PATH];
+    DWORD n = GetFullPathNameW(L".\\Snowberry-Companion.exe", MAX_PATH, path, NULL);
+    CHECK(n && n < MAX_PATH);
+    CHECK(!FindWindowW(host_class, NULL));
+    STARTUPINFOW info = {.cb = sizeof(STARTUPINFOW)};
+    PROCESS_INFORMATION proc;
+    CHECK(CreateProcessW(path, NULL, NULL, NULL, FALSE, 0, NULL, NULL, &info, &proc));
+    CloseHandle(proc.hThread);
+    HWND live = NULL, sprite = NULL;
+    for (int j = 0; j < 100; ++j) {
+        live = FindWindowW(host_class, NULL);
+        sprite = FindWindowW(view_class, NULL);
+        if (live && sprite && IsWindowVisible(sprite)) break;
+        if (WaitForSingleObject(proc.hProcess, 50) != WAIT_TIMEOUT) break;
+    }
+    DWORD pid = 0;
+    CHECK(live && GetWindowThreadProcessId(live, &pid) && pid == proc.dwProcessId);
+    bool shown = sprite && IsWindowVisible(sprite);
+    CHECK(PostMessageW(live, WM_CLOSE, 0, 0));
+    CHECK(WaitForSingleObject(proc.hProcess, 5000) == WAIT_OBJECT_0);
+    DWORD code = 1;
+    CHECK(GetExitCodeProcess(proc.hProcess, &code) && code == 0);
+    CloseHandle(proc.hProcess);
+    CHECK(shown);
+    puts("Release process started, displayed the overlay and exited via its own tray window.");
+    return 0;
+}
+
+static int images(void) {
+    unsigned count = 0;
+    for (unsigned costume = 0; costume < 2; ++costume) {
+        for (unsigned id = 0; id < SNOW_COUNT; ++id) {
+            const BYTE *src = strip_pixels(&app.painter, costume, (Clip)id);
+            CHECK(src);
+            for (unsigned frame = 0; frame < clips[id].frames; ++frame) {
+                unsigned solid = 0, clear = 0;
+                for (unsigned n = 0; n < ATLAS_EDGE*ATLAS_EDGE; ++n, src += 4) {
+                    CHECK(src[0] <= src[3] && src[1] <= src[3] && src[2] <= src[3]);
+                    solid += src[3] == 255;
+                    clear += src[3] == 0;
+                }
+                CHECK(solid > 500 && clear > 500);
+                ++count;
+            }
+        }
+    }
+    printf("WIC decoded %d embedded strips and checked alpha on %u frames.\n",
+           2*SNOW_COUNT, count);
+    const BYTE *raw = strip_pixels(&app.painter, 0, SNOW_ARROW);
+    CHECK(raw);
+    BYTE *normal = malloc(MAX_EDGE * MAX_EDGE * 4);
+    BYTE *flipped = malloc(MAX_EDGE * MAX_EDGE * 4);
+    CHECK(normal && flipped);
+    for (int edge = MIN_EDGE; edge <= MAX_EDGE; ++edge) {
+        Kernel k[MAX_EDGE];
+        int total = kernels(k, edge);
+        for (int i = 0; i < edge; ++i) {
+            CHECK(k[i].n <= TAPS && k[i].n > 0);
+            int weight = 0;
+            for (int j = 0; j < k[i].n; ++j) {
+                CHECK(k[i].index[j] >= 0 && k[i].index[j] < ATLAS_EDGE);
+                weight += k[i].weight[j];
+            }
+            CHECK(weight * weight == total);
+        }
+        if (edge % 12) continue;
+        scale_frame(normal, raw, edge, false);
+        scale_frame(flipped, raw, edge, true);
+        if (edge == ATLAS_EDGE) CHECK(!memcmp(raw, normal, ATLAS_EDGE*ATLAS_EDGE*4));
+        for (int y = 0; y < edge; ++y)
+            for (int x = 0; x < edge; ++x)
+                CHECK(!memcmp(normal+(y*edge+x)*4, flipped+(y*edge+edge-1-x)*4, 4));
+    }
+    free(normal);
+    free(flipped);
+    CHECK(!draw_frame(&app.painter, 0, SNOW_JOY, clips[SNOW_JOY].frames, 72, false));
+    CHECK(!draw_frame(&app.painter, 2, SNOW_JOY, 0, 72, false));
+    puts("All resize kernels and mirrored poses matched.");
+    return 0;
+}
+
+static int desktop(void) {
+    CHECK(SUCCEEDED(CoInitializeEx(NULL, COINIT_APARTMENTTHREADED)));
+    CHECK(open_windows(GetModuleHandleW(NULL)));
+    CHECK(tray(NIM_ADD));
+    LONG_PTR flags = GetWindowLongPtrW(app.view, GWL_EXSTYLE);
+    LONG_PTR required = WS_EX_LAYERED | WS_EX_NOACTIVATE | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW;
+    CHECK((flags & required) == required);
+    CHECK(SendMessageW(app.view, WM_NCHITTEST, 0, 0) == HTTRANSPARENT);
+    CHECK(SendMessageW(app.view, WM_MOUSEACTIVATE, 0, 0) == MA_NOACTIVATE);
+    CHECK(role_of(NULL) == SNOW_ARROW);
+    CHECK(role_of(LoadCursorW(NULL, IDC_HAND)) == SNOW_LINK);
+    CHECK(role_of(LoadCursorW(NULL, IDC_IBEAM)) == SNOW_TEXT);
+    CHECK(role_of(LoadCursorW(NULL, IDC_SIZEWE)) == SNOW_EW);
+    HMENU album = gallery();
+    CHECK(GetMenuItemCount(album) == (int)LENGTH(groups));
+    int sum = 0;
+    for (unsigned i = 0; i < LENGTH(groups); ++i)
+        sum += GetMenuItemCount(GetSubMenu(album, (int)i));
+    CHECK(sum == SNOW_COUNT);
+    DestroyMenu(album);
+
+    RECT work = {0, 0, 880, 620};
+    Input input = {.now = 1000, .x = 185, .y = 65, .scale = 1., .role = SNOW_ARROW,
+                   .double_ms = 500, .drag_radius = 4, .double_radius = 4};
+    CHECK(present(input, work));
+    CHECK(app.visible && IsWindowVisible(app.view));
+    CHECK(GetForegroundWindow() != app.view);
+    RECT r;
+    CHECK(GetWindowRect(app.view, &r) && r.right-r.left == 72);
+    POINT center = {(r.right+r.left)/2, (r.bottom+r.top)/2};
+    CHECK(WindowFromPoint(center) != app.view);
+    for (unsigned i = 0; i < 12; ++i) {
+        input.x += 18; input.now += 16;
+        CHECK(present(input, work));
+    }
+    CHECK(app.drawn == SNOW_RUN && app.flipped);
+    input.now += 90;
+    CHECK(present(input, work) && app.drawn == SNOW_BRAKE);
+    input.now += 70;
+    input.primary = true;
+    CHECK(present(input, work) && app.drawn != SNOW_GRAB);
+    input.now += 120;
+    CHECK(present(input, work) && app.drawn == SNOW_GRAB);
+    input.now += 50;
+    input.primary = false;
+    CHECK(present(input, work) && app.drawn == SNOW_JOY);
+    app.outfit = 1;
+    app.size = 2;
+    input.x = 875; input.y = 615; input.scale = 2.;
+    input.now += 250;
+    CHECK(present(input, work));
+    CHECK(GetWindowRect(app.view, &r) && r.right-r.left == 192);
+    CHECK(r.right <= work.right && r.bottom <= work.bottom && app.costume == 1);
+    command(CMD_PAUSE);
+    CHECK(!app.visible && app.period == 0 && app.paused);
+    command(CMD_BERRY);
+    CHECK(!app.outfit && !app.visible);
+    command(CMD_SIZE);
+    CHECK(app.size == 0);
+    command(CMD_FULLSCREEN);
+    CHECK(!app.fullscreen);
+    command(CMD_HIDE_IDLE);
+    CHECK(app.hide_idle);
+    command(CMD_PAUSE);
+    CHECK(!app.paused && app.period);
+    period(0);
+    app.motion.ready = false;
+    CHECK(present(input, work));
+    for (int n = 0; n < 260; ++n) {
+        input.now += 100;
+        CHECK(present(input, work));
+    }
+    CHECK(!app.visible);
+    input.now += 50;
+    input.x -= 10;
+    CHECK(present(input, work) && app.visible);
+    hide();
+    puts("Tray, click-through, size, outfit, pause, idle hide and wake passed.");
+    CHECK(images() == 0);
+    DestroyWindow(app.host);
+    CHECK(!IsWindow(app.view));
+    painter_clear(&app.painter);
+    CoUninitialize();
+    return 0;
+}
+
+int main(int argc, char **argv) {
+    setvbuf(stdout, NULL, _IONBF, 0);
+    if (argc == 2 && !strcmp(argv[1], "--launch")) return launch();
+    return desktop();
+}

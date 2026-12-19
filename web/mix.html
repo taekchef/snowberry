@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#fffbf3">
+  <title>自选指针方案 · Snowberry</title>
+  <link rel="icon" href="mark.svg">
+  <link rel="stylesheet" href="mix.css">
+  <script src="media/data.js" defer></script>
+  <script src="media/tools.js" defer></script>
+  <script src="media/scheme.js" defer></script>
+  <script src="cursor-encode.js" defer></script>
+  <script src="compositor.js" defer></script>
+  <script src="native.js" defer></script>
+  <script src="front.js" defer></script>
+  <script src="zip.js" defer></script>
+  <script src="mix.js" defer></script>
+</head>
+<body>
+<svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="0" height="0" class="symbols">
+  <symbol id="back" viewBox="0 0 24 24"><path d="M14 5L7 12l7 7"/></symbol>
+  <symbol id="go" viewBox="0 0 24 24"><path d="M10 5l7 7-7 7"/></symbol>
+  <symbol id="restore" viewBox="0 0 24 24"><path d="M4 5v6h6M4 11a8.7 8.7 0 1 1 1.5 6"/></symbol>
+  <symbol id="undo" viewBox="0 0 24 24"><path d="M8 5 3 10l5 5M3 10h11a6 6 0 0 1 6 6v2"/></symbol>
+  <symbol id="save" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 14v5q0 2 2 2h12q2 0 2-2v-5"/></symbol>
+  <symbol id="load" viewBox="0 0 24 24"><path d="M12 3v12m-5-7 5-5 5 5M4 14v5q0 2 2 2h12q2 0 2-2v-5"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M7 4v16l13-8z"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M12 1c2.1 7.8 3 8.9 11 11-8 2.1-8.9 3-11 11-2.1-8-3-8.9-11-11C9 10 10 9 12 1Z" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="ok" viewBox="0 0 24 24"><path d="m4 12 6 6 10-12" stroke-width="3"/></symbol>
+  <symbol id="dice" viewBox="0 0 24 24"><g transform="rotate(14,12,12)"><rect x="3" y="3" width="18" height="18" rx="5"/><path stroke-width="3" d="M8 8h0m4 4h0m4 4h0"/></g></symbol>
+</svg>
+<header>
+  <div class="wrap nav">
+    <a class="brand" id="home" href="index.html" aria-label="返回雪美的指针图鉴"><img src="mark.svg" width="36" alt=""><img src="logo.svg" width="132" alt="Snowberry"></a>
+    <a class="home" id="return" href="index.html"><svg><use href="#back"/></svg>返回图鉴</a>
+  </div>
+</header>
+<main class="wrap">
+  <div class="intro">
+    <div>
+      <h1>自选<span>指针方案</span></h1>
+      <p>给 17 个 Windows 系统位置分别选衣服和动作。图标和点击落点保持不变。</p>
+    </div>
+    <div class="actions">
+      <input type="file" id="recipe" accept=".json,application/json" hidden>
+      <button id="import" title="选择自选包中的 catalog.json"><svg><use href="#load"/></svg>导入搭配</button>
+      <button id="undo-change" disabled><svg><use href="#undo"/></svg>撤销</button>
+      <button id="reset"><svg><use href="#restore"/></svg>恢复默认</button>
+      <button id="shuffle"><svg><use href="#dice"/></svg>换一组</button>
+    </div>
+  </div>
+  <div class="work">
+    <section class="card slot-card" aria-label="选择系统位置">
+      <h2><b>1</b>选用途<span id="counter">1 / 17</span></h2>
+      <div id="slots" class="scroll" role="group" aria-label="Windows 系统用途"></div>
+    </section>
+    <section class="card stage-card" aria-label="给当前指针换装并预览">
+      <div id="stage" data-paper="peach">
+        <div class="costume" role="group" aria-label="当前用途的服装">
+          <button data-outfit="berry" aria-pressed="true"><img src="berry-hat.svg" alt="">草莓装</button>
+          <button data-outfit="daisy" aria-pressed="false"><img src="daisy-coat.svg" alt="">雏菊毛衣</button>
+        </div>
+        <div id="artwork">
+          <svg class="star a"><use href="#spark"/></svg><svg class="star b"><use href="#spark"/></svg>
+          <canvas id="large" width="288" height="288" role="img" aria-label="当前指针的放大预览"></canvas>
+          <i id="echo" hidden aria-hidden="true"></i>
+          <button id="prev" class="round" aria-label="上一个系统位置"><svg><use href="#back"/></svg></button>
+          <button id="next" class="round" aria-label="下一个系统位置"><svg><use href="#go"/></svg></button>
+        </div>
+        <div class="paper-controls">
+          <div id="swatches" role="group" aria-label="切换预览底色">
+            <button data-paper="peach" aria-label="蜜桃色" aria-pressed="true"></button>
+            <button data-paper="mint" aria-label="薄荷色" aria-pressed="false"></button>
+            <button data-paper="night" aria-label="深色" aria-pressed="false"></button>
+          </div>
+          <span id="try-note">移入试用</span>
+          <button id="toggle" class="round" aria-label="暂停"><svg><use href="#pause"/></svg></button>
+        </div>
+        <p id="busy" hidden>正在准备动作…</p>
+      </div>
+      <div class="info">
+        <div class="readout">
+          <div>
+            <h3 id="name" aria-live="polite"></h3>
+            <p id="point"></p>
+            <div class="one" role="group" aria-label="单独下载当前指针">
+              <button id="one-ani" disabled title="下载当前动作的动态指针"><svg><use href="#save"/></svg>动态 .ani</button>
+              <button id="one-cur" disabled title="下载当前动作首帧的静态指针"><svg><use href="#save"/></svg>静态 .cur</button>
+            </div>
+          </div>
+          <div id="actual"><canvas id="tiny" width="48" height="48" aria-label="原尺寸预览"></canvas></div>
+        </div>
+        <div id="size" role="group" aria-label="原尺寸预览大小"></div>
+        <div class="foot">
+          <button id="all-costumes" title="保留搭配好的动作，只换衣服">全部换成草莓装</button>
+          <button id="restore-one">还原这款</button>
+        </div>
+        <button id="export" class="primary"><svg><use href="#save"/></svg>下载我的方案</button>
+      </div>
+    </section>
+    <section class="card motion-card" aria-label="选择雪美的动作">
+      <h2><b>2</b>挑动作<span id="group-count">32 款</span></h2>
+      <div id="tabs" role="group" aria-label="按原用途筛选动作"></div>
+      <div id="motions" class="scroll" role="group" aria-label="选择动作"></div>
+    </section>
+  </div>
+  <div class="notes">
+    <details>
+      <summary>下载后怎么用？</summary>
+      <p>完整解压 Snowberry-Mix.zip，在里面双击 Install.cmd 并按 Y。在“鼠标属性 → 指针”里选择 Snowberry - FlurryMix 的 Animated 动态版或 Still 静态版，点击“应用”。</p>
+      <p>重新安装会更新同名方案。两套原版的方案都会保留。下次用“导入搭配”打开自选包里的 catalog.json，就能接着调整。也可以按 Win + R 输入 main.cpl，手动指定任何一款。</p>
+    </details>
+    <p>离线可用 · 自选包包含 17 款动态与 17 款静态指针</p>
+  </div>
+  <div class="toast" role="status" id="toast" hidden></div>
+</main>
+<canvas id="trial" width="48" height="48" aria-hidden="true" hidden></canvas>
+<dialog id="progress" aria-labelledby="caption">
+  <img src="mark.svg" width="48" alt="">
+  <h2 id="caption">正在制作指针</h2>
+  <p id="message" role="status"></p>
+  <progress id="meter" max="17" value="0"></progress>
+  <a id="backup" class="primary" download="Snowberry-Mix.zip" hidden>重新下载</a>
+  <button id="cancel">取消</button>
+</dialog>
+</body>
+</html>

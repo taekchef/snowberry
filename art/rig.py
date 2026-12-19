@@ -1,0 +1,83 @@
+"""Project an evaluated pose onto the named pivots and soft leg hooks."""
+from math import sin
+from mathutils import Vector
+from body import SHOULDER, FOOT
+from face import front, CENTER, BROW_X, BROW_Z, IRIS_X, IRIS_Z
+from props import Props
+
+
+def show(node, visible):
+    node.scale = (1.,)*3 if visible else (.00001,)*3
+
+
+class Rig:
+    def __init__(self, model):
+        self.f = model
+        self.props = Props(model)
+        self.controls = [model.root, model.body, model.head, model.skirt, model.collar,
+                         *model.ears, *model.arms, *model.feet, model.smile,
+                         model.mouth, model.oh, model.pout, model.gasp, model.blush,
+                         *self.props.nodes.values(), self.props.rotor]
+        if model.hat:
+            self.controls.extend((model.hat, model.top))
+        for eye in model.eyes:
+            self.controls.extend(eye)
+        for arm in model.arms:
+            arm.rotation_mode = 'QUATERNION'
+
+    def apply(self, p, turn=0):
+        f = self.f
+        f.root.location = (p.dx, p.depth, p.jump)
+        f.root.rotation_euler = (0, 0, turn+p.turn)
+        f.body.scale = (1/p.squash**.32, 1/p.squash**.15, p.squash)
+        f.body.rotation_euler = (p.forward, p.lean, 0)
+        f.skirt.rotation_euler = (0, .161*p.curl, p.swing*.21)
+        f.collar.rotation_euler = (0, .059*p.swing, 0)
+        f.head.rotation_euler = (p.pitch, p.tilt, p.yaw)
+        f.head.location = (.035*sin(p.tilt), -.013-.133*p.pitch, CENTER+.019*(p.happy+p.oh))
+        if f.hat:
+            f.hat.rotation_euler = (.044+.096*p.curl, -.21*p.curl, p.swing*.21)
+            f.top.rotation_euler = (0, .4*p.flutter+.49*p.curl, .41*p.swing)
+        for i, s in enumerate((-1, 1)):
+            f.ears[i].rotation_euler = (1.48+p.flutter, .07*s+p.curl, s*(.29+p.flutter))
+            lid, curved, brow, glance, lowered, rest, wide, tight = f.eyes[i]
+            shut = p.blink_l if s == -1 else p.blink_r
+            show(lid, shut < .34 and not p.startled)
+            show(wide, shut < .34 and p.startled)
+            show(lowered, .34 <= shut < .785)
+            show(curved, shut >= .785 and not (p.sleep or p.squeeze))
+            show(rest, shut >= .785 and p.sleep and not p.squeeze)
+            show(tight, shut >= .785 and p.squeeze)
+            bx = BROW_X*s
+            bz = BROW_Z+.68*p.brow+.014*shut+.018*p.worry*s
+            brow.location = (bx, front(bx, bz)-.0015-.021*p.worry, bz)
+            brow.rotation_euler = (0, s*(.262*p.worry-.412*p.brow), 0)
+            x = .027*p.look
+            z = .024*p.look_z
+            glance.location = (x, front(s*IRIS_X+x, IRIS_Z+z)-front(s*IRIS_X, IRIS_Z), z)
+            arm = f.arms[i]
+            target = Vector(p.left if i == 0 else p.right)
+            arm.location = (SHOULDER[0]*s, SHOULDER[1]-max(0, -target.y-.32)*.499, SHOULDER[2])
+            ray = target-arm.location
+            arm.rotation_quaternion = Vector((0, 0, -1)).rotation_difference(ray)
+            arm.scale = (1, 1, min(1.49, max(.807, ray.length/.659)))
+            foot = f.feet[i]
+            lift = p.foot_l if i == 0 else p.foot_r
+            kick = p.kick_l if i == 0 else p.kick_r
+            foot.location = (FOOT[0]*s, FOOT[1]+kick, FOOT[2]+lift)
+            foot.rotation_euler = (kick*.79, -.364*s*p.jump, 0.)
+        gasp = p.startled or p.gasp
+        round_mouth = not gasp and p.oh > .34
+        pout = not (gasp or round_mouth) and p.pout
+        smiling = not (gasp or round_mouth or pout)
+        show(f.smile, smiling)
+        show(f.mouth, smiling and p.happy >= .34)
+        show(f.oh, round_mouth)
+        show(f.pout, pout)
+        show(f.gasp, gasp)
+        show(f.blush, p.blush)
+        for name, node in self.props.nodes.items():
+            pos, angles, scale = p.props.get(name, ((0, 0, .802), (0, 0, 0), .00001))
+            node.location, node.rotation_euler = pos, angles
+            node.scale = (scale,)*3
+        self.props.rotor.rotation_euler.y = p.rotor

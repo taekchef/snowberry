@@ -1,0 +1,145 @@
+"""Bundle reviewed deliverables. Only explicit source paths enter the ZIPs."""
+import argparse
+from hashlib import sha256
+from pathlib import Path
+import shutil
+import json
+import subprocess
+import tempfile
+from zipfile import ZipFile
+
+from package_windows import archive
+from theme import ROOT, STATES
+
+MODELS={'berry':'Snowberry','daisy':'Snowberry-Daisy'}
+
+
+def digest(path):
+    h=sha256()
+    with path.open('rb') as f:
+        for block in iter(lambda:f.read(1024*1024),b''):
+            h.update(block)
+    return h.hexdigest()
+
+
+def copy_tree(src,dst):
+    shutil.copytree(src,dst,ignore=shutil.ignore_patterns('__pycache__','*.pyc','*.pyo',
+                                                         '*.blend1','.*'),dirs_exist_ok=True)
+
+
+def zip_checked(folder,dest,prefix):
+    archive(folder,dest,prefix+'/')
+    with ZipFile(dest) as z:
+        assert z.testzip() is None
+        assert len(set(z.namelist()))==len(z.namelist())
+        assert all(k.startswith(prefix+'/') and '..' not in Path(k).parts for k in z.namelist())
+        print(dest.name,len(z.namelist()),'files',digest(dest),flush=True)
+
+
+def bundle_source(tmp,build,dist):
+    """Release exactly the public commit, without a working tree or caches."""
+    target=dist/'Snowberry-Source.zip'
+    subprocess.run(['git','archive','--format=zip','--prefix=Snowberry-Source/',
+                    '-o',str(target),'HEAD'],cwd=ROOT,check=True)
+    with ZipFile(target) as archive:
+        assert archive.testzip() is None
+        print(target.name,archive.comment.decode('ascii'),digest(target),flush=True)
+
+
+def bundle_cache(tmp,cache,dist):
+    stash=tmp/'cache'
+    stash.mkdir()
+    motions=[(s['id'],s['frames']) for s in STATES]
+    extra=[(s['id'],s['frames']) for s in json.loads((ROOT/'art/reactions.json').read_text('utf-8'))]
+    lengths=motions+[(k,48) for k in ['spin','clay','wire']]
+    for key in MODELS:
+        for section,loops in [('finished',lengths),('small',motions),('reactions',extra),
+                              ('film',[('link',40),('arrow',60)])]:
+            for name,n in loops:
+                dest=stash/key/section/name
+                dest.mkdir(parents=True)
+                for i in range(n):
+                    filename=f'{i:03}.png'
+                    shutil.copyfile(cache/key/section/name/filename,dest/filename)
+    (stash/'set').mkdir()
+    for k in ['stage','berry','flower']:
+        shutil.copyfile(cache/'set'/(k+'.png'),stash/'set'/(k+'.png'))
+    shutil.copyfile(ROOT/'art/NOTICE.txt',stash/'NOTICE.txt')
+    zip_checked(stash,dist/'Snowberry-Renders.zip','Snowberry-Renders')
+
+
+def bundle_loops(tmp,build,dist):
+    folder=tmp/'animations'
+    for outfit,tag in [('berry','Berry 草莓装'),('daisy','Daisy 雏菊毛衣')]:
+        output=folder/tag
+        output.mkdir(parents=True)
+        for i,state in enumerate(STATES,1):
+            name=f"{i:02} {state['name']} - {state['action']}.webp"
+            if any(c in name for c in '<>:"/\\|?*'):
+                raise ValueError('Use a Windows-compatible label')
+            media=build/'studio'/'media'/outfit/'loops'
+            shutil.copyfile(media/(state['id']+'.webp'),output/name)
+    note=('Snowberry  ·  雪美的草莓指针\r\n\r\n'
+          '两套服装各有 32 款透明 WebP 动画。每张 192 × 192 像素，以每秒 20 帧循环播放。\r\n'
+          '拖入 Edge、Chrome 等浏览器可以播放。安装指针请使用 Windows 包内的 ANI 或 CUR。\r\n\r\n')
+    note+=(ROOT/'art/NOTICE.txt').read_text(encoding='utf8').replace('\n','\r\n')
+    (folder/'先读我.txt').write_bytes(note.encode('utf-8-sig'))
+    zip_checked(folder,dist/'Snowberry-WebP.zip','Snowberry-WebP')
+
+
+def bundle_all(tmp,build,dist):
+    folder=tmp/'full'
+    copy_tree(build/'studio',folder)
+    for filename in ['Snowberry-Berry.zip','Snowberry-Daisy.zip','Snowberry.blend',
+                     'Snowberry-Daisy.blend','Snowberry-CursorKit.zip']:
+        assert digest(folder/filename)==digest(dist/filename),filename
+    for filename in ['Snowberry-Source.zip','Snowberry-32.jpg','Snowberry-Daisy-32.jpg',
+                     'Snowberry-Showcase.mp4','Snowberry-Actions.gif','Snowberry-Spin.gif','Snowberry.glb',
+                     'Snowberry-Daisy.glb','Snowberry-3D.html','Snowberry-Views.png',
+                     'Snowberry-Turntable.gif']:
+        shutil.copyfile(dist/filename,folder/filename)
+    copy_tree(dist/'Snowberry-Album',folder/'Snowberry-Album')
+    for name in ('Snowberry-Grid.gif','Snowberry-Grid.mp4','Snowberry-Motion.mp4',
+                 'Snowberry-Linux.tar.gz','Snowberry-macOS.zip',
+                 'Snowberry-Companion-Windows.zip','Snowberry-Companion-macOS.zip',
+                 'Snowberry-Companion-Linux.tar.gz',
+                 'Snowberry-Front.png','Snowberry-Daisy-Front.png','Snowberry-Pixels.png',
+                 'Snowberry-Reading.png','Snowberry-Daisy-Reading.png','Snowberry-Daisy-Hug.png'):
+        if (dist/name).is_file():
+            shutil.copyfile(dist/name,folder/name)
+    (folder/'先读我.txt').write_bytes((ROOT/'docs/START.txt').read_text(
+        encoding='utf-8').replace('\n','\r\n').encode('utf-8-sig'))
+    checksums(folder)
+    zip_checked(folder,dist/'Snowberry-Complete.zip','Snowberry')
+
+
+def checksums(dist):
+    with (dist/'SHA256SUMS.txt').open('w',encoding='utf-8',newline='\n') as f:
+        for path in sorted(dist.rglob('*')):
+            if path.is_file() and path.name!='SHA256SUMS.txt' and not path.name.startswith('.'):
+                f.write(f'{digest(path)}  {path.relative_to(dist).as_posix()}\n')
+
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser()
+    p.add_argument('targets',nargs='+',choices=['studio','source','complete','renders','album','webp','sums'])
+    p.add_argument('--build',type=Path,default=ROOT/'build')
+    p.add_argument('--dist',type=Path,default=ROOT/'dist')
+    p.add_argument('--cache',type=Path,help='folder containing berry, daisy and set')
+    a=p.parse_args()
+    build=a.build.resolve()
+    dist=a.dist.resolve()
+    build.mkdir(parents=True, exist_ok=True)
+    dist.mkdir(parents=True,exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=build) as stage:
+        tmp=Path(stage)
+        if 'source' in a.targets:
+            bundle_source(tmp,build,dist)
+        if 'studio' in a.targets:
+            zip_checked(build/'studio',dist/'Snowberry-Studio.zip','Snowberry-Studio')
+        if 'album' in a.targets:
+            zip_checked(dist/'Snowberry-Album',dist/'Snowberry-Album.zip','Snowberry-Album')
+        if 'webp' in a.targets: bundle_loops(tmp,build,dist)
+        if 'renders' in a.targets: bundle_cache(tmp,(a.cache or build).resolve(),dist)
+        if 'complete' in a.targets: bundle_all(tmp,build,dist)
+    if 'sums' in a.targets: checksums(dist)
