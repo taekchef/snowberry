@@ -102,8 +102,9 @@ def native_sheets(windows, out, item, resume):
         sheet = Image.new('RGBA',(8*edge,edge*((len(frames)+7)//8)))
         for i, rgba in enumerate(frames):
             sheet.paste(Image.fromarray(rgba),(i%8*edge,i//8*edge))
-        # Preserve hidden RGB as well as alpha for a byte-for-byte comparison.
-        sheet.save(filename,lossless=True,method=3,exact=True)
+        # Quality selects encoder effort in lossless mode. Keep even the
+        # hidden RGB of each ANI pixel for a byte-for-byte comparison.
+        sheet.save(filename,lossless=True,quality=90,method=6,exact=True)
     if item.setdefault('points',points)!=points:
         raise ValueError(f'Hotspots differ between the two outfits for {key}')
 
