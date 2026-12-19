@@ -1,5 +1,6 @@
 """Run with python3 companion/linux/test_motion.py, no active desktop needed."""
 import json
+from itertools import product
 from pathlib import Path
 import unittest
 
@@ -79,6 +80,32 @@ class AnimationTests(unittest.TestCase):
                     rest = self.sample(.30, 12*step*dx, 12*step*dy)
                     stop = ('brake' if dx else 'land') if fast else 'arrow'
                     self.assertEqual((rest.name, rest.mirror), (stop, fast and dx > 0))
+
+    def test_diagonal_restart_faces_travel_on_its_first_step(self):
+        for dx, dy, twitch, step in product((-1, 1), (-1, 1), (0, 1, 2), (1, 2, 4)):
+            m = Motion(FRAMES)
+            m.sample(0, 20*dx, 0)
+            m.sample(.04, 0, 0)
+            m.sample(.16, 0, 0)
+            m.sample(.24, -twitch*dx, 0)
+            expected = 'climb' if dy < 0 else 'glide'
+            for i in range(1, 13):
+                p = m.sample(.24+i/60, (step*i-twitch)*dx, step*i*dy)
+                if i == 1 and p.name == 'arrow':
+                    continue
+                self.assertEqual((p.name, p.mirror), (expected, dx > 0), (dx, dy, twitch, step, i))
+
+    def test_slow_vertical_steps_ignore_one_pixel_sideways_jitter(self):
+        # All 81 four-sample patterns, including oscillation and a steady offset.
+        for dt, dy, noise in product((.016, 1/60), (-2, -1, 1, 2), product((-1, 0, 1), repeat=4)):
+            m = Motion(FRAMES)
+            m.sample(0, 0, 0)
+            expected = 'rise' if dy < 0 else 'dive'
+            for i in range(1, 25):
+                p = m.sample(i*dt, noise[(i-1) % 4], dy*i)
+                if i < 5 and p.name == 'arrow':
+                    continue
+                self.assertEqual((p.name, p.mirror), (expected, False), (dt, dy, noise, i))
 
     def test_sector_boundaries_and_jitter(self):
         for dy, action in ((41, 'run'), (42, 'glide'), (241, 'glide'), (242, 'dive')):
@@ -175,6 +202,26 @@ class AnimationTests(unittest.TestCase):
         self.assertEqual(self.sample(.82, 140, 120).name, 'land')
         self.assertEqual(self.sample(1.19, 140, 120).index, FRAMES['land']-1)
         self.assertEqual(self.sample(1.25, 140, 120).name, 'arrow')
+
+    def test_tug_turns_preserve_the_swing_and_clock(self):
+        for sign in (-1, 1):
+            m = Motion(FRAMES)
+            m.sample(0, 0, 0)
+            m.sample(.05, 0, 0, True)
+            x = 24*sign
+            sides = []
+            # Reverse twice near opposite extremes of the pendulum.
+            for i in range(94):
+                if i:
+                    x += 4*sign*(-1 if 13 <= i < 47 else 1)
+                p = m.sample(.067+i/60, x, 0, True)
+                if not sides or sides[-1] != p.mirror:
+                    sides.append(p.mirror)
+                offset = 12 if p.mirror != (sign > 0) else 0
+                self.assertEqual((p.name, p.index), ('tug', (i//3+offset) % 24))
+            self.assertEqual(sides, [sign > 0, sign < 0, sign > 0])
+            land = m.sample(.067+94/60, x, 0)
+            self.assertEqual((land.name, land.index, land.mirror), ('land', 0, False))
 
     def test_tool_drags_keep_their_pose(self):
         for role in ('text', 'vertical-text', 'zoom-in', 'zoom-out', 'ew', 'picker', 'pen'):

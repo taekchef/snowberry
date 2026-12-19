@@ -161,6 +161,7 @@ private enum Heading: Int {
 }
 
 private struct Direction {
+    static let coast = 0.09
     private(set) var heading = Heading.left
     private(set) var facingRight = false
     private var established = false
@@ -184,19 +185,28 @@ private struct Direction {
     }
 
     mutating func update(from previous: Sample, to next: Sample, tugging: Bool) -> Bool {
-        let reference = anchor ?? previous.position
-        let dx = next.position.x - reference.x
-        let dy = next.position.y - reference.y
-        let distance = hypot(dx, dy)
-        // Integrate sub-point motion, but reject tremors inside a small radius.
-        let moved = distance >= 1.5
-        anchor = moved ? next.position : reference
-        if let last = lastMotion, next.time - last > 0.14 {
+        // Start fresh after a visible stop or a gap in polling. A slow
+        // reversal inside the same stride still gets the usual hysteresis.
+        if let last = lastMotion, previous.time - last >= Self.coast || next.time - previous.time >= Self.coast {
             x = 0
             y = 0
             candidate = nil
+            lastMotion = nil
+            anchor = nil
             if !tugging { established = false }
         }
+        let reference = anchor ?? previous.position
+        var dx = next.position.x - reference.x
+        var dy = next.position.y - reference.y
+        // At rest, ±1 pt of noise can look like a 2 pt sideways step.
+        // Accumulate each axis independently until the first clear heading.
+        if !established {
+            if abs(dx) <= 2 { dx = 0 }
+            if abs(dy) <= 2 { dy = 0 }
+        }
+        let distance = hypot(dx, dy)
+        let moved = distance >= 1.5
+        anchor = moved ? next.position : reference
         if moved { lastMotion = next.time }
         let decay = exp(-(next.time - previous.time) / 0.045)
         x = x * decay + (moved ? dx : 0)
@@ -235,6 +245,7 @@ struct Motion {
     private var clickCount = 0
     private var dragging = false
     private var tugging = false
+    private var initialTugRight = false
     private var secondaryDown = false
     private var ignoreHeld = false
     private var speed = 0.0
@@ -353,7 +364,7 @@ struct Motion {
             }
             reaction = nil
         }
-        if let moved = movedAt, now - moved < 0.09 {
+        if let moved = movedAt, now - moved < Direction.coast {
             if let fast = ranAt, speed < sensitivity.stopRunning && now - fast >= 0.11 {
                 ranAt = nil
             }
@@ -414,8 +425,16 @@ struct Motion {
         previous = next
         buttons(next, held: held, secondary: secondary)
         let clip = action(at: next)
-        let index = frame(clip, now: now, dt: dt)
-        return Pose(clip: clip, index: index, mirrored: clip.directional && direction.facingRight)
+        let mirrored = clip.directional && direction.facingRight
+        if clip == .tug && current != .tug { initialTugRight = mirrored }
+        var index = frame(clip, now: now, dt: dt)
+        // Reflect the pendulum half a cycle later to keep the body on the
+        // same side of its pivot. Reversing again restores the original clock.
+        if clip == .tug && mirrored != initialTugRight {
+            let count = catalog.count(.tug)
+            index = (index + count / 2) % count
+        }
+        return Pose(clip: clip, index: index, mirrored: mirrored)
     }
 }
 

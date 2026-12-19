@@ -111,20 +111,28 @@ class Motion:
         # Sum recent displacement with a short exponential tail. A few pixels
         # of jitter near vertical or 22.5° boundaries should not turn her.
         gap = now-self.moved if self.moved is not None else .086
-        if gap >= .086:
+        px, py = self.vector
+        active = self.walking or self.tugging
+        # Discard a tentative, isolated sideways twitch before a fresh start.
+        twitch = (not px and py*dy < 0) or (not py and px*dx < 0)
+        if gap >= .086 or (not active and twitch):
             self.pending = None
-            self.vector = 0., 0.
+            px, py = 0., 0.
             if not self.tugging:
                 self.direction = None
         fade = exp(-gap/.042)
-        vx, vy = self.vector
-        self.vector = vx, vy = vx*fade+dx, vy*fade+dy
-        if hypot(vx, vy) < 1.8:
+        self.vector = vx, vy = px*fade+dx, py*fade+dy
+        # A one-pixel wobble beside a two-pixel step needs a second sample.
+        if hypot(vx, vy) < (1.8 if px or py else 2.25):
             self.pending = None
             return
-        angle = degrees(atan2(vy, vx))
+        # Average successive vectors to cancel alternating pixel noise. Drop
+        # one weak axis only when the other carries a clear direction.
+        horizontal = 0. if abs(vx) < 1.5 <= abs(vy) else vx+px
+        vertical = 0. if abs(vy) < 1.5 <= abs(vx) else vy+py
+        angle = degrees(atan2(vertical, horizontal))
         sector = round(angle/45) % 8
-        if self.direction is not None:
+        if self.direction is not None and active:
             delta = abs((angle-45*self.direction+180) % 360-180)
             if delta <= 22.5+6:
                 self.pending = None
@@ -246,6 +254,13 @@ class Motion:
         if name != self.name or self.response and self.response[0] == now:
             self.entered = now
         frame = int((now-self.entered)*FPS + 1e-8)
+        if name == 'tug':
+            # Mirroring reverses the swing. The opposite half-cycle keeps the
+            # body on its current arc, even after several turns in one drag.
+            if self.name != 'tug':
+                self.tug_start_right = self.facing_right
+            if self.tug_start_right != self.facing_right:
+                frame += self.frames[name]//2
         if name in STRIDES:
             index = self._stride(name, dt)
         elif name in ('joy', 'shy', 'brake', 'land'):

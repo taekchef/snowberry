@@ -320,13 +320,14 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
   let speed = 0, turn = 0, right = false, lastMove, activity;
   let lastRun = -Infinity, distanceRun = 0;
   let vx=0, vy=0, band, sprint=false, pace=1, downward=false;
+  let startX=0, startY=0, anchorX, anchorY;
   let pendingBand=null, turnAt=0;
   let motion, reaction, hideAt = Infinity;
 
   function clearMotion() {
     lastRun = -Infinity;
     motion = band = pendingBand = null;
-    speed = distanceRun = vx = vy = turn = 0;
+    speed = distanceRun = vx = vy = turn = startX = startY = 0;
     sprint = false;
     pace = 1;
   }
@@ -344,6 +345,7 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
 
   function position(e) {
     if (!e.isPrimary || !canMove(e)) return;
+    const previousContext=context;
     context = e.target.closest?.('[data-snowberry]')?.dataset.snowberry;
     if (context === 'off') return hide();
     const now = performance.now();
@@ -353,14 +355,23 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     y = e.clientY;
     if (!active) {
       active = jump = true;
-      px = x;
-      py = y;
+      px = anchorX = x;
+      py = anchorY = y;
       lastMove = activity = now;
       sync();
     }
     if (changed) {
       hideAt = Infinity;
-      lastMove = activity = now;
+      // Sensor jitter after a real movement must not make the feet keep
+      // walking on the spot. The first event after a pause still wakes her
+      // immediately, even a tiny nudge within a hovered link.
+      if (context!==previousContext || now-lastMove>=86 ||
+          Math.max(Math.abs(x-anchorX),Math.abs(y-anchorY))>4) {
+        anchorX=x;
+        anchorY=y;
+        activity=now;
+      }
+      lastMove = now;
       if (reaction && Math.hypot(x - reaction.x, y - reaction.y) > 9) reaction = null;
       if (pressed) {
         const distance = Math.hypot(x - pressed.x, y - pressed.y);
@@ -423,10 +434,19 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     const instant = distance / d;
     const smooth = 1 - Math.exp(-d / .042);
     speed += (Math.min(3600, instant) - speed) * smooth;
-    vx += (dx/d-vx)*smooth;
-    vy += (dy/d-vy)*smooth;
-    if (distance) {
-      const next = travelBand(vx,vy,band);
+    // Average tiny direction changes over a longer window. A one-pixel
+    // wobble can otherwise look like diagonal travel at 120 Hz.
+    const precise = Math.max(Math.abs(dx),Math.abs(dy))<=4 && Math.hypot(vx,vy)<155;
+    const heading = precise ? 1-Math.exp(-d/.115) : smooth;
+    vx += (dx/d-vx)*heading;
+    vy += (dy/d-vy)*heading;
+    if (!band) {
+      startX+=dx;
+      startY+=dy;
+    }
+    if (distance && (band || Math.max(Math.abs(startX), Math.abs(startY)) >= 5)) {
+      const fresh = !band || band === 'vertical';
+      const next = band ? travelBand(vx,vy,band) : travelBand(startX,startY);
       if (next === band) pendingBand=null;
       else {
         if (pendingBand !== next) { pendingBand=next; turnAt=now; }
@@ -437,11 +457,15 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
           pendingBand=null;
         }
       }
-      if (band !== 'vertical') {
-        turn = clamp(turn + dx,-4,4);
-        if (Math.abs(turn) === 4) right = turn > 0;
-      }
       if (Math.abs(vy)>12) downward=vy>0;
+      if (band !== 'vertical') {
+        // Commit the facing with the first step. Keep the four-pixel
+        // deadband for reversals while already walking.
+        turn = clamp((turn*dx < 0 ? 0 : turn) + dx,-4,4);
+        if (fresh) right = vx > 0;
+        else if (Math.abs(turn) === 4 && (pressed || band==='across' ||
+            (dy && (dy>0)===downward && !pendingBand))) right = turn > 0;
+      }
     }
     if (pressed) {
       const held = now - pressed.time;
@@ -451,14 +475,18 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     }
     const sensitivity = tuning.threshold ?? 1;
     const sudden = distance > 12 && instant > 1080*sensitivity;
-    if (now - lastMove < 86 && (speed > (motion ? 20 : 44) || sudden || (motion && !distance))) {
+    const recent = now-lastMove < 86 && now-activity < 200;
+    // The speed of a trembling pen can be high with very little progress.
+    // Keep the pace tied to net movement during fine pointing.
+    const paceSpeed = precise ? Math.min(speed, Math.hypot(vx,vy)+14) : speed;
+    if (band && recent && (paceSpeed > (motion ? 20 : 44) || sudden || (motion && !distance))) {
       // Avoid inserting a single walk frame between a sprint and its skid.
       if (distance) {
-        sprint = sudden || speed > (sprint ? 445 : 700)*sensitivity;
+        sprint = sudden || paceSpeed > (sprint ? 445 : 700)*sensitivity;
         motion = band === 'vertical' ? (downward ? 'dive' : 'rise') :
           band === 'diagonal' ? (downward ? 'glide' : 'climb') : sprint ? 'run' : 'walk';
-        const rate = sprint ? .90 + .36 * clamp((speed-445)/1205,0,1)
-                            : .78 + .42 * clamp((speed-45)/515,0,1);
+        const rate = sprint ? .90 + .36 * clamp((paceSpeed-445)/1205,0,1)
+                            : .78 + .42 * clamp((paceSpeed-45)/515,0,1);
         pace += (rate-pace)*(1-Math.exp(-d/.088));
         if (sprint) {
           distanceRun = distance + (now - lastRun < 175 ? distanceRun : 0);
@@ -475,7 +503,7 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
         reaction = {id: vertical ? 'land' : 'brake', x, y};
         return reaction.id;
       }
-    }
+    } else if (now-lastMove >= 86 && (startX || startY || band)) clearMotion();
     // A link or text selection earns a short reaction, then the same quiet
     // idle cycle as the desktop app, even if the pointer stays on the link.
     return now - activity < 6000 ? (context || null) : null;
@@ -538,8 +566,13 @@ export function createMascot(canvas, {
   function draw(upgrade = false) {
     if (!playing || (pointer && (!pointer.active || request !== playing))) return;
     const {sheet, id} = playing;
-    const frame = Math.min(sheet.frames - 1, Math.floor(phase * sheet.frames / sheet.duration));
+    let frame = Math.min(sheet.frames - 1, Math.floor(phase * sheet.frames / sheet.duration));
     const right = mirrored.has(id) && pointer?.right;
+    // The opposite half of the swing mirrors the body about the crown.
+    // On a reversal keep her feet on the same arc, without resetting time.
+    if (id==='tug' && right!==playing.firstRight) {
+      frame=(frame+Math.floor(sheet.frames/2))%sheet.frames;
+    }
     const key = frame * 2 + (right ? 1 : 0);
     if (stamp === key && !upgrade) return;
     if (stamp !== key) paint(ctx, sheet, frame, right);
@@ -579,8 +612,10 @@ export function createMascot(canvas, {
       if (dead || request !== next) return;
       // Walk and run use the same footfall cycle at different clip lengths.
       const related = playing?.id === id || (stride(playing?.id) && stride(id));
+      next.firstRight = pointer?.right;
       if (related && !restart && playing.gesture === gesture) {
         phase = phase / playing.sheet.duration * sheet.duration;
+        if (id==='tug') next.firstRight=playing.firstRight;
       } else if (manual && !enabled) {
         // When motion is paused, a deliberate preview still shows the action.
         const still = sheet.still ?? Math.floor(.4 * sheet.frames);

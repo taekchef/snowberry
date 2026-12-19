@@ -26,12 +26,13 @@ typedef struct {
 
 typedef struct {
     bool ready, primary, secondary, dragging, ignore_buttons;
-    bool walking, running, right, down, tugging, event_right;
+    bool walking, running, right, down, tugging, entry_right;
+    bool pending_right, pending_down;
     int x, y, start_x, start_y, tap_x, tap_y, event_x, event_y;
     unsigned taps;
     double speed, turn, fast_distance, vx, vy, fraction;
-    Millis at, active, moved, pressed, tapped, last_run;
-    Heading heading;
+    Millis at, active, moved, pressed, tapped, last_run, pending_at;
+    Heading heading, pending;
     Clip clip, event, role, held_role;
     Millis since, until;
 } Motion;
@@ -69,7 +70,7 @@ static void play_once(Motion *m, Clip id, Millis now) {
     m->since = now;
     m->event_x = m->x;
     m->event_y = m->y;
-    m->event_right = m->right;
+    m->entry_right = m->right;
     m->fraction = 0;
 }
 
@@ -99,7 +100,7 @@ static void buttons(Motion *m, Input i) {
         m->held_role = i.role;
         m->dragging = m->tugging = false;
         m->speed = m->turn = m->vx = m->vy = 0;
-        m->heading = HEADING_NONE;
+        m->heading = m->pending = HEADING_NONE;
         m->walking = m->running = false;
         m->until = 0;
     }
@@ -172,6 +173,39 @@ static double smooth(double speed, double low, double high) {
     return z*z*(3.-2.*z);
 }
 
+static void direction(Motion *m, Millis now, double dx, double dy, double decay, double instant) {
+    m->vx = m->vx * decay + dx;
+    m->vy = m->vy * decay + dy;
+    if (!dx && !dy) return;
+    if (m->turn * dx < 0) m->turn = 0;
+    m->turn += dx;
+
+    /* A one-pixel wobble spans two pixels from side to side. Ignore it until
+     * horizontal travel builds up in either the same direction or the sum. */
+    bool sway = fabs(m->turn) <= 2. && fabs(m->vx) <= 2.;
+    if ((sway && fabs(m->vy) <= 2.) || hypot(m->vx, m->vy) < 1.5) return;
+    Heading h = sway ? VERTICAL : sector(m->heading, m->vx, m->vy);
+    bool starting = !m->walking && !m->tugging;
+    bool right = m->right;
+    if (h != VERTICAL && (starting || m->heading == VERTICAL || fabs(m->turn) >= 3))
+        right = m->vx > 0.;
+    bool down = h != HORIZONTAL && m->vy > 0.;
+    /* Accept a new pose and its facing together. Only an in-flight turn
+     * needs confirmation. A new stride must never inherit the old facing. */
+    if (m->pending != h || m->pending_right != right || m->pending_down != down) {
+        m->pending = h;
+        m->pending_right = right;
+        m->pending_down = down;
+        m->pending_at = now;
+    }
+    if (starting || m->heading == HEADING_NONE || now - m->pending_at >= 22 ||
+        instant >= 1080 || m->speed >= 700) {
+        m->heading = h;
+        m->right = right;
+        m->down = down;
+    }
+}
+
 static double cadence(Clip id, double speed) {
     if (id == SNOW_WALK) return .78 + .42*smooth(speed, 45, 560);
     if (id == SNOW_RUN) return .90 + .36*smooth(speed, 445, 1650);
@@ -214,33 +248,20 @@ static void step(Motion *m, Input i) {
     double distance = hypot(dx, dy);
     double elapsed = (double)(i.now - m->at), ms = fmax(1., elapsed);
     double decay = exp(-ms / 42.);
-    m->vx = m->vx * decay + dx;
-    m->vy = m->vy * decay + dy;
-    if (distance > 0) {
-        m->moved = m->active = i.now;
-        if (m->heading == HEADING_NONE || hypot(m->vx, m->vy) >= 1.5) {
-            m->heading = sector(m->heading, m->vx, m->vy);
-            m->down = m->vy > 0.;
-        }
-        /* Reversals need a few pixels of travel to prevent a jittering face. */
-        if (m->heading != VERTICAL) {
-            if (m->turn * dx < 0) m->turn = 0;
-            m->turn += dx;
-            if (fabs(m->turn) >= 3) m->right = m->turn > 0;
-        }
-    }
+    if (distance > 0) m->moved = m->active = i.now;
     m->x = i.x;
     m->y = i.y;
     m->at = i.now;
     double instant = fmin(3600., distance * 1000. / ms);
     m->speed += (instant - m->speed) * (1. - decay);
+    direction(m, i.now, dx, dy, decay, instant);
     bool stopped = i.now - m->moved >= 86;
     /* Keep the gait through the last few still samples. Otherwise a fast
      * stop inserts a single frame of walking right before the brake. */
     if (stopped) {
         m->speed = 0;
         m->running = m->walking = false;
-    } else if (distance > 0) {
+    } else if (distance > 0 && m->heading != HEADING_NONE) {
         double threshold = speed_threshold(i.sensitivity);
         m->running = m->speed > (m->running ? 445 : 700) * threshold ||
                      (distance > 12 && instant > 1080 * threshold);
@@ -266,7 +287,7 @@ static void step(Motion *m, Input i) {
         m->fast_distance = 0;
     }
     if (stopped) {
-        m->heading = HEADING_NONE;
+        m->heading = m->pending = HEADING_NONE;
         m->vx = m->vy = m->turn = 0.;
     }
     Clip next = choose(m, i);
@@ -279,6 +300,7 @@ static void step(Motion *m, Input i) {
             Millis cycle = duration(m->clip);
             offset = ((i.now - m->since) % cycle) * duration(next) / cycle;
         }
+        m->entry_right = m->right;
         m->clip = next;
         m->since = i.now > offset ? i.now - offset : 0;
         m->fraction = 0;
@@ -295,11 +317,16 @@ static void step(Motion *m, Input i) {
 }
 
 static unsigned frame_at(const Motion *m) {
-    return (unsigned)(((m->at - m->since) / FRAME_MS) % clips[m->clip].frames);
+    unsigned count = clips[m->clip].frames;
+    Millis frame = (m->at - m->since) / FRAME_MS;
+    /* Reflecting a swinging body also reverses its displacement. Pair the
+     * mirror with the opposite half of the loop, leaving the clock intact. */
+    if (m->clip == SNOW_TUG && m->right != m->entry_right) frame += count/2;
+    return (unsigned)(frame % count);
 }
 
 static bool mirror(const Motion *m) {
-    if (m->clip == SNOW_BRAKE) return m->event_right;
+    if (m->clip == SNOW_BRAKE) return m->entry_right;
     return m->right && (m->clip == SNOW_WALK || m->clip == SNOW_RUN ||
                         m->clip == SNOW_CLIMB || m->clip == SNOW_GLIDE || m->clip == SNOW_TUG);
 }

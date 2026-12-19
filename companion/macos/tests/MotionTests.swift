@@ -106,6 +106,8 @@ import Foundation
         precondition(at(50.09, 175).clip == .joy)
         testDrag(catalog)
         testHeadings(catalog)
+        testRestart(catalog)
+        testSwingTurns(catalog)
         testTempo(catalog)
         testSuspension()
 
@@ -270,6 +272,71 @@ import Foundation
             let pose = motion.sample(now: 1 + Double(i)/60, point: point, held: false)
             precondition(pose.clip == .rise)
         }
+    }
+
+    static func testRestart(_ catalog: Catalog) {
+        // Just past the 90 ms stop, the first diagonal must face away from
+        // the previous walk. Hold for 100, 117 or 133 ms at 60 Hz.
+        for sign: CGFloat in [-1, 1] {
+            for pause in 6...8 {
+                var motion = Motion(catalog)
+                for i in 0...(8 + pause) {
+                    let point = CGPoint(x: sign * CGFloat(min(i, 8)) * 4, y: 0)
+                    let pose = motion.sample(now: Double(i)/60, point: point, held: false)
+                    if i == 8 + pause { precondition(pose.clip == .arrow) }
+                }
+                for i in 1...8 {
+                    let point = CGPoint(x: sign * CGFloat(32 - 3*i), y: sign * CGFloat(3*i))
+                    let pose = motion.sample(now: Double(8 + pause + i)/60, point: point, held: false)
+                    precondition(pose.clip == (sign > 0 ? .climb : .glide))
+                    precondition(pose.mirrored == (sign < 0))
+                }
+            }
+            // Slow vertical travel with a one-point wobble on each side.
+            for period in 1...4 {
+                for speed: CGFloat in [0.5, 1, 2] {
+                    var motion = Motion(catalog)
+                    for i in 0..<90 {
+                        let point = CGPoint(x: (i/period).isMultiple(of: 2) ? 1 : -1,
+                                            y: sign * speed * CGFloat(i))
+                        let pose = motion.sample(now: Double(i)/60, point: point, held: false)
+                        if speed * CGFloat(i) <= 2 { precondition(pose.clip == .arrow) }
+                        else { precondition(pose.clip == (sign > 0 ? .rise : .dive)) }
+                        precondition(!pose.mirrored)
+                    }
+                }
+            }
+        }
+    }
+
+    static func testSwingTurns(_ catalog: Catalog) {
+        precondition(catalog.count(.tug) == 24)
+        var phases = Set<Int>()
+        // Move the first reversal across a whole 24-frame pendulum cycle.
+        for sign: CGFloat in [-1, 1] {
+            for turn in 72..<144 {
+                var motion = Motion(catalog)
+                var facing = sign > 0
+                var changes = 0
+                for i in 0...(turn + 52) {
+                    let x = i <= turn ? i : (i <= turn + 28 ? 2*turn - i : i - 56)
+                    let point = CGPoint(x: sign * CGFloat(x) * 6, y: i.isMultiple(of: 2) ? 1 : -1)
+                    let pose = motion.sample(now: Double(i)/60, point: point, held: i > 0)
+                    if i < 5 { continue }
+                    let clock = (i - 5) / 3
+                    precondition(pose.clip == .tug)
+                    if pose.mirrored != facing {
+                        if changes == 0 { phases.insert(clock % 24) }
+                        changes += 1
+                        facing = pose.mirrored
+                    }
+                    let offset = facing == (sign > 0) ? 0 : 12
+                    precondition(pose.index == (clock + offset) % 24)
+                }
+                precondition(changes == 2)
+            }
+        }
+        precondition(phases == Set(0..<24))
     }
 
     static func testTempo(_ catalog: Catalog) {

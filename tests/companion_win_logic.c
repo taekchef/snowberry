@@ -218,6 +218,62 @@ static void directions(void) {
     assert(crossed >= 5);
 }
 
+static void turns(void) {
+    for (int sign=-1; sign<=1; sign+=2) {
+        Input i=pointer(2.);
+        Motion m={0};
+        step(&m,i);
+        tick_at(&m,&i,17,-10*sign,0);
+        rest(&m,&i,150);
+        /* The first visible frame can arrive before three horizontal DIP. */
+        tick_at(&m,&i,17,5*sign,-5);
+        assert(m.clip==SNOW_CLIMB && mirror(&m)==(sign>0));
+        rest(&m,&i,150);
+        tick_at(&m,&i,17,-5*sign,5);
+        assert(m.clip==SNOW_GLIDE && mirror(&m)==(sign<0));
+
+        /* A sharp corner should turn and change gait together. */
+        for (int n=0;n<12;++n) tick_at(&m,&i,17,-10*sign,10);
+        const int tail[]={4,3,3,2,2,1,1,1,1,0};
+        for (unsigned n=0;n<sizeof(tail)/sizeof(*tail);++n)
+            tick_at(&m,&i,17,-2*tail[n]*sign,2*tail[n]);
+        tick_at(&m,&i,17,10*sign,0);
+        assert(m.clip==SNOW_GLIDE && mirror(&m)==(sign<0));
+        tick_at(&m,&i,17,26*sign,0);
+        assert(m.clip==SNOW_GLIDE && mirror(&m)==(sign<0));
+        tick_at(&m,&i,17,42*sign,0);
+        assert(m.clip==SNOW_RUN && mirror(&m)==(sign>0));
+    }
+}
+
+static void steady_vertical(void) {
+    const int rates[]={60,120,144,240};
+    const double scales[]={1.,1.25,2.};
+    const int wobble[]={1,-1,1,-1,0,-1,1,0,1,0,-1,-1,1,0,1,-1};
+    for (unsigned k=0;k<4;++k) {
+        for (unsigned d=0;d<3;++d) {
+            for (int sign=-1;sign<=1;sign+=2) {
+                for (int speed=48;speed<=72;speed+=12) {
+                    Input i=pointer(scales[d]);
+                    Motion m={0};
+                    step(&m,i);
+                    bool moving=false;
+                    for (int n=1;n<=rates[k]*2;++n) {
+                        double t=(double)n/rates[k];
+                        i.now=1000+(Millis)lround(t*1000);
+                        i.x=-800+wobble[n%16];
+                        i.y=100+sign*(int)lround(t*speed*i.scale);
+                        step(&m,i);
+                        if (!moving && t<.2 && m.clip==SNOW_ARROW) continue;
+                        assert(m.clip==(sign>0?SNOW_DIVE:SNOW_RISE));
+                        moving=true;
+                    }
+                }
+            }
+        }
+    }
+}
+
 static double measured_rate(int dx, int dy, Clip id) {
     Input i = pointer(1.);
     Motion m = {0};
@@ -311,6 +367,33 @@ static void pulls(void) {
         i.primary=false;
         tick_at(&m,&i,16,0,0);
         assert(m.clip==SNOW_PERSON);
+    }
+}
+
+static void swing_turns(void) {
+    unsigned count=clips[SNOW_TUG].frames;
+    assert(count==24);
+    for (int sign=-1;sign<=1;sign+=2) {
+        for (unsigned n=0;n<count;++n) {
+            Input i=pointer(1.);
+            Motion m={0};
+            step(&m,i);
+            i.primary=true;
+            tick_at(&m,&i,16,0,0);
+            tick_at(&m,&i,16,40*sign,0);
+            Millis since=m.since;
+            rest(&m,&i,duration(SNOW_TUG)+n*FRAME_MS);
+            assert(m.clip==SNOW_TUG && mirror(&m)==(sign>0) && frame_at(&m)==n);
+            tick_at(&m,&i,9,-40*sign,0);
+            assert(m.since==since && mirror(&m)==(sign<0) && frame_at(&m)==(n+count/2)%count);
+            tick_at(&m,&i,9,40*sign,0);
+            assert(m.since==since && mirror(&m)==(sign>0) && frame_at(&m)==n);
+            tick_at(&m,&i,FRAME_MS-18,0,0);
+            assert(m.since==since && frame_at(&m)==(n+1)%count);
+            i.primary=false;
+            tick_at(&m,&i,16,0,0);
+            assert(m.clip==SNOW_LAND && frame_at(&m)==0 && !mirror(&m));
+        }
     }
 }
 
@@ -424,10 +507,14 @@ int main(void) {
     idle();
     edges();
     directions();
+    turns();
+    steady_vertical();
     pace();
     pulls();
+    swing_turns();
     clearance();
     puts("Companion: 50 motion cases, 170 gait transitions, eight directions, adaptive pace, "
-         "taps, drag, landing, 75 size/spacing/DPI cases, idle cycle and monitor bounds passed.");
+         "72 vertical paths, 48 swing reversals, taps, drag, landing, "
+         "75 size/spacing/DPI cases, idle cycle and monitor bounds passed.");
     return 0;
 }
