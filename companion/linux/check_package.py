@@ -6,14 +6,15 @@ import json
 from pathlib import Path
 import tarfile
 
-from PIL import Image
+from PIL import Image, ImageChops
 
-from build import BUNDLE, COLS, EDGE, FPS, HERE, OUTFITS, POINTERS, ROOT, catalog
+from build import BUNDLE, COLS, EDGE, FPS, HERE, OUTFITS, POINTERS, ROOT, TOOLS, catalog, names
 from compose import companion, shrink
 
 
 def check(archive, build=None, pointers=None):
     clips = catalog()
+    assert len(clips) == 48 and archive.stat().st_size < 95 * 1024**2
     with tarfile.open(archive, 'r:gz') as tar:
         parts = {}
         for member in tar:
@@ -25,12 +26,13 @@ def check(archive, build=None, pointers=None):
     expected = ''.join(f'{sha256(data).hexdigest()}  {name}\n'
                        for name, data in parts.items() if name != 'SHA256SUMS')
     assert parts.pop('SHA256SUMS') == expected.encode('ascii')
-    for script in ('snowberry.py', 'motion.py', 'shape.py', 'README.md'):
+    for script in ('snowberry.py', 'motion.py', 'shape.py', 'cursor_names.py', 'README.md'):
         assert parts.pop(script) == (HERE/script).read_bytes(), script
     assert parts.pop('Snowberry.sh') == (HERE/'Snowberry.sh').read_bytes().replace(b'\r\n', b'\n')
     assert parts.pop('LICENSE') == (ROOT/'LICENSE').read_bytes()
     assert parts.pop('NOTICE.txt') == (ROOT/'art'/'NOTICE.txt').read_bytes()
-    assert json.loads(parts.pop('frames.json')) == dict(fps=FPS, edge=EDGE, columns=COLS, clips=clips)
+    assert json.loads(parts.pop('frames.json')) == dict(fps=FPS, edge=EDGE, columns=COLS,
+                                                        clips=clips, names=names())
     if POINTERS in parts or pointers is not None:
         nested = parts.pop(POINTERS)
         if pointers is not None:
@@ -59,7 +61,12 @@ def check(archive, build=None, pointers=None):
                         path = build/outfit/clip['folder']/name/f'{i:03d}.png'
                         with Image.open(path) as source:
                             frame = companion(source, edge=2*EDGE, ratio=.936, cx=.5, cy=.5)
-                            assert shrink(frame, EDGE).tobytes() == tile.tobytes(), path
+                            expected = shrink(frame, EDGE)
+                            if name in TOOLS:
+                                extrema = ImageChops.difference(expected, tile).getextrema()
+                                assert extrema[3] == (0, 0) and max(v for _, v in extrema[:3]) <= 1, path
+                            else:
+                                assert expected.tobytes() == tile.tobytes(), path
                     checked += 1
                 assert len(versions) > 1, f'Frozen animation {label}'
     assert not parts, sorted(parts)

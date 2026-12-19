@@ -9,8 +9,10 @@ import ctypes as C
 from pathlib import Path
 import sys
 from time import monotonic
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from motion import OUTFITS, SIZES, CURSORS, REACTIONS
+from motion import CURSORS, GAPS, OUTFITS, REACTIONS, SENSITIVITY, SIZES, TOOLS
 
 
 class Shapes:
@@ -44,12 +46,17 @@ class Shapes:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('package', type=Path, help='unpacked companion directory')
+    theme = parser.add_mutually_exclusive_group()
+    theme.add_argument('--named', action='store_true', help='test with Snowberry-Strawberry-Still on Xvfb')
+    theme.add_argument('--anonymous-busy', action='store_true',
+                       help='test Xvfb with unnamed animated wait and progress cursors')
     args = parser.parse_args()
     root = args.package.resolve()
-    for script in ('snowberry.py', 'motion.py', 'shape.py'):
+    for script in ('snowberry.py', 'motion.py', 'shape.py', 'cursor_names.py'):
         assert (root/script).read_bytes() == Path(__file__).with_name(script).read_bytes(), script
     sys.path.insert(0, str(root))
-    from snowberry import Controller, Gdk, Gtk, GLib, Sprites, display_issue
+    from snowberry import Controller, Gdk, Gtk, GLib, Sprites, display_issue, options
+    from cursor_names import CursorNames
     display = Gdk.Display.get_default()
     assert not display_issue(display, {'XDG_SESSION_TYPE': 'x11'})
     assert display_issue(display, {'XDG_SESSION_TYPE': 'wayland'})
@@ -65,10 +72,36 @@ def main():
 
     start = monotonic()
     assets = Sprites(root)
-    assert set(assets.frames) == set(CURSORS + REACTIONS)
-    opts = argparse.Namespace(outfit='berry', size=64, no_click=False, hide_idle=False)
+    assert set(assets.frames) == set(CURSORS + REACTIONS + TOOLS)
+
+    # Exercise the absence of the optional library and a server without
+    # XFixes. The latter still opens and must close a real X11 connection.
+    def absent(*_):
+        return 0
+
+    no_extension = SimpleNamespace(XFixesQueryExtension=absent, XFixesQueryVersion=absent,
+                                   XFixesSelectCursorInput=absent)
+    xlib = C.CDLL('libX11.so.6')
+    for missing in (OSError('No XFixes library'), no_extension):
+        with patch('cursor_names.C.CDLL', side_effect=[xlib, missing]):
+            fallback = CursorNames(display, assets.names)
+            assert fallback.watch is None and fallback.role is None and fallback.connection is None
+            fallback.close()
+    opts = options([])
+    assert (opts.size, opts.gap, opts.sensitivity) == (64, 8, 'normal')
+    custom = options(['--size', '40', '--gap', '4', '--sensitivity', 'quick', '--no-context'])
+    assert (custom.size, custom.gap, custom.sensitivity, custom.no_context) == (40, 4, 'quick', True)
     app = Controller(None, assets, opts)
     x11 = Shapes()
+
+    def select(name, title):
+        row = next(box for box in app.get_child().get_children()
+                   if box.get_children() and isinstance(box.get_children()[0], Gtk.Label)
+                   and box.get_children()[0].get_text() == name)
+        item = next(button for button in row.get_children()[1].get_children()
+                    if button.get_label() == title)
+        item.set_active(True)
+
     try:
         app.hide_full.set_active(False)
         window = app.overlay.get_window()
@@ -79,11 +112,74 @@ def main():
         assert app.timer and app.overlay.get_visible()
         assert window.get_pass_through() and not app.overlay.get_accept_focus()
         assert x11.rectangles(window, 2) == 0, 'input must pass through the overlay'
+        panel = tuple(app.get_size())
+        for gap, title in zip(GAPS, ('近', '标准', '远')):
+            select('间距', title)
+            assert app.position.gap == gap
+        for speed, title in zip(SENSITIVITY, ('舒缓', '标准', '灵敏')):
+            select('起跑', title)
+            assert app.motion.sensitivity == speed
+        for size in SIZES:
+            select('大小', str(size))
+            assert app.size == size and app.position.gap == 16
+        if args.named or args.anonymous_busy:
+            # Set the cursor only on a private window under Xvfb's stationary
+            # pointer. This checks real XFixes events without sending input.
+            assert app.cursor.watch
+            fixture = Gtk.Window(type=Gtk.WindowType.POPUP)
+            try:
+                _, px, py = display.get_default_seat().get_pointer().get_position()
+                fixture.move(px-70, py-60)
+                fixture.resize(140, 120)
+                fixture.show()
+                settle()
+                cases = {'text': 'text', 'hand2': 'link', 'wait': 'wait', 'progress': 'progress',
+                         'fleur': 'move', 'ew-resize': 'ew', 'n-resize': 'ns', 'nwse-resize': 'nwse',
+                         'ne-resize': 'nesw', 'not-allowed': 'unavailable', 'zoom-in': 'zoom-in',
+                         'pointer': 'link', 'left_ptr': None, 'xterm': 'text', None: None}
+                if args.anonymous_busy:
+                    cases.update(wait=None, progress=None)
+                for name, expected in cases.items():
+                    cursor = (Gdk.Cursor.new_from_name(display, name) if name else
+                              Gdk.Cursor.new_for_display(display, Gdk.CursorType.BLANK_CURSOR))
+                    assert cursor is not None, name
+                    fixture.get_window().set_cursor(cursor)
+                    display.flush()
+                    settle()
+                    assert app.cursor.role == expected, (name, app.cursor.role, expected)
+                    assert app.motion.name == (expected or 'arrow'), (name, app.motion.name)
+                print('OK • XFixes named, unknown and anonymous cursors'
+                      + (', animated wait and progress fallback' if args.anonymous_busy else ''))
+            finally:
+                fixture.destroy()
+        played = set()
+        assert [len(g.get_submenu().get_children()) for g in app.menu.get_popup().get_children()] == [16, 11, 8, 5, 8]
+        for group in app.menu.get_popup().get_children():
+            for item in group.get_submenu().get_children():
+                item.activate()
+                name = app.preview[0]
+                assert assets.clips[name]['group'] == group.get_label()
+                assert assets.clips[name]['action'] == item.get_label()
+                app.follow(monotonic())
+                assert app.status.get_text() == '点播 · '+item.get_label()
+                played.add(name)
+        assert played == set(assets.frames)
+        app.follow(app.preview[1]+assets.frames[app.preview[0]]/20+.01)
+        assert app.preview is None
         app.clicks.set_active(False)
+        app.quiet.set_active(True)
+        t = monotonic()
+        for i in range(16):
+            app.follow(t+i*.22)
+        assert not app.overlay.get_visible()
+        app.quiet.set_active(False)
+        app.motion.reset()
         settle()
+        subscription = app.cursor
         app.play.clicked()
         assert not app.timer and not app.overlay.get_visible()
-        assert app.motion is None
+        assert app.motion is None and not app.menu.get_sensitive()
+        assert not subscription.watch and not subscription.connection
         scale = app.overlay.get_scale_factor()
         for outfit in OUTFITS:
             app.change_outfit(outfit)
@@ -103,12 +199,19 @@ def main():
                 assert x11.rectangles(window, 2) == 0
                 shape = x11.rectangles(window, 0)
                 assert (shape == 1 if app.overlay.has_alpha else shape > 1)
+        app.context.set_active(not custom.no_context)
         app.play.clicked()
         settle()
         assert app.timer and app.overlay.get_visible() and window.get_pass_through()
+        assert not app.cursor and app.motion.sensitivity == 'quick' and app.position.gap == 16
+        app.context.set_active(True)
+        live = app.cursor
+        assert live and (not args.named or live.watch)
+        app.context.set_active(False)
+        assert not app.cursor and not live.watch and not live.connection
         assert x11.rectangles(window, 2) == 0, 'input region after resume'
         print(f'OK • {len(assets.frames)} clips × {len(OUTFITS)} outfits × {len(SIZES)} sizes, '
-              f'X11 {scale}×, composite {app.overlay.has_alpha}, empty input shape, '
+              f'X11 {scale}×, panel {panel}, composite {app.overlay.has_alpha}, empty input shape, '
               f'pause and resume ({monotonic()-start:.2f}s)')
     finally:
         app.destroy()

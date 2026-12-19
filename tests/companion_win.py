@@ -16,6 +16,7 @@ spec.loader.exec_module(builder)
 
 
 def check_archive(path, pointers, states):
+    assert path.stat().st_size <= 95 * (1 << 20), 'Companion package exceeds 95 MiB'
     prefix = 'Snowberry-Companion/'
     expected = {prefix+s for s in (builder.EXE, 'Readme.txt', 'LICENSE.txt', 'NOTICE.txt')}
     optional = builder.pointer_files(pointers, states) if pointers else []
@@ -53,8 +54,8 @@ def main():
         folder = Path(tmp)
         states = builder.catalog()
         assert sum(s['folder'] == 'finished' for s in states) == 32
-        assert sum(s['folder'] == 'reactions' for s in states) == 10
-        assert {s['id'] for s in states if not s.get('loop', True)} == {'joy', 'shy', 'brake'}
+        assert sum(s['folder'] == 'reactions' for s in states) == 16
+        assert {s['id'] for s in states if not s.get('loop', True)} == {'joy', 'shy', 'brake', 'land'}
         builder.write_header(folder, states)
         target = folder/('motion.exe' if os.name == 'nt' else 'motion')
         subprocess.run([os.environ.get('CC', 'gcc' if os.name == 'nt' else 'cc'),

@@ -46,6 +46,16 @@ static int images(void) {
         for (unsigned id = 0; id < SNOW_COUNT; ++id) {
             const BYTE *src = strip_pixels(&app.painter, costume, (Clip)id);
             CHECK(src);
+            CHECK(app.painter.loaded <= CACHE_SLOTS && app.painter.frames <= CACHE_FRAMES);
+            unsigned held = 0;
+            for (unsigned n = 0; n < app.painter.loaded; ++n) {
+                Strip *s = app.painter.strips+n;
+                CHECK(s->pixels && s->frames);
+                held += s->frames;
+                for (unsigned j = 0; j < n; ++j)
+                    CHECK(app.painter.strips[j].id != s->id && app.painter.strips[j].pixels != s->pixels);
+            }
+            CHECK(held == app.painter.frames);
             for (unsigned frame = 0; frame < clips[id].frames; ++frame) {
                 unsigned solid = 0, clear = 0;
                 for (unsigned n = 0; n < ATLAS_EDGE*ATLAS_EDGE; ++n, src += 4) {
@@ -60,6 +70,16 @@ static int images(void) {
     }
     printf("WIC decoded %d embedded strips and checked alpha on %u frames.\n",
            2*SNOW_COUNT, count);
+    const Clip warm[] = {SNOW_ARROW, SNOW_WALK, SNOW_RUN, SNOW_BRAKE, SNOW_JOY, SNOW_RISE,
+                         SNOW_DIVE, SNOW_CLIMB, SNOW_GLIDE, SNOW_LAND, SNOW_TUG};
+    const BYTE *held[LENGTH(warm)];
+    for (unsigned j=0; j<LENGTH(warm); ++j) {
+        held[j] = strip_pixels(&app.painter, 0, warm[j]);
+        CHECK(held[j]);
+    }
+    for (unsigned j=0; j<LENGTH(warm); ++j)
+        CHECK(held[j] == strip_pixels(&app.painter, 0, warm[j]));
+    puts("Common movement clips stayed resident within the decoded-frame limit.");
     const BYTE *raw = strip_pixels(&app.painter, 0, SNOW_ARROW);
     CHECK(raw);
     BYTE *normal = malloc(MAX_EDGE * MAX_EDGE * 4);
@@ -121,7 +141,8 @@ static int desktop(void) {
     CHECK(app.visible && IsWindowVisible(app.view));
     CHECK(GetForegroundWindow() != app.view);
     RECT r;
-    CHECK(GetWindowRect(app.view, &r) && r.right-r.left == 72);
+    CHECK(GetWindowRect(app.view, &r) && r.right-r.left == 64);
+    CHECK(app.gap == STANDARD_GAP && speeds[app.speed] == SPEED_NORMAL);
     POINT center = {(r.right+r.left)/2, (r.bottom+r.top)/2};
     CHECK(WindowFromPoint(center) != app.view);
     for (unsigned i = 0; i < 12; ++i) {
@@ -139,8 +160,39 @@ static int desktop(void) {
     input.now += 50;
     input.primary = false;
     CHECK(present(input, work) && app.drawn == SNOW_JOY);
+    for (int n = 0; n < 15; ++n) {
+        input.y += 6; input.now += 16;
+        CHECK(present(input, work));
+    }
+    CHECK(app.drawn == SNOW_DIVE && !app.flipped);
+    for (int n = 0; n < 10; ++n) {
+        input.x += 5; input.y -= 5; input.now += 16;
+        CHECK(present(input, work));
+    }
+    CHECK(app.drawn == SNOW_CLIMB && app.flipped);
+    input.primary = true;
+    input.now += 120;
+    CHECK(present(input, work));
+    input.x -= 30; input.now += 40;
+    CHECK(present(input, work) && app.drawn == SNOW_TUG && !app.flipped);
+    for (int n = 0; n < 32; ++n) {
+        input.now += 16;
+        CHECK(present(input, work));
+    }
+    CHECK(GetWindowRect(app.view, &r));
+    CHECK((r.right+r.left)/2 == input.x && r.top > input.y);
+    input.primary = false;
+    input.now += 16;
+    CHECK(present(input, work) && app.drawn == SNOW_LAND);
+    CHECK(GetWindowRect(app.view, &r));
+    CHECK((r.right+r.left)/2 == input.x && r.top > input.y);
+    for (int n = 0; n < 80; ++n) {
+        input.now += 16;
+        CHECK(present(input, work));
+    }
+    CHECK(app.drawn == SNOW_ARROW && GetWindowRect(app.view, &r) && r.left > input.x);
     app.outfit = 1;
-    app.size = 2;
+    app.size = 4;
     input.x = 875; input.y = 615; input.scale = 2.;
     input.now += 250;
     CHECK(present(input, work));
@@ -152,6 +204,17 @@ static int desktop(void) {
     CHECK(!app.outfit && !app.visible);
     command(CMD_SIZE);
     CHECK(app.size == 0);
+    for (unsigned n = 0; n < LENGTH(sizes); ++n) {
+        command(CMD_SIZE+n);
+        CHECK(canvas_size(1.) == (int)sizes[n] && canvas_size(2.) == 2*(int)sizes[n]);
+    }
+    command(CMD_SIZE+2);
+    for (unsigned n = 0; n < 3; ++n) {
+        command(CMD_GAP+n); command(CMD_SPEED+n);
+        CHECK(app.gap == n && app.speed == n);
+    }
+    command(CMD_GAP+STANDARD_GAP);
+    command(CMD_SPEED+1);
     command(CMD_FULLSCREEN);
     CHECK(!app.fullscreen);
     command(CMD_HIDE_IDLE);

@@ -11,6 +11,7 @@ private final class Art {
     let catalog: Catalog
     private let root: URL
     private var recent: [(key: String, image: CGImage)] = []
+    private var menus: [String: [Clip: CGImage]] = [:]
 
     init() throws {
         guard let resources = Bundle.main.resourceURL else { throw AssetError.badCatalog }
@@ -18,29 +19,53 @@ private final class Art {
         catalog = try Catalog(data: Data(contentsOf: resources.appendingPathComponent("frames.json")))
     }
 
+    private func decode(_ key: String, count: Int, size: Int) throws -> CGImage {
+        let cols = catalog.columns
+        let rows = (count + cols - 1) / cols
+        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        let url = root.appendingPathComponent(key) as CFURL
+        guard let source = CGImageSourceCreateWithURL(url, nil),
+              let decoded = CGImageSourceCreateImageAtIndex(source, 0, options),
+              decoded.width == size * cols, decoded.height == size * rows
+        else { throw AssetError.missingFrame }
+        return decoded
+    }
+
+    private func tile(_ image: CGImage, at index: Int, size: Int) -> CGImage? {
+        let cols = catalog.columns
+        let rect = CGRect(x: index % cols * size, y: index / cols * size, width: size, height: size)
+        return image.cropping(to: rect)
+    }
+
+    // Reading a separate thumbnail sheet keeps menu opening independent of
+    // the much larger frame cache. If it is missing the menu still has text.
+    func previews(in outfit: Outfit) -> [Clip: CGImage] {
+        let key = outfit.rawValue + "/menu.png"
+        if let cached = menus[key] { return cached }
+        let size = catalog.menuEdge
+        var items: [Clip: CGImage] = [:]
+        if let sheet = try? decode(key, count: Clip.allCases.count, size: size) {
+            for clip in Clip.allCases {
+                items[clip] = tile(sheet, at: catalog.icon(clip), size: size)
+            }
+        }
+        menus[key] = items
+        return items
+    }
+
     func frame(_ pose: Pose, in outfit: Outfit) throws -> CGImage {
         let key = outfit.rawValue + "/" + pose.clip.rawValue + ".png"
         let image: CGImage
-        let size = catalog.edge
-        let cols = catalog.columns
         if let index = recent.firstIndex(where: { $0.key == key }) {
             image = recent.remove(at: index).image
         } else {
-            let rows = (catalog.count(pose.clip) + cols - 1) / cols
-            let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
-            let url = root.appendingPathComponent(key) as CFURL
-            guard let source = CGImageSourceCreateWithURL(url, nil),
-                  let decoded = CGImageSourceCreateImageAtIndex(source, 0, options),
-                  decoded.width == size * cols, decoded.height == size * rows
-            else { throw AssetError.missingFrame }
-            image = decoded
+            image = try decode(key, count: catalog.count(pose.clip), size: catalog.edge)
         }
         if recent.count == 3 { recent.removeLast() }
         recent.insert((key, image), at: 0)
-        let rect = CGRect(x: pose.index % cols * size, y: pose.index / cols * size,
-                          width: size, height: size)
-        guard let tile = image.cropping(to: rect) else { throw AssetError.missingFrame }
-        return tile
+        guard let frame = tile(image, at: pose.index, size: catalog.edge)
+        else { throw AssetError.missingFrame }
+        return frame
     }
 }
 
@@ -107,7 +132,9 @@ private final class Art {
     private var respondToClicks = true
     private var still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     private var outfit = Outfit.berry
-    private var size: CGFloat = 64
+    private var size = CompanionSize.standard
+    private var spacing = Spacing.standard
+    private var sensitivity = Sensitivity.standard
     private var queued: Clip?
     private let greeting = Pose(clip: .arrow, index: 0, mirrored: false)
 
@@ -160,21 +187,47 @@ private final class Art {
         menu.addItem(.separator())
         _ = item("草莓装", #selector(changeOutfit), value: "berry", checked: outfit == .berry, in: menu)
         _ = item("雏菊毛衣", #selector(changeOutfit), value: "daisy", checked: outfit == .daisy, in: menu)
-        let sizes = NSMenu()
+        let sizes = NSMenu(title: "大小")
         sizes.autoenablesItems = false
-        for (n, label) in [(48, "小巧"), (64, "标准"), (96, "放大")] {
-            _ = item("\(label)  ·  \(n) pt", #selector(resize), value: String(n),
-                     checked: size == CGFloat(n), in: sizes)
+        for option in CompanionSize.allCases {
+            let title = "\(option.rawValue) pt" + (option == .standard ? "  ·  默认" : "")
+            _ = item(title, #selector(resize), value: String(option.rawValue),
+                     checked: size == option, in: sizes)
         }
         item("大小", nil, in: menu).submenu = sizes
+        let gaps = NSMenu(title: "跟随间距")
+        gaps.autoenablesItems = false
+        for option in Spacing.allCases {
+            _ = item("\(option.title)  ·  \(option.rawValue) pt", #selector(changeSpacing),
+                     value: String(option.rawValue), checked: spacing == option, in: gaps)
+        }
+        item("跟随间距", nil, in: menu).submenu = gaps
+        let speeds = NSMenu(title: "跑步灵敏度")
+        speeds.autoenablesItems = false
+        for option in Sensitivity.allCases {
+            _ = item(option.rawValue, #selector(changeSensitivity), value: option.rawValue,
+                     checked: sensitivity == option, in: speeds)
+        }
+        let tuning = item("跑步灵敏度", nil, in: menu)
+        tuning.submenu = speeds
+        tuning.isEnabled = !still
         menu.addItem(.separator())
         _ = item("静态跟随", #selector(toggleStill), checked: still, in: menu)
         item("回应点击和拖动", #selector(toggleClicks), checked: respondToClicks, in: menu).isEnabled = !still
-        let gestures = NSMenu()
+        let gestures = NSMenu(title: "做个动作")
         gestures.autoenablesItems = false
-        for (id, label) in [("joy", "送你一颗心"), ("shy", "害羞"), ("inspect", "看看雏菊"),
-                            ("sing", "哼小曲"), ("dance", "跳舞"), ("nap", "打盹")] {
-            _ = item(label, #selector(play), value: id, in: gestures)
+        let previews = art.previews(in: outfit)
+        for group in art.catalog.groups {
+            let choices = NSMenu(title: group.title)
+            choices.autoenablesItems = false
+            for clip in group.clips {
+                let choice = item(art.catalog.action(clip), #selector(play), value: clip.rawValue, in: choices)
+                if let pose = previews[clip] {
+                    choice.image = NSImage(cgImage: pose, size: NSSize(width: 20, height: 20))
+                }
+            }
+            let header = item("\(group.title)  ·  \(group.clips.count)", nil, in: gestures)
+            header.submenu = choices
         }
         let perform = item("做个动作", nil, in: menu)
         perform.submenu = gestures
@@ -196,9 +249,25 @@ private final class Art {
     }
 
     @objc private func resize(_ sender: NSMenuItem) {
-        if let value = sender.representedObject as? String, let edge = Int(value) {
-            size = CGFloat(edge)
-            panel.setContentSize(NSSize(width: size, height: size))
+        if let value = sender.representedObject as? String,
+           let n = Int(value), let selected = CompanionSize(rawValue: n) {
+            size = selected
+            panel.setContentSize(NSSize(width: size.points, height: size.points))
+            restart()
+        }
+    }
+
+    @objc private func changeSpacing(_ sender: NSMenuItem) {
+        if let value = sender.representedObject as? String,
+           let n = Int(value), let selected = Spacing(rawValue: n) {
+            spacing = selected
+            restart()
+        }
+    }
+
+    @objc private func changeSensitivity(_ sender: NSMenuItem) {
+        if let value = sender.representedObject as? String, let selected = Sensitivity(rawValue: value) {
+            sensitivity = selected
             restart()
         }
     }
@@ -208,7 +277,7 @@ private final class Art {
     }
 
     private func restart() {
-        motion = Motion(art.catalog)
+        motion = Motion(art.catalog, sensitivity: sensitivity)
         lastPose = nil
         screen = nil
         placement = Placement()
@@ -248,9 +317,7 @@ private final class Art {
                 ?? screens.first { $0.frame.insetBy(dx: -1, dy: -1).contains(point) }
             placement = Placement()
         }
-        guard let bounds = screen?.visibleFrame,
-              let origin = placement.origin(now: now, point: point, size: size, bounds: bounds)
-        else {
+        guard let bounds = screen?.visibleFrame else {
             panel.orderOut(nil)
             return
         }
@@ -262,6 +329,12 @@ private final class Art {
         let pose = still ? greeting : motion.sample(now: now, point: point,
                                                     held: buttons & 1 != 0,
                                                     secondary: buttons & 2 != 0)
+        guard let origin = placement.origin(now: now, point: point, size: size.points,
+                                            bounds: bounds, spacing: spacing, clip: pose.clip)
+        else {
+            panel.orderOut(nil)
+            return
+        }
         if lastPose != pose {
             do {
                 sprite.show(try art.frame(pose, in: outfit), mirrored: pose.mirrored)

@@ -10,7 +10,8 @@ import sys
 from time import monotonic
 import warnings
 
-from motion import CURSORS, FPS, OUTFITS, REACTIONS, SIZES, Motion, Position
+from motion import (CURSORS, FPS, GAPS, OUTFITS, REACTIONS, SENSITIVITY, SIZES,
+                    STRIDES, TOOLS, Motion, Pose, Position)
 from shape import Shapes
 
 try:
@@ -21,6 +22,8 @@ try:
     from gi.repository import Gtk, Gdk, GdkPixbuf, GdkX11, GLib
 except (ImportError, ValueError) as exc:
     raise SystemExit('请使用带 GTK 3 和 PyGObject 的系统 Python 3。详见 README.md。') from exc
+
+from cursor_names import CursorNames
 
 BASE = Path(__file__).resolve().parent
 TITLE = 'Snowberry · 雪美跟随'
@@ -41,7 +44,7 @@ STYLE = b"""
 #snow button.play label { color: white; }
 #snow button.play:hover { background: #b12647; }
 #snow button.quit { border-radius: 19px; }
-#snow switch:checked { background: #36906c; border-color: #318061; }
+#snow checkbutton check:checked { background: #36906c; border-color: #318061; color: white; }
 """
 
 
@@ -65,7 +68,8 @@ class Sprites:
         info = json.loads((directory/'frames.json').read_text(encoding='utf-8'))
         self.columns, self.edge = info['columns'], info['edge']
         self.clips = info['clips']
-        self.frames = {k: self.clips[k]['frames'] for k in (*CURSORS, *REACTIONS)}
+        self.frames = {k: self.clips[k]['frames'] for k in (*CURSORS, *TOOLS, *REACTIONS)}
+        self.names = info['names']
         if info['fps'] != FPS or self.columns != 8 or self.edge != 192:
             raise ValueError('图集格式不匹配')
         for outfit in OUTFITS:
@@ -81,7 +85,7 @@ class Sprites:
     def rows(self, n):
         return (n+self.columns-1)//self.columns
 
-    @lru_cache(maxsize=8)
+    @lru_cache(maxsize=16)
     def sheet(self, outfit, name, side):
         path = self.root/outfit/(name+'.png')
         return GdkPixbuf.Pixbuf.new_from_file_at_scale(
@@ -103,7 +107,7 @@ class Sprites:
 
     def _decode(self, outfit, side):
         # Only read PNG data on the worker. All GTK calls stay on the main loop.
-        for name in ('walk', 'run', 'brake', 'joy', 'shy', 'grab', 'grabbing'):
+        for name in (*STRIDES, 'brake', 'land', 'tug', 'joy', 'shy', 'grab', 'grabbing'):
             if self.wanted != (outfit, side):
                 return
             try:
@@ -220,17 +224,20 @@ class Controller(Gtk.ApplicationWindow):
         self.sprites = sprites
         self.outfit = options.outfit
         self.size = options.size
+        self.gap = options.gap
+        self.sensitivity = options.sensitivity
         self.overlay = Overlay()
         self.timer = 0
+        self.cursor = self.motion = None
         self.panel = None
         self.set_name('snow')
         self.set_resizable(False)
-        self.set_border_width(20)
+        self.set_border_width(17)
         provider = Gtk.CssProvider()
         provider.load_from_data(STYLE)
         Gtk.StyleContext.add_provider_for_screen(
             self.get_screen(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
         self.add(box)
         head = Gtk.Box(spacing=12)
         self.icon = Gtk.Image()
@@ -253,13 +260,29 @@ class Controller(Gtk.ApplicationWindow):
 
         row('装扮', chooser(OUTFITS, ('草莓装', '雏菊毛衣'), self.outfit, self.change_outfit), True)
         row('大小', chooser(SIZES, [str(k) for k in SIZES], self.size, self.change_size), True)
-        self.clicks = Gtk.Switch(active=not options.no_click)
-        self.clicks.connect('notify::active', self.reset_clicks)
-        self.quiet = Gtk.Switch(active=options.hide_idle)
-        self.hide_full = Gtk.Switch(active=True)
-        row('回应点击和拖动', self.clicks)
-        row('静止 3 秒后隐藏', self.quiet)
-        row('全屏时隐藏', self.hide_full)
+        row('间距', chooser(GAPS, ('近', '标准', '远'), self.gap, self.change_gap), True)
+        speed = chooser(SENSITIVITY, ('舒缓', '标准', '灵敏'), self.sensitivity, self.change_speed)
+        speed.set_tooltip_text('灵敏模式下轻轻加速就能跑起来，舒缓模式下更常走路。')
+        row('起跑', speed, True)
+        self.preview = None
+        self.menu = self.action_menu()
+        row('点播', self.menu, True)
+
+        def checks(title, left, right):
+            pair = Gtk.Box(spacing=8, homogeneous=True)
+            pair.add(left)
+            pair.add(right)
+            row(title, pair, True)
+
+        self.clicks = Gtk.CheckButton(label='点击和拖动', active=not options.no_click)
+        self.clicks.connect('toggled', self.reset_clicks)
+        self.context = Gtk.CheckButton(label='工具指针', active=not options.no_context)
+        self.context.set_tooltip_text('只响应 X11 提供的指针名称。匿名指针会继续普通跟随。')
+        self.context.connect('toggled', self.update_context)
+        self.quiet = Gtk.CheckButton(label='静止 3 秒', active=options.hide_idle)
+        self.hide_full = Gtk.CheckButton(label='全屏时', active=True)
+        checks('回应', self.clicks, self.context)
+        checks('隐藏', self.quiet, self.hide_full)
         box.add(label('单击送心，双击害羞，三击跳舞。', 'hint'))
         footer = Gtk.Box(spacing=12)
         self.play = Gtk.Button(label='暂停跟随')
@@ -275,6 +298,29 @@ class Controller(Gtk.ApplicationWindow):
         self.connect('configure-event', self.record_panel)
         self.toggle()
 
+    def action_menu(self):
+        menu = Gtk.Menu()
+        for group in ('跟随', '常用', '调整', '拖放', '工具'):
+            parent = Gtk.MenuItem.new_with_label(group)
+            choices = Gtk.Menu()
+            for name, clip in self.sprites.clips.items():
+                if clip['group'] == group:
+                    item = Gtk.MenuItem.new_with_label(clip['action'])
+                    item.connect('activate', self.play_once, name)
+                    choices.append(item)
+            parent.set_submenu(choices)
+            menu.append(parent)
+        menu.show_all()
+        button = Gtk.MenuButton()
+        button.set_label('选个动作  ▾')
+        button.set_popup(menu)
+        return button
+
+    def play_once(self, _item, name):
+        if self.timer:
+            self.motion.reset()
+            self.preview = name, None
+
     def record_panel(self, *_):
         valid, x, y = self.get_window().get_origin()
         self.panel = (x, y, *self.get_size()) if valid else None
@@ -284,22 +330,41 @@ class Controller(Gtk.ApplicationWindow):
         if self.motion:
             self.motion.reset()
 
+    def update_context(self, *_):
+        if self.cursor:
+            self.cursor.close()
+            self.cursor = None
+        if self.timer and self.context.get_active():
+            self.cursor = CursorNames(self.get_display(), self.sprites.names)
+
     def change_size(self, size):
         self.size = size
-        self.position = Position()
+        self.position = Position(self.gap)
+
+    def change_gap(self, gap):
+        self.gap = gap
+        self.position = Position(gap)
+
+    def change_speed(self, sensitivity):
+        self.sensitivity = sensitivity
+        if self.motion:
+            self.motion.sensitivity = sensitivity
 
     def change_outfit(self, outfit):
         self.outfit = outfit
         scale = self.get_scale_factor()
-        header = self.sprites.frame(outfit, 'arrow', 0, False, 96, scale)
-        self.icon.set_pixel_size(96)
+        header = self.sprites.frame(outfit, 'arrow', 0, False, 72, scale)
+        self.icon.set_pixel_size(72)
         self.icon.set_from_gicon(header, Gtk.IconSize.DIALOG)
         self.set_icon(header)
 
     def stop(self):
+        self.preview = None
+        self.menu.set_sensitive(False)
         if self.timer:
             GLib.source_remove(self.timer)
             self.timer = 0
+        self.update_context()
         self.overlay.hide()
         self.sprites.wanted = None
         self.motion = self.position = None
@@ -316,11 +381,13 @@ class Controller(Gtk.ApplicationWindow):
             self.status.set_text('已暂停')
         else:
             self.play.set_label('暂停跟随')
-            self.motion = Motion(self.sprites.frames)
-            self.position = Position()
+            self.menu.set_sensitive(True)
+            self.motion = Motion(self.sprites.frames, self.sensitivity)
+            self.position = Position(self.gap)
             self.obscured = False
             self.check_at = 0.
             self.schedule(16)
+            self.update_context()
 
     def schedule(self, interval):
         self.interval = interval
@@ -371,14 +438,25 @@ class Controller(Gtk.ApplicationWindow):
             self.overlay.hide()
             self.set_status('全屏时隐藏')
             return 100
-        pose = self.motion.sample(now, x, y, held, secondary)
+        role = self.cursor.role if self.cursor else None
+        pose = self.motion.sample(now, x, y, held, secondary, role)
+        if self.preview:
+            name, start = self.preview
+            if start is None:
+                self.preview = name, now
+                start = now
+            index = int((now-start)*FPS)
+            if index < self.sprites.frames[name]:
+                pose = Pose(name, index, False, 0.)
+            else:
+                self.preview = None
         if self.quiet.get_active() and pose.idle >= 3:
             self.overlay.hide()
             self.set_status('静止时隐藏')
             return 35
         panel = self.panel if self.is_active() else None
         xy = self.position.place(now, x, y, self.size,
-                                 (area.x, area.y, area.width, area.height), panel)
+                                 (area.x, area.y, area.width, area.height), panel, pose.name)
         if xy is None:
             self.overlay.hide()
             return 35
@@ -387,7 +465,7 @@ class Controller(Gtk.ApplicationWindow):
                                     self.size, scale)
         self.overlay.place(sprite, self.size, xy)
         self.sprites.warm(self.outfit, self.size*scale)
-        self.set_status('雪美 · '+self.sprites.clips[pose.name]['action'])
+        self.set_status(('点播 · ' if self.preview else '雪美 · ')+self.sprites.clips[pose.name]['action'])
         return 25 if pose.idle > 1 else 16
 
 
@@ -402,14 +480,21 @@ def error(message, parent=None):
         dialog.destroy()
 
 
-def main():
+def options(argv=None):
     parser = argparse.ArgumentParser(description='Snowberry 桌面跟随 · X11')
     parser.add_argument('--outfit', choices=OUTFITS, default='berry', help='初始装扮')
     parser.add_argument('--size', type=int, choices=SIZES, default=64, help='逻辑像素')
+    parser.add_argument('--gap', type=int, choices=GAPS, default=8, help='与鼠标热点的间距')
+    parser.add_argument('--sensitivity', choices=SENSITIVITY, default='normal', help='起跑灵敏度')
+    parser.add_argument('--no-context', action='store_true', help='关闭对 X11 指针名称的响应')
     parser.add_argument('--no-click', action='store_true', help='关闭点击和拖动反应')
     parser.add_argument('--hide-idle', action='store_true', help='静止三秒后隐藏')
     parser.add_argument('--minimized', action='store_true', help='最小化启动')
-    args = parser.parse_args()
+    return parser.parse_args(argv)
+
+
+def main():
+    args = options()
     problem = display_issue(Gdk.Display.get_default(), os.environ)
     if problem:
         error(problem)

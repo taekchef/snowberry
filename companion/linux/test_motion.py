@@ -4,9 +4,9 @@ from pathlib import Path
 import unittest
 
 if __package__:
-    from .motion import FPS, CURSORS, REACTIONS, SIZES, Motion, Position
+    from .motion import FPS, CURSORS, GAPS, REACTIONS, SENSITIVITY, SIZES, TOOLS, Motion, Position
 else:
-    from motion import FPS, CURSORS, REACTIONS, SIZES, Motion, Position
+    from motion import FPS, CURSORS, GAPS, REACTIONS, SENSITIVITY, SIZES, TOOLS, Motion, Position
 
 ART = Path(__file__).resolve().parents[2]/'art'
 FRAMES = {s['id']: s['frames'] for path in ('states', 'reactions')
@@ -54,8 +54,84 @@ class AnimationTests(unittest.TestCase):
     def test_easing_and_reversal(self):
         self.assertTrue(self.sample(.07, 160, 120).mirror)
         self.assertTrue(self.sample(.09, 159, 133).mirror)
-        self.assertFalse(self.sample(.12, 153, 156).mirror)
-        self.assertFalse(self.sample(.16, 152, 193).mirror)
+        self.assertTrue(self.sample(.12, 153, 156).mirror)
+        self.assertEqual(self.sample(.16, 152, 193).name, 'dive')
+        self.motion.reset()
+        self.sample(0, 0, 0)
+        self.assertTrue(self.sample(.02, 6, 0).mirror)
+        for i in range(1, 4):
+            self.assertTrue(self.sample(.02+i*.02, 6-i*10, 0).mirror)
+        self.assertFalse(self.sample(.10, -34, 0).mirror)
+
+    def test_all_octants_and_fast_stops(self):
+        cases = {(1, 0): 'walk', (1, 1): 'glide', (0, 1): 'dive', (-1, 1): 'glide',
+                 (-1, 0): 'walk', (-1, -1): 'climb', (0, -1): 'rise', (1, -1): 'climb'}
+        for (dx, dy), expected in cases.items():
+            for step in (4, 20):
+                with self.subTest(step=step, dx=dx, dy=dy):
+                    self.motion.reset()
+                    self.sample(0, 0, 0)
+                    for i in range(1, 13):
+                        pose = self.sample(i/60, i*step*dx, i*step*dy)
+                    fast = step == 20
+                    name = 'run' if fast and expected == 'walk' else expected
+                    self.assertEqual((pose.name, pose.mirror), (name, dx > 0))
+                    rest = self.sample(.30, 12*step*dx, 12*step*dy)
+                    stop = ('brake' if dx else 'land') if fast else 'arrow'
+                    self.assertEqual((rest.name, rest.mirror), (stop, fast and dx > 0))
+
+    def test_sector_boundaries_and_jitter(self):
+        for dy, action in ((41, 'run'), (42, 'glide'), (241, 'glide'), (242, 'dive')):
+            self.motion.reset()
+            self.sample(0, 0, 0)
+            self.assertEqual(self.sample(.1, 100, dy).name, action)
+        self.motion.reset()
+        self.sample(0, 0, 0)
+        for i in range(1, 81):
+            self.assertEqual(self.sample(i/100, i % 2, 0).name, 'arrow')
+        for i in range(1, 81):
+            self.assertEqual(self.sample(.8+i/60, i % 2, 5*i).name, 'dive')
+        self.motion.reset()
+        self.sample(0, 0, 0)
+        self.assertEqual(self.sample(.02, 10, 3).name, 'walk')
+        for i in range(1, 61):
+            pose = self.sample(.02+i*.02, 10+10*i, 3+5*i)
+            self.assertEqual(pose.name, 'walk')  # 26.6° remains inside the 6° margin
+
+    def test_phase_survives_gait_and_direction_changes(self):
+        self.motion.reset()
+        self.sample(0, 0, 0)
+        x = y = tick = 0
+        seen = set()
+        for dx, dy in ((5, 0), (28, 0), (14, -14), (0, -8), (-6, -6), (-5, 0)):
+            for _ in range(18):
+                x, y, tick = x+dx, y+dy, tick+1
+                previous = self.motion.phase
+                pose = self.sample(tick/60, x, y)
+                seen.add(pose.name)
+                self.assertIn(pose.index, range(FRAMES[pose.name]))
+                if tick > 1:
+                    advance = (self.motion.phase-previous) % 1
+                    self.assertTrue(.010 < advance < .032, advance)
+        self.assertTrue({'walk', 'run', 'rise', 'climb'}.issubset(seen))
+
+    def test_cadence_and_sensitivity(self):
+        for speed, expected in ((45, .78), (560, 1.2), (1650, 1.26), (2500, 1.26)):
+            self.motion.reset()
+            for i in range(121):
+                self.sample(i/60, speed*i/60, 0)
+            self.assertAlmostEqual(self.motion.tempo, expected, places=3)
+        for key, limit in zip(SENSITIVITY, (875, 700, 560)):
+            motion = Motion(FRAMES, key)
+            x = t = 0.
+            motion.sample(t, x, 0)
+            leave = 445*limit/700
+            for speed, expected in ((limit-5, 'walk'), (limit+5, 'run'),
+                                    (leave+5, 'run'), (leave-5, 'walk')):
+                for _ in range(60):
+                    t, x = t+1/60, x+speed/60
+                    pose = motion.sample(t, x, 0)
+                self.assertEqual(pose.name, expected, (key, speed))
 
     def test_click_chain_then_cancel_on_move(self):
         for i, expected in enumerate(('joy', 'shy', 'dance')):
@@ -85,6 +161,31 @@ class AnimationTests(unittest.TestCase):
         self.assertEqual(self.sample(.73, 140, 120, True).name, 'grabbing')
         self.assertEqual(self.sample(.76, 140, 120, False).name, 'person')
 
+    def test_tug_latches_until_release_then_lands_once(self):
+        self.sample(.1, 140, 120, True)
+        self.assertEqual(self.sample(.19, 140, 120, True).name, 'arrow')
+        self.assertEqual(self.sample(.20, 140, 120, True).name, 'grab')
+        self.assertEqual(self.sample(.351, 140, 120, True).name, 'grabbing')
+        self.assertEqual(self.sample(.37, 163, 120, True).name, 'grabbing')
+        tug = self.sample(.39, 164, 120, True)
+        self.assertEqual((tug.name, tug.mirror), ('tug', True))
+        self.assertEqual(self.sample(.41, 140, 120, True, role='text').name, 'tug')
+        land = self.sample(.43, 140, 120)
+        self.assertEqual((land.name, land.index, land.mirror), ('land', 0, False))
+        self.assertEqual(self.sample(.82, 140, 120).name, 'land')
+        self.assertEqual(self.sample(1.19, 140, 120).index, FRAMES['land']-1)
+        self.assertEqual(self.sample(1.25, 140, 120).name, 'arrow')
+
+    def test_tool_drags_keep_their_pose(self):
+        for role in ('text', 'vertical-text', 'zoom-in', 'zoom-out', 'ew', 'picker', 'pen'):
+            self.motion.reset()
+            self.sample(0, 0, 0, role=role)
+            self.sample(.03, 0, 0, True, role=role)
+            for i in range(1, 8):
+                self.assertEqual(self.sample(.03+i*.02, i*15, i, True, role=role).name, role)
+            # Some applications restore the arrow on button-up.
+            self.assertEqual(self.sample(.20, 105, 7, role=None).name, 'person')
+
     def test_secondary_and_held_at_start(self):
         self.assertEqual(self.sample(.1, 140, 120, secondary=True).name, 'context')
         self.assertEqual(self.sample(.3, 140, 120).name, 'context')
@@ -105,12 +206,96 @@ class AnimationTests(unittest.TestCase):
         self.assertEqual(self.sample(95, 1000, 590).name, 'arrow')
 
     def test_ids_and_20_fps(self):
-        self.assertEqual(len(set(REACTIONS + CURSORS)), 15)
+        self.assertEqual((len(REACTIONS), len(CURSORS + TOOLS)), (16, 32))
+        self.assertEqual(set(REACTIONS + CURSORS + TOOLS), set(FRAMES))
         seen = {self.sample(i/60, 140, 120).index for i in range(60)}
         self.assertEqual(seen, set(range(FPS)))
 
+    def test_named_roles_and_fallback(self):
+        for i, role in enumerate(TOOLS, 1):
+            self.assertEqual(self.sample(i*.04, 140, 120, role=role).name, role)
+        self.assertEqual(self.sample(1.2, 140, 120, role='other').name, 'arrow')
+        self.assertEqual(self.sample(1.3, 140, 120, role=None).name, 'arrow')
+
+    def test_named_role_motion_click_and_drag_priority(self):
+        self.assertEqual(self.sample(.04, 201, 120, role='link').name, 'run')
+        self.assertEqual(self.sample(.14, 201, 120, role='link').name, 'brake')
+        self.sample(.53, 201, 120, role='link')
+        self.assertEqual(self.sample(.9, 201, 120, role='link').name, 'link')
+        self.sample(.94, 201, 120, True, role='link')
+        self.assertEqual(self.sample(.99, 201, 120, role='link').name, 'joy')
+        self.sample(1.1, 201, 120, True, role='text')
+        self.assertEqual(self.sample(1.2, 230, 113, True, role='text').name, 'text')
+        self.assertEqual(self.sample(1.3, 230, 113, True, role='ew').name, 'ew')
+        self.assertEqual(self.sample(1.4, 230, 113, True, role='no-drop').name, 'no-drop')
+        self.assertEqual(self.sample(1.5, 230, 113, True).name, 'tug')
+
 
 class GeometryTests(unittest.TestCase):
+    def test_suspension_landing_and_return(self):
+        p = Position()
+        bounds = 0, 0, 800, 600
+        self.assertEqual(p.place(0, 200, 200, 64, bounds), (208, 216))
+        # A vertical stop also plays land, but has no preceding long drag.
+        self.assertEqual(p.place(.02, 200, 200, 64, bounds, pose='land'), (208, 216))
+        for i in range(2, 20):
+            xy = p.place(i*.016, 200, 200, 64, bounds, pose='tug')
+        self.assertEqual(xy, (168, 218))
+        for i in range(20, 70):
+            self.assertEqual(p.place(i*.016, 201, 199, 64, bounds, pose='land'), xy)
+        points = [p.place(i*.016, 200, 200, 64, bounds) for i in range(70, 101)]
+        self.assertLess(xy[0], points[0][0])
+        self.assertLess(points[0][0], 180)
+        self.assertTrue(all(0 <= b[0]-a[0] <= 10 for a, b in zip(points, points[1:])))
+        self.assertEqual(points[-1], (208, 216))
+
+    def test_hanging_edges_and_moving_pointer(self):
+        bounds = -400, -200, 800, 600
+        for size in SIZES:
+            for gap in GAPS:
+                p = Position(gap)
+                for i, (x, y) in enumerate(((-400, -200), (399, -200), (399, 399),
+                                             (200, 397), (0, 25), (-350, 377), (-400, 399))):
+                    px, py = p.place(i*.016, x, y, size, bounds, pose='tug')
+                    self.assertTrue(-400 <= px <= 400-size)
+                    self.assertTrue(-200 <= py <= 400-size)
+                    self.assertTrue(py >= y+gap or py+size <= y-gap)
+                self.assertLess(py+size, 399)
+
+    def test_fast_drag_cannot_hide_the_hotspot(self):
+        p = Position()
+        bounds = 0, 0, 800, 600
+        for i in range(600):
+            x, y = i*79 % 800, i*97 % 600
+            action = ('arrow', 'tug', 'tug', 'land', 'arrow')[i % 5]
+            px, py = p.place(i/60, x, y, 64, bounds, pose=action)
+            self.assertTrue(px >= x+8 or px+64 <= x-8 or py >= y+8 or py+64 <= y-8)
+
+    def test_slow_crossing_near_bottom_edge(self):
+        for action in ('arrow', 'tug'):
+            p = Position()
+            previous = None
+            for i, y in enumerate((*range(490, 551), *range(550, 464, -1))):
+                px, py = p.place(i/60, 400, y, 64, (0, 0, 800, 600), pose=action)
+                self.assertTrue(px >= 408 or px+64 <= 392 or py >= y+8 or py+64 <= y-8)
+                if previous:
+                    self.assertLess(abs(px-previous[0]), 20)
+                    self.assertLess(abs(py-previous[1]), 20)
+                previous = px, py
+
+    def test_gap_choices_and_edge_safety(self):
+        self.assertEqual(SIZES, (40, 48, 64, 80, 96))
+        self.assertEqual(Position().gap, 8)
+        bounds = 0, 0, 800, 500
+        for gap in GAPS:
+            for size in SIZES:
+                p = Position(gap)
+                self.assertEqual(p.place(0, 200, 200, size, bounds)[0], 200+gap)
+                for i, x in enumerate((1, 799, 798, 717, 716, 200, 0), 1):
+                    px, py = p.place(i*.016, x, 0, size, bounds)
+                    self.assertTrue(px >= x+gap or px+size <= x-gap)
+                    self.assertTrue(0 <= px <= 800-size and 0 <= py <= 500-size)
+
     def test_corners_and_monitor_changes(self):
         locator = Position()
         stamp = 0

@@ -6,19 +6,22 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <string.h>
 #include "catalog.h"
 
-enum { CACHE_SLOTS = 5, MIN_EDGE = 36, MAX_EDGE = 384 };
+/* Short movement clips should survive repeated turns. Budget by the number
+ * of decoded frames as well as clips to cap pixel storage at 22.8 MiB. */
+enum { CACHE_SLOTS = 12, CACHE_FRAMES = 288, MIN_EDGE = 36, MAX_EDGE = 384 };
 
 typedef struct {
-    unsigned id;
-    uint64_t used;
+    unsigned id, frames;
     BYTE *pixels;
 } Strip;
 
 typedef struct {
     IWICImagingFactory *wic;
     Strip strips[CACHE_SLOTS];
+    unsigned loaded, frames;
     uint64_t accesses;
     HDC dc;
     HBITMAP bitmap;
@@ -85,20 +88,31 @@ done:
 
 static const BYTE *strip_pixels(Painter *p, unsigned outfit, Clip clip) {
     unsigned rid = RESOURCE_ID(outfit, clip);
-    Strip *oldest = &p->strips[0];
-    for (int i = 0; i < CACHE_SLOTS; ++i) {
-        Strip *s = &p->strips[i];
-        if (s->id == rid) {
-            s->used = ++p->accesses;
-            return s->pixels;
+    unsigned index = 0;
+    while (index < p->loaded && p->strips[index].id != rid) ++index;
+    Strip recent;
+    if (index == p->loaded) {
+        unsigned count = clips[clip].frames;
+        if (count > CACHE_FRAMES) return NULL;
+        while (p->loaded == CACHE_SLOTS || p->frames + count > CACHE_FRAMES) {
+            Strip *oldest = &p->strips[--p->loaded];
+            p->frames -= oldest->frames;
+            free(oldest->pixels);
+            *oldest = (Strip){0};
         }
-        if (s->used < oldest->used) oldest = s;
+        BYTE *pixels = decode(p->wic, rid, count);
+        if (!pixels) return NULL;
+        recent = (Strip){rid, count, pixels};
+        p->frames += count;
+        index = p->loaded++;
+    } else {
+        recent = p->strips[index];
     }
-    BYTE *pixels = decode(p->wic, rid, clips[clip].frames);
-    if (!pixels) return NULL;
-    free(oldest->pixels);
-    *oldest = (Strip){rid, ++p->accesses, pixels};
-    return pixels;
+    /* Move the descriptor only. The decoded image never gets copied. */
+    if (index) memmove(p->strips+1, p->strips, index*sizeof(Strip));
+    p->strips[0] = recent;
+    ++p->accesses;
+    return recent.pixels;
 }
 
 static bool surface(Painter *p, unsigned edge) {

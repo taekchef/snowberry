@@ -1,7 +1,8 @@
 """Non-cursor clips for the opt-in companions.
 
 Loops sample [0,1) at 20 Hz. Single-shot reactions preserve a quiet tail.
-The viewer mirrors the three left-facing locomotion clips for rightward travel.
+Side and diagonal travel are mirrored for rightward motion. Vertical gestures
+face the viewer so nearly vertical travel never makes her flip from side to side.
 """
 from math import cos, sin, tau
 
@@ -46,6 +47,119 @@ def stride(p, t, run):
         p.right = (1.023, -.143+.496*k, .839+.096*abs(k)-.153*k)
 
 
+def incline(p, t, up, diagonal):
+    """Lead the path with eyes and nose, then shoulders, paws and fabric.
+
+    Match the foot cycle in stride() so that turning through a diagonal can
+    keep the same supporting foot, even when the playback rate changes.
+    """
+    a = tau*t
+    f, k = sin(a), cos(a)
+    swish = sin(a-.61)
+    bounce = f*f
+    p.turn = (-.735 if diagonal else 0.)+.063*k
+    p.look = -.8 if diagonal else -.18*k
+    p.look_z = .92 if up else -.91
+    p.yaw = (.073 if diagonal else 0.)-.071*k
+    p.tilt = .043*sin(a-.33)
+    p.lean = .034*f
+    p.blink_l = p.blink_r = 0.
+    p.swing = (.226 if up else .276)*swish
+    p.flutter = .139*sin(2*a-1.44)+(.084 if up else -.083)
+    p.curl = .166*sin(2*a-1.13)-.035*k
+    p.foot_l, p.foot_r = .159*max(0, f), .159*max(0, -f)
+    p.kick_l, p.kick_r = .239*k, -.239*k
+    if up:
+        # Up: keep both soles light, and let the hand that reaches up trail
+        # the lifted heel by a fraction of a beat.
+        p.jump = .053+.081*bounce
+        p.forward = (-.039 if diagonal else -.074)+.032*cos(2*a)
+        p.dx = -.067 if diagonal else 0.
+        p.pitch = (-.254 if diagonal else -.216)+.032*sin(2*a-1.27)
+        p.squash = 1+.053*(bounce-.5)
+        p.happy = .76 if diagonal else 0.
+        p.oh = 0. if diagonal else .87
+        p.brow = .043+.02*bounce
+        reach = .389*swish
+        p.left = (-1.174, -.477-.206*k, 1.432+reach)
+        p.right = (1.174, -.477+.206*k, 1.432-reach)
+    else:
+        # Down: weight over the toes, with two distinct silhouettes. Open
+        # arms balance the long diagonal glide. Tuck them for a vertical dip.
+        p.jump = .112+.045*bounce
+        p.forward = (.277 if diagonal else .208)+.033*cos(2*a)
+        p.pitch = (.031 if diagonal else .131)+.042*sin(2*a-.85)
+        p.dx = .452 if diagonal else 0.
+        p.squash = .986+.04*(bounce-.5)
+        p.happy = .92 if diagonal else 0.
+        p.brow = .024*bounce
+        if diagonal:
+            p.left = (-1.328, .236-.139*k, 1.323+.179*swish)
+            p.right = (1.328, .236+.139*k, 1.323-.179*swish)
+            p.lean -= .056
+        else:
+            p.left = (-.477, -.878-.066*k, .846+.175*swish)
+            p.right = (.477, -.878+.066*k, .846-.175*swish)
+            p.tilt += .078
+
+
+def suspended(p, t):
+    """Pendulum motion about the crown. Feet lag, ears and hem overshoot."""
+    a = tau*t
+    pull = sin(a)
+    kick = sin(2*a-.57)
+    p.lean = -.265*pull
+    p.tilt = -.088*sin(a+.48)
+    p.turn = -.229+.197*sin(a-.17)
+    p.yaw = -.044-.117*sin(a-.492)
+    p.pitch = -.244+.091*cos(2*a-.66)
+    p.forward = .061+.072*cos(a-.31)
+    p.dx = .81*pull+.073*cos(a+.21)
+    p.jump = .133-.053*cos(a*2)
+    p.squash = .998+.013*cos(2*a-.41)
+    p.kick_l, p.kick_r = .319*kick, -.319*kick
+    p.foot_l, p.foot_r = .187*max(0,kick), .187*max(0,-kick)
+    p.left = (-1.227, -.301-.13*pull, 1.728+.24*sin(a*2-.22))
+    p.right = (1.227, -.301+.13*pull, 1.728-.24*sin(a*2-.22))
+    p.brow, p.worry = .081+.018*kick, -.223
+    p.oh = .94
+    p.look, p.look_z = -.54-.32*pull, .94
+    p.blink_l = p.blink_r = sat(1.6*pulse(t,.679,.069))
+    p.swing = .361*sin(a-.636)
+    p.flutter = .201*sin(2*a-.97)
+    p.curl = .198*sin(a-.902)
+
+
+def settle(p, t):
+    """Short drop, compression, smaller ballistic hop and quiet recovery."""
+    down = 1.-ease(t,0,.224)
+    hit = pulse(t,.248,.142)
+    spring = arc(t,.303,.286)
+    soft = pulse(t,.601,.113)
+    recover = ease(t,.388,.692)-ease(t,.767,.966)
+    p.jump = .133*down+.087*spring
+    p.squash = 1.+.009*down-.111*hit+.031*spring-.049*soft
+    p.turn = -.217*down
+    p.tilt = .093*hit-.084*spring+.047*soft
+    p.lean = .027*hit-.029*soft
+    p.forward = .049*down+.076*hit-.062*spring+.029*soft
+    p.pitch = -.16*down+.119*hit-.113*spring+.07*soft
+    p.blink_l = p.blink_r = sat(1.32*hit+1.45*recover)
+    p.squeeze = .15 < t < .35
+    p.happy = recover
+    p.oh = down
+    p.brow = .061*down-.037*hit+.044*recover
+    p.look_z = .85*down
+    p.foot_l, p.foot_r = .052*down, .129*spring
+    p.kick_l, p.kick_r = -.137*down, .099*down+.126*spring
+    spread = .767*down+.364*hit+.627*spring+.173*soft
+    p.left = (-1.094-.127*spring, -.224-.147*down, .748+spread)
+    p.right = (1.094+.127*spring, -.224-.147*down, .748+spread)
+    p.flutter = -.282*hit+.173*spring-.093*soft
+    p.curl = .223*hit-.126*spring+.074*soft
+    p.swing = .252*sin(4*tau*t)*(1-ease(t,.18,.723))
+
+
 def float_prop(p, name, t, start, span, side, height, size):
     """A small three-dimensional reaction floats up, easing into the loop seam."""
     u = (t-start) % 1/span
@@ -65,6 +179,12 @@ def act(p, name, t):
     s, c = sin(a), cos(a)
     if name in ('walk', 'run'):
         stride(p, t, name == 'run')
+    elif name in ('rise','dive','climb','glide'):
+        incline(p, t, name in ('rise','climb'), name in ('climb','glide'))
+    elif name == 'tug':
+        suspended(p, t)
+    elif name == 'land':
+        settle(p, t)
     elif name == 'brake':
         # Head catches up a few frames after the leading foot has planted.
         carry = 1-ease(t, .091, .764)

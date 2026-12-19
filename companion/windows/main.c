@@ -13,12 +13,13 @@
 static const wchar_t host_class[] = L"Snowberry.Companion.Tray.1";
 static const wchar_t view_class[] = L"Snowberry.Companion.Sprite.1";
 static const wchar_t title[] = L"Snowberry 雪美跟随";
-static const unsigned sizes[] = {48, 72, 96};
+static const unsigned sizes[] = {40, 48, 64, 80, 96};
+static const Sensitivity speeds[] = {SPEED_RELAXED, SPEED_NORMAL, SPEED_SENSITIVE};
 enum {
     MSG_ICON = WM_APP + 1, MSG_MENU,
     TIMER = 1, CMD_PAUSE, CMD_EXIT, CMD_FULLSCREEN,
     CMD_ANIMATE_IDLE, CMD_STILL_IDLE, CMD_HIDE_IDLE,
-    CMD_BERRY, CMD_DAISY, CMD_SIZE = 20, CMD_PREVIEW = 100
+    CMD_BERRY, CMD_DAISY, CMD_SIZE = 20, CMD_GAP = 30, CMD_SPEED = 40, CMD_PREVIEW = 100
 };
 
 static struct {
@@ -27,13 +28,15 @@ static struct {
     UINT taskbar_created, period;
     bool tray_v4, in_menu, paused, fullscreen;
     int preview;
-    unsigned outfit, size, idle_mode;
+    unsigned outfit, size, gap, speed, idle_mode;
     HMONITOR monitor;
     MONITORINFO screen;
     UINT dpi;
     bool swapped;
     unsigned double_ms, warm;
-    int drag_radius, double_radius, padding;
+    int drag_radius, double_radius;
+    HCURSOR cursor;
+    double reach;
     Millis checked;
     bool blocked;
     Motion motion;
@@ -67,6 +70,36 @@ static Clip role_of(HCURSOR cursor) {
     return SNOW_ARROW;
 }
 
+/* Cache size and hotspot, not the cursor image. Stock cursors can change
+ * with accessibility settings independently of the display's scale. */
+static double pointer_reach(HCURSOR cursor, Clip role, double scale) {
+    if (app.cursor == cursor && app.reach > 0) return app.reach;
+    app.cursor = cursor;
+    double side = GetSystemMetricsForDpi(SM_CXCURSOR, app.dpi);
+    double hotspot = .09375 * side;
+    ICONINFO info;
+    if (GetIconInfo(cursor, &info)) {
+        BITMAP bm;
+        HBITMAP bitmap = info.hbmColor ? info.hbmColor : info.hbmMask;
+        if (bitmap && GetObjectW(bitmap, sizeof(bm), &bm) && bm.bmWidth > 0) {
+            side = fmax(bm.bmWidth, info.hbmColor ? bm.bmHeight : bm.bmHeight/2);
+            hotspot = .5 * ((double)info.xHotspot + info.yHotspot);
+        }
+        if (info.hbmColor) DeleteObject(info.hbmColor);
+        if (info.hbmMask) DeleteObject(info.hbmMask);
+    }
+    double reach = bounded(.66 * side - hotspot, .31 * side, .66 * side);
+    if (side <= 32 * scale) reach = fmin(18 * scale, reach);
+    if (role == SNOW_HELP || role == SNOW_PROGRESS || role == SNOW_PERSON)
+        reach += .125 * side;
+    app.reach = reach;
+    return reach;
+}
+
+static int canvas_size(double scale) {
+    return (int)bounded(lround(sizes[app.size]*scale), MIN_EDGE, MAX_EDGE);
+}
+
 static bool fullscreen(RECT screen) {
     HWND fg = GetForegroundWindow();
     if (!fg || fg == GetDesktopWindow() || fg == GetShellWindow() || IsIconic(fg))
@@ -97,7 +130,7 @@ static bool screen_for(POINT pos, Millis now) {
         app.double_ms = GetDoubleClickTime();
         app.drag_radius = (int)fmax(3, GetSystemMetricsForDpi(SM_CXDRAG, app.dpi));
         app.double_radius = (int)fmax(3, GetSystemMetricsForDpi(SM_CXDOUBLECLK, app.dpi) / 2);
-        app.padding = (int)lround(GetSystemMetricsForDpi(SM_CXCURSOR, app.dpi)*.4);
+        app.cursor = NULL;
         app.follow.ready = false;
         app.motion.ready = false;
         app.checked = 0;
@@ -118,12 +151,15 @@ static bool sample(Input *i) {
     bool left = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
     bool right = (GetAsyncKeyState(VK_RBUTTON) & 0x8000) != 0;
     double scale = app.dpi / 96.;
+    Clip role = role_of(ci.hCursor);
+    double reach = pointer_reach(ci.hCursor, role, scale);
     *i = (Input){
         .now = now, .x = ci.ptScreenPos.x, .y = ci.ptScreenPos.y, .scale = scale,
         .primary = app.swapped ? right : left, .secondary = app.swapped ? left : right,
-        .role = role_of(ci.hCursor), .double_ms = app.double_ms,
+        .role = role, .double_ms = app.double_ms,
         .drag_radius = app.drag_radius, .double_radius = app.double_radius,
-        .padding = app.padding
+        .padding = tool_padding(reach, canvas_size(scale), scale, app.gap),
+        .sensitivity = speeds[app.speed]
     };
     return true;
 }
@@ -149,10 +185,10 @@ static bool present(Input i, RECT work) {
         hide();
         return true;
     }
-    unsigned edge = (unsigned)bounded(lround(sizes[app.size] * i.scale), MIN_EDGE, MAX_EDGE);
-    follow(&app.follow, i, edge, work.left, work.top, work.right, work.bottom);
-    POINT pos = {(LONG)lround(app.follow.x), (LONG)lround(app.follow.y)};
+    unsigned edge = (unsigned)canvas_size(i.scale);
     Clip id = app.motion.clip;
+    follow(&app.follow, i, id, (int)edge, work.left, work.top, work.right, work.bottom);
+    POINT pos = {(LONG)lround(app.follow.x), (LONG)lround(app.follow.y)};
     unsigned frame = sleeping_still() ? 0 : frame_at(&app.motion);
     bool flip = mirror(&app.motion);
     bool changed = !app.visible || app.drawn != id || app.frame != frame ||
@@ -206,7 +242,8 @@ static void tick(void) {
         return;
     }
     Millis idle = input.now - app.motion.active;
-    const Clip common[] = {SNOW_WALK, SNOW_RUN, SNOW_BRAKE, SNOW_JOY};
+    const Clip common[] = {SNOW_WALK, SNOW_RUN, SNOW_BRAKE, SNOW_JOY, SNOW_RISE,
+                           SNOW_DIVE, SNOW_CLIMB, SNOW_GLIDE, SNOW_LAND, SNOW_TUG};
     if (app.warm < LENGTH(common) && idle >= 250 + app.warm * 160)
         strip_pixels(&app.painter, app.outfit, common[app.warm++]);
     period(!app.visible || sleeping_still() ? 50 : idle > 3000 ? 30 : 15);
@@ -244,6 +281,8 @@ static void command(unsigned id) {
         break;
     default:
         if (id >= CMD_SIZE && id < CMD_SIZE + LENGTH(sizes)) app.size = id - CMD_SIZE;
+        if (id >= CMD_GAP && id < CMD_GAP + 3) app.gap = id - CMD_GAP;
+        if (id >= CMD_SPEED && id < CMD_SPEED + LENGTH(speeds)) app.speed = id - CMD_SPEED;
         if (id >= CMD_PREVIEW && id < CMD_PREVIEW + SNOW_COUNT && !app.paused)
             app.preview = (int)(id - CMD_PREVIEW);
         break;
@@ -270,22 +309,32 @@ static HMENU gallery(void) {
     return menu;
 }
 
+static void choice(HMENU parent, const wchar_t *name, unsigned first, unsigned index,
+                   const wchar_t *const *labels, unsigned count) {
+    HMENU items = CreatePopupMenu();
+    for (unsigned i = 0; i < count; ++i)
+        AppendMenuW(items, MF_STRING, first+i, labels[i]);
+    CheckMenuRadioItem(items, first, first+count-1, first+index, MF_BYCOMMAND);
+    AppendMenuW(parent, MF_POPUP, (UINT_PTR)items, name);
+}
+
 static void menu(void) {
     if (app.in_menu) return;
     app.in_menu = true;
     period(0);
     hide();
-    HMENU choices = CreatePopupMenu(), scale = CreatePopupMenu();
+    HMENU choices = CreatePopupMenu();
     AppendMenuW(choices, MF_STRING, CMD_PAUSE, app.paused ? L"继续跟随" : L"暂停跟随");
     AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
     AppendMenuW(choices, MF_STRING, CMD_BERRY, L"草莓装");
     AppendMenuW(choices, MF_STRING, CMD_DAISY, L"雏菊毛衣");
     CheckMenuRadioItem(choices, CMD_BERRY, CMD_DAISY, CMD_BERRY+app.outfit, MF_BYCOMMAND);
-    const wchar_t *labels[] = {L"小 · 48", L"中 · 72", L"大 · 96"};
-    for (unsigned j = 0; j < LENGTH(sizes); ++j)
-        AppendMenuW(scale, MF_STRING, CMD_SIZE+j, labels[j]);
-    CheckMenuRadioItem(scale, CMD_SIZE, CMD_SIZE+LENGTH(sizes)-1, CMD_SIZE+app.size, MF_BYCOMMAND);
-    AppendMenuW(choices, MF_POPUP, (UINT_PTR)scale, L"调整大小");
+    const wchar_t *labels[] = {L"迷你 · 40", L"小 · 48", L"标准 · 64", L"大 · 80", L"特大 · 96"};
+    const wchar_t *gaps[] = {L"近 · 4", L"标准 · 8", L"远 · 16"};
+    const wchar_t *levels[] = {L"舒缓", L"标准", L"灵敏"};
+    choice(choices, L"雪美大小", CMD_SIZE, app.size, labels, LENGTH(labels));
+    choice(choices, L"指针间距", CMD_GAP, app.gap, gaps, LENGTH(gaps));
+    choice(choices, L"快跑灵敏度", CMD_SPEED, app.speed, levels, LENGTH(levels));
     AppendMenuW(choices, MF_POPUP | (app.paused ? MF_GRAYED : 0), (UINT_PTR)gallery(), L"动作相册");
     AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
     AppendMenuW(choices, app.fullscreen ? MF_CHECKED : 0, CMD_FULLSCREEN, L"全屏时隐藏");
@@ -300,7 +349,7 @@ static void menu(void) {
     POINT p = {0};
     GetCursorPos(&p);
     SetForegroundWindow(app.host);
-    UINT selection = TrackPopupMenu(choices, TPM_RIGHTBUTTON | TPM_RETURNCMD |
+    UINT selection = (UINT)TrackPopupMenu(choices, TPM_RIGHTBUTTON | TPM_RETURNCMD |
                   TPM_NONOTIFY | TPM_BOTTOMALIGN | TPM_CENTERALIGN,
                   p.x, p.y, 0, app.host, NULL);
     PostMessageW(app.host, WM_NULL, 0, 0);
@@ -344,7 +393,9 @@ static LRESULT CALLBACK host(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
 
 static bool open_windows(HINSTANCE instance) {
     app.instance = instance;
-    app.size = 1;
+    app.size = 2;
+    app.gap = STANDARD_GAP;
+    app.speed = 1;
     app.idle_mode = CMD_ANIMATE_IDLE;
     app.preview = -1;
     app.fullscreen = true;

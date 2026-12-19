@@ -1,5 +1,6 @@
 """Check the packaged companion. Add --build to compare every source pixel."""
 import argparse
+from collections import Counter
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -12,15 +13,18 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from PIL import Image
+from PIL import Image, ImageChops
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 NAME = 'Snowberry-Companion-macOS'
 SOURCE = {
-    'finished': 'arrow grab grabbing person context'.split(),
-    'reactions': 'walk run brake joy shy nap curious dance inspect sing'.split(),
+    'finished': ('arrow link text precision move wait unavailable help ew ns nwse nesw grab grabbing '
+                 'zoom-in zoom-out progress pen alternate location person copy alias context '
+                 'vertical-text cell col row scroll no-drop picker erase').split(),
+    'reactions': 'walk run brake joy shy nap curious dance inspect sing rise dive climb glide tug land'.split(),
 }
+EXACT = set(SOURCE['reactions'] + ['arrow', 'grab', 'grabbing', 'context', 'person'])
 
 
 def verify_frames(index, read, build):
@@ -28,7 +32,18 @@ def verify_frames(index, read, build):
         sys.path.insert(0, str(ROOT/'src'))
         from compose import companion, shrink
     assert (index['edge'], index['columns'], index['fps']) == (192, 8, 20)
+    assert index['menuEdge'] == 48
     assert set(index['clips']) == set(SOURCE['finished'] + SOURCE['reactions'])
+    groups = Counter(s['group'] for s in index['clips'].values())
+    assert groups == {'跟随': 16, '常用': 11, '调整': 8, '拖放': 5, '工具': 8}
+    assert len({s['action'] for s in index['clips'].values()}) == 48
+    assert {s['icon'] for s in index['clips'].values()} == set(range(48))
+    menus = {}
+    for outfit in ('berry', 'daisy'):
+        data = read(f'Resources/assets/{outfit}/menu.png')
+        with Image.open(BytesIO(data)) as menu:
+            assert menu.format == 'PNG' and menu.mode == 'RGBA' and menu.size == (384, 288)
+            menus[outfit] = menu.copy()
     checked = 0
     for folder, names in SOURCE.items():
         registry = 'states' if folder == 'finished' else 'reactions'
@@ -37,8 +52,15 @@ def verify_frames(index, read, build):
             clip = index['clips'][name]
             ref = next(item for item in actions if item['id'] == name)
             assert clip['frames'] == ref['frames'] and clip['folder'] == folder
+            assert clip['action'] == ref['action'] and clip['group'] == ref.get('group', '跟随')
+            assert clip['rgbStep'] == (1 if name in EXACT else 3)
             count = ref['frames']
+            assert 0 <= clip['poster'] < count
             for outfit in ('berry', 'daisy'):
+                x, y = clip['icon']%8*48, clip['icon']//8*48
+                poster = menus[outfit].crop((x, y, x+48, y+48))
+                bounds = poster.getchannel('A').getbbox()
+                assert bounds and min(bounds[:2]) > 0 and max(bounds[2:]) < 48
                 data = read(f'Resources/assets/{outfit}/{name}.png')
                 with Image.open(BytesIO(data)) as sheet:
                     assert sheet.mode == 'RGBA' and sheet.format == 'PNG'
@@ -54,9 +76,19 @@ def verify_frames(index, read, build):
                         if build:
                             original = build/outfit/folder/name/f'{i:03d}.png'
                             with Image.open(original) as frame:
+                                if i == clip['poster']:
+                                    key = companion(frame, edge=192, ratio=.84, cx=.5, cy=.495, tiny=True)
+                                    assert poster.tobytes() == shrink(key, 48, tiny=True).tobytes(), original
                                 sprite = companion(frame, edge=384, ratio=.936, cx=.5, cy=.5)
-                                assert tile.tobytes() == shrink(sprite, 192).tobytes(), original
+                                reference = shrink(sprite, 192)
+                                if name in EXACT:
+                                    assert tile.tobytes() == reference.tobytes(), original
+                                else:
+                                    extrema = ImageChops.difference(tile, reference).getextrema()
+                                    assert extrema[3] == (0, 0), original
+                                    assert max(high for low, high in extrema[:3]) <= 1, original
                         checked += 1
+    assert checked == 3712, checked
     return checked
 
 
@@ -81,7 +113,9 @@ def verify_swift(swiftc, manifest):
 
 
 def check(dist, build, pointers, swiftc):
-    with ZipFile(dist/(NAME+'.zip')) as archive:
+    package = dist/(NAME+'.zip')
+    assert package.stat().st_size < 95 * 1024**2
+    with ZipFile(package) as archive:
         prefix = NAME+'/'
         checksums = archive.read(prefix+'SHA256SUMS').decode().splitlines()
         hashes = {name: value for value, name in (s.split('  ', 1) for s in checksums)}
@@ -119,13 +153,19 @@ def check(dist, build, pointers, swiftc):
         source = read('Snowberry.swift').decode()
         assert set(re.findall(r'NSEvent\.(\w+)', source)) == {'mouseLocation', 'pressedMouseButtons'}
         assert 'panel.ignoresMouseEvents = true' in source and '.nonactivatingPanel' in source
+        assert 'for group in art.catalog.groups' in source and 'for clip in group.clips' in source
+        assert 'value: clip.rawValue' in source and 'perform.isEnabled = !still && !paused' in source
+        assert 'art.previews(in: outfit)' in source and 'choice.image = NSImage(' in source
+        for option in ('CompanionSize', 'Spacing', 'Sensitivity'):
+            assert f'for option in {option}.allCases' in source
         manifest = read('Resources/frames.json')
         total = verify_frames(json.loads(manifest), read, build)
         assert seen == set(hashes) and len(seen) == len(checksums)
         assert sorted(archive.namelist()) == sorted(prefix+name for name in [*seen, 'SHA256SUMS'])
-    print('OK · 2 outfits × 15 clips ·', total, 'frames · package, app metadata, icon and hashes', flush=True)
+    print(f'OK · 2 outfits × 48 clips · 96 menu icons · {total:,} frames · '
+          f'{package.stat().st_size/1024**2:.2f} MiB', flush=True)
     if build:
-        print('All rendered tiles match the source RGBA pixels.', flush=True)
+        print('Automatic clips exact. Menu-only RGB error ≤ 1/255. All alpha planes exact.', flush=True)
     verify_swift(swiftc, manifest)
 
 

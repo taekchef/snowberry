@@ -1,14 +1,27 @@
 """Pure timing and positioning for the X11 companion. No window or input APIs."""
 from dataclasses import dataclass
-from math import exp, hypot
+from math import atan2, degrees, exp, hypot
 
 FPS = 20
-SIZES = (48, 64, 96)
+SIZES = (40, 48, 64, 80, 96)
+GAPS = (4, 8, 16)
+SENSITIVITY = {'calm': 1.25, 'normal': 1., 'quick': .8}
 OUTFITS = ('berry', 'daisy')
-WALK = ('walk', 'run')
-DIRECTIONAL = (*WALK, 'brake')
-REACTIONS = ('walk', 'run', 'brake', 'joy', 'shy', 'nap', 'curious', 'dance', 'inspect', 'sing')
+# Clockwise, in X11 coordinates with positive Y down.
+OCTANTS = ('walk', 'glide', 'dive', 'glide', 'walk', 'climb', 'rise', 'climb')
+STRIDES = ('walk', 'run', 'climb', 'glide', 'rise', 'dive')
+DIRECTIONAL = ('walk', 'run', 'climb', 'glide', 'tug', 'brake')
+REACTIONS = ('walk', 'run', 'brake', 'joy', 'shy', 'nap', 'curious', 'dance', 'inspect', 'sing',
+             'rise', 'dive', 'climb', 'glide', 'tug', 'land')
 CURSORS = ('arrow', 'grab', 'grabbing', 'person', 'context')
+TOOLS = ('text', 'link', 'wait', 'progress', 'move', 'ew', 'ns', 'nwse', 'nesw',
+         'unavailable', 'help', 'precision', 'no-drop', 'zoom-in', 'zoom-out',
+         'pen', 'alternate', 'location', 'copy', 'alias', 'vertical-text', 'cell',
+         'col', 'row', 'scroll', 'picker', 'erase')
+NAMED = (*TOOLS, 'grab', 'grabbing', 'context', 'person')
+DRAG_TOOLS = ('text', 'vertical-text', 'precision', 'move', 'ew', 'ns', 'nwse', 'nesw',
+              'no-drop', 'unavailable', 'col', 'row', 'copy', 'alias', 'cell',
+              'zoom-in', 'zoom-out', 'pen', 'picker', 'erase', 'scroll')
 
 
 @dataclass(frozen=True)
@@ -22,28 +35,32 @@ class Pose:
 class Motion:
     """Convert local pointer samples into 20 fps poses.
 
-    Distances are logical display pixels. The fractional stride carries over
-    between walk and run. No pointer samples leave this object.
+    Distances are logical display pixels. One fractional stride carries over
+    between gaits and directions. No pointer samples leave this object.
     """
 
-    def __init__(self, frames):
+    def __init__(self, frames, sensitivity='normal'):
         self.frames = frames
+        self.sensitivity = sensitivity
         self.reset()
 
     def reset(self):
         self.last = None
         self.name = 'arrow'
         self.facing_right = False
-        self.direction_delta = 0.
+        self.direction = self.pending = self.moved = None
+        self.vector = 0., 0.
+        self.phase, self.tempo = 0., 1.
         self.speed = 0.
         self.running = self.walking = False
         self.fast_at = -1.
         self.fast_distance = 0.
         self.ignore_buttons = self.secondary = False
         self.pressed = None
-        self.dragging = False
+        self.dragging = self.tugging = False
         self.previous_click = None
         self.response = None
+        self.role = None
 
     def _click(self, now, x, y):
         count = 1
@@ -70,23 +87,58 @@ class Motion:
         if self.pressed or secondary:
             self.running = self.walking = False
             self.fast_distance = self.speed = 0
-            self.moved = None
         if self.pressed:
             stamp, start_x, start_y = self.pressed
-            if hypot(x-start_x, y-start_y) >= 6 or now-stamp >= .32:
+            distance = hypot(x-start_x, y-start_y)
+            if distance >= 6 or now-stamp >= .25:
                 self.dragging = True
                 self.previous_click = self.response = None
+            if held and distance >= 24 and self.role not in DRAG_TOOLS:
+                self.tugging = True
             if not held:
                 if self.dragging:
-                    self.response = now, x, y, 'person'
+                    self.response = now, x, y, 'land' if self.tugging else 'person'
                 else:
                     self._click(now, x, y)
                 self.pressed = None
-                self.dragging = False
+                self.dragging = self.tugging = False
         if self.response:
             stamp, start_x, start_y, name = self.response
             if now-stamp >= self.frames[name]/FPS or hypot(x-start_x, y-start_y) > 12:
                 self.response = None
+
+    def _heading(self, dx, dy, now):
+        # Sum recent displacement with a short exponential tail. A few pixels
+        # of jitter near vertical or 22.5° boundaries should not turn her.
+        gap = now-self.moved if self.moved is not None else .086
+        if gap >= .086:
+            self.pending = None
+            self.vector = 0., 0.
+            if not self.tugging:
+                self.direction = None
+        fade = exp(-gap/.042)
+        vx, vy = self.vector
+        self.vector = vx, vy = vx*fade+dx, vy*fade+dy
+        if hypot(vx, vy) < 1.8:
+            self.pending = None
+            return
+        angle = degrees(atan2(vy, vx))
+        sector = round(angle/45) % 8
+        if self.direction is not None:
+            delta = abs((angle-45*self.direction+180) % 360-180)
+            if delta <= 22.5+6:
+                self.pending = None
+                return
+            if not self.pending or self.pending[0] != sector:
+                self.pending = sector, now
+            # Require a sustained reversal before mirroring an active step.
+            flip = sector not in (2, 6) and (sector in (7, 0, 1)) != self.facing_right
+            if now-self.pending[1] < (.045 if flip or delta >= 135 else .016):
+                return
+        self.pending = None
+        self.direction = sector
+        if sector not in (2, 6):
+            self.facing_right = sector in (7, 0, 1)
 
     def _travel(self, dt, dx, dy, now):
         distance = hypot(dx, dy)
@@ -98,21 +150,38 @@ class Motion:
                 self.running = self.walking = False
                 self.speed = 0.
             return
+        self._heading(dx, dy, now)
         self.moved = now
-        sudden = distance > 12 and instant > 1080
-        self.running = self.speed > (445 if self.running else 700) or sudden
+        if self.direction is None:
+            # Alternating one-pixel noise can have speed but no net travel.
+            self.running = self.walking = False
+            return
+        factor = SENSITIVITY[self.sensitivity]
+        sudden = distance > 12 and instant > 1080*factor
+        self.running = self.speed > (445 if self.running else 700)*factor or sudden
         self.walking = self.speed > (20 if self.walking else 44) or sudden
         if self.running:
             if now-self.fast_at >= .175:
                 self.fast_distance = 0.
             self.fast_distance += distance
             self.fast_at = now
-        if self.direction_delta*dx < 0:
-            self.direction_delta = 0
-        self.direction_delta += dx
-        if abs(self.direction_delta) >= 4:
-            self.facing_right = self.direction_delta > 0
-            self.direction_delta = 0.
+
+    def _stride(self, name, dt):
+        # Integrate elapsed time and preserve the fractional step
+        # across 22-frame walking, 14-frame running and 16-frame climbs.
+        if self.running:
+            rate = .90 + .36*clamp((self.speed-445)/(1650-445), 0., 1.)
+        else:
+            rate = .78 + .42*clamp((self.speed-45)/(560-45), 0., 1.)
+        if self.name not in STRIDES:
+            self.phase, self.tempo = 0., rate
+        else:
+            stride_speed = self.tempo/self.frames[self.name]
+            self.phase = (self.phase + dt*FPS*stride_speed) % 1.
+            # Smooth cycles per second even when the new clip has fewer frames.
+            self.tempo = stride_speed*self.frames[name]
+            self.tempo += (rate-self.tempo)*(1-exp(-dt/.07))
+        return int(self.phase*self.frames[name]) % self.frames[name]
 
     def _rest(self, idle):
         # Two hello loops, then a set of idle beats ending in a quiet nap.
@@ -127,33 +196,38 @@ class Motion:
         return 'nap'
 
     def _action(self, now, idle):
-        if self.dragging:
-            return 'grabbing'
-        if self.pressed and now-self.pressed[0] >= .09:
-            return 'grab'
+        if self.tugging:
+            return 'tug'
+        if self.pressed:
+            if self.role in DRAG_TOOLS:
+                return self.role
+            if self.dragging:
+                return 'grabbing'
+            # Keep the previous pose through a light tap.
+            return 'grab' if now-self.pressed[0] >= .10 else self.name
         if self.secondary:
             return 'context'
         if self.response:
             return self.response[-1]
-        if self.running:
-            return 'run'
-        if self.walking:
-            return 'walk'
+        if self.walking or self.running:
+            step = OCTANTS[self.direction] if self.direction is not None else 'walk'
+            return 'run' if self.running and step == 'walk' else step
         if (self.fast_distance > 38 and now-self.fast_at < .175
                 and self.moved is not None and now-self.moved >= .086):
             self.fast_distance = 0.
-            return 'brake'
-        if self.name == 'brake' and now-self.entered < self.frames['brake']/FPS:
-            return 'brake'
+            return 'land' if self.direction in (2, 6) else 'brake'
+        if self.name in ('brake', 'land') and now-self.entered < self.frames[self.name]/FPS:
+            return self.name
+        if self.role and (self.role in ('wait', 'progress') or idle < 6 or now-self.role_at < 6):
+            return self.role
         return self._rest(idle)
 
-    def sample(self, now, x, y, held=False, secondary=False):
+    def sample(self, now, x, y, held=False, secondary=False, role=None):
         if self.last is not None and now-self.last[0] > .45:
             # Ignore jumps after suspend or a display reconfiguration.
             self.reset()
         if self.last is None:
             self.entered = self.active_at = now
-            self.moved = None
             self.ignore_buttons = held or secondary
             self.last = now, x, y
         stamp, prev_x, prev_y = self.last
@@ -163,23 +237,22 @@ class Motion:
         if dx or dy or held or self.pressed or secondary or self.secondary:
             self.active_at = now
         idle = now-self.active_at
+        if role != self.role:
+            self.role = role if role in NAMED and role in self.frames else None
+            self.role_at = now
         self._travel(dt, dx, dy, now)
         self._buttons(now, x, y, held, secondary)
         name = self._action(now, idle)
-        if self.response and self.response[0] == now:
+        if name != self.name or self.response and self.response[0] == now:
             self.entered = now
-        if name != self.name:
-            offset = 0
-            if name in WALK and self.name in WALK:
-                phase = (now-self.entered)*FPS/self.frames[self.name] % 1
-                offset = phase*self.frames[name]/FPS
-            self.entered = now-offset
-            self.name = name
         frame = int((now-self.entered)*FPS + 1e-8)
-        if name in ('joy', 'shy', 'brake'):
+        if name in STRIDES:
+            index = self._stride(name, dt)
+        elif name in ('joy', 'shy', 'brake', 'land'):
             index = min(frame, self.frames[name]-1)
         else:
             index = frame % self.frames[name]
+        self.name = name
         return Pose(name, index, name in DIRECTIONAL and self.facing_right, idle)
 
 
@@ -187,20 +260,43 @@ def clamp(value, a, b):
     return min(max(value, a), b)
 
 
+def ease(t):
+    t = clamp(t, 0., 1.)
+    return t*t*(3-2*t)
+
+
 class Position:
-    """Follow above the hotspot with a short tail and hysteresis near the edge."""
+    """Follow beside the pointer, hang under it during a tug, then ease back."""
 
-    def __init__(self):
+    def __init__(self, gap=8):
+        self.gap = gap
         self.last = None
-        self.on_right = True
+        self.on_right = self.below = True
+        self.hanging = False
+        self.slide_until = 0.
+        self.crossed = -1.
 
-    def place(self, now, x, y, size, bounds, panel=None):
+    def place(self, now, x, y, size, bounds, panel=None, pose='arrow'):
         sx, sy, width, height = bounds
         right = sx+width-size
         bottom = sy+height-size
         if right < sx or bottom < sy:
             return None
-        gap, hysteresis = 8, 18
+        gap, hysteresis = self.gap, 18
+        hanging = pose == 'tug' or (pose == 'land' and self.hanging)
+        if self.hanging != hanging:
+            self.slide_until = now+.25
+            self.hanging = hanging
+        sliding = now < self.slide_until
+        # Keep the landing exactly where the last suspended frame appeared,
+        # unless a monitor change or a moving pointer needs the space.
+        if self.last and hanging and pose == 'land':
+            _, px, py = self.last
+            if (sx <= px <= right and sy <= py <= bottom
+                    and (py >= y+gap or py+size <= y-gap)):
+                self.last = now, px, py
+                return round(px), round(py)
+
         old_side = self.on_right
         if self.on_right and x+gap > right:
             self.on_right = False
@@ -208,28 +304,64 @@ class Position:
             self.on_right = True
         if not self.on_right and x-size-gap < sx and x+gap <= right:
             self.on_right = True
-        ideal_x = x+gap if self.on_right else x-size-gap
-        ideal_y = y-size*.90
+        # Leave room for the strawberry tip. A 32 px pointer pairs well
+        # with the three smaller sizes and a 48 px one with the larger two.
+        clearance = max(gap+size//8, 18 if size < 64 else 12)
+        if size >= 80:
+            clearance = max(clearance, 20)
+        suspension = max(gap+round(size*5/32), 24 if size >= 80 else 18)
+        old_below = self.below
+        if self.below and y+suspension > bottom:
+            self.below = False
+        elif not self.below and y+suspension+hysteresis <= bottom:
+            self.below = True
+        if y-size-gap < sy and y+suspension <= bottom:
+            self.below = True
+        if self.last and self.below != old_below:
+            stamp, _, py = self.last
+            self.crossed = now if now-stamp < .09 and abs(py-y) < size*1.5 else -1.
+        side = x+gap if self.on_right else x-size-gap
+        ideal_x = x-size/2 if hanging else side
+        pad = suspension if hanging else clearance
+        ideal_y = y+pad if self.below else y-size-gap
         tx, ty = ideal_x, ideal_y
-        if self.last and old_side == self.on_right:
+        if self.last and (old_side == self.on_right or hanging):
             stamp, px, py = self.last
-            damping = exp(-max(0., now-stamp)/.038)
-            limit = size*.35
+            damping = exp(-max(0., now-stamp)/(.065 if sliding and not hanging else .038))
+            limit = size if sliding else size*(.20 if hanging else .35)
             tx += clamp((px-tx)*damping, -limit, limit)
             ty += clamp((py-ty)*damping, -limit, limit)
-        # Keep the whole image inside the active monitor and clear of the
-        # pointer. On unusually narrow outputs use vertical separation.
-        tx = max(tx, ideal_x) if self.on_right else min(tx, ideal_x)
-        tx, ty = round(clamp(tx, sx, right)), round(clamp(ty, sy, bottom))
+        # A short horizontal glide is safe under the pointer. Keep clear of
+        # its hotspot even on fast diagonals and very narrow displays.
+        if not hanging and not sliding:
+            tx = max(tx, ideal_x) if self.on_right else min(tx, ideal_x)
+        ty = max(ty, ideal_y) if self.below else min(ty, ideal_y)
+        # At the lower screen edge, swing to the side, cross beside the
+        # hotspot, then settle over it.
+        crossing = (now-self.crossed)/.28
+        if 0 <= crossing < 1:
+            phase = crossing
+            if hanging:
+                tx = ideal_x+(side-ideal_x)*ease(4*min(phase, 1-phase))
+                phase = 2*phase-.5
+            start_y = y-size-gap if self.below else y+pad
+            ty = start_y+(ideal_y-start_y)*ease(phase)
+        tx, ty = clamp(tx, sx, right), clamp(ty, sy, bottom)
         if tx-gap < x < tx+size+gap and ty-gap < y < ty+size+gap:
-            if y-size-gap >= sy:
+            if 0 <= crossing < 1 and sx <= side <= right:
+                tx = side
+            elif y-size-gap >= sy:
                 ty = y-size-gap
             elif y+gap <= bottom:
                 ty = y+gap
+            elif x+gap <= right:
+                tx = x+gap
+            elif x-size-gap >= sx:
+                tx = x-size-gap
             else:
                 return None
         # While using the controls, let the pet sit alongside the panel.
-        if panel:
+        if panel and not hanging:
             ax, ay, w, h = panel
             if ax <= x < ax+w and ay <= y < ay+h:
                 if ax+w+gap <= right:
@@ -237,4 +369,4 @@ class Position:
                 elif ax-gap-size >= sx:
                     tx = ax-gap-size
         self.last = now, tx, ty
-        return tx, ty
+        return round(tx), round(ty)

@@ -9,6 +9,10 @@
 
 typedef uint64_t Millis;
 
+typedef enum { SPEED_NORMAL, SPEED_RELAXED, SPEED_SENSITIVE } Sensitivity;
+typedef enum { HEADING_NONE, HORIZONTAL, DIAGONAL, VERTICAL } Heading;
+enum { NEAR_GAP, STANDARD_GAP, FAR_GAP };
+
 typedef struct {
     Millis now;
     int x, y;
@@ -17,22 +21,24 @@ typedef struct {
     Clip role;
     unsigned double_ms;
     int drag_radius, double_radius, padding;
+    Sensitivity sensitivity;
 } Input;
 
 typedef struct {
     bool ready, primary, secondary, dragging, ignore_buttons;
-    bool walking, running, right;
-    int x, y, start_x, start_y, tap_x, tap_y;
+    bool walking, running, right, down, tugging, event_right;
+    int x, y, start_x, start_y, tap_x, tap_y, event_x, event_y;
     unsigned taps;
-    double speed, turn, fast_distance;
+    double speed, turn, fast_distance, vx, vy, fraction;
     Millis at, active, moved, pressed, tapped, last_run;
-    Clip clip, event, role;
+    Heading heading;
+    Clip clip, event, role, held_role;
     Millis since, until;
 } Motion;
 
 typedef struct {
-    bool ready, left, above;
-    double x, y;
+    bool ready, left, above, hanging;
+    double x, y, weight;
     Millis at;
 } Follow;
 
@@ -40,14 +46,45 @@ static unsigned duration(Clip id) {
     return clips[id].frames * FRAME_MS;
 }
 
+static double bounded(double n, double low, double high) {
+    return fmax(low, fmin(high, n));
+}
+
+/* The bundled 32 px arrow projects about 18 px from its hotspot along
+ * each axis. Allow for the transparent margins of compact characters and
+ * for extra-large system cursors. Inputs and output are physical pixels. */
+static int tool_padding(double reach, int edge, double scale, unsigned preset) {
+    double gap = preset == NEAR_GAP ? 4 : preset == FAR_GAP ? 16 : 8;
+    double extra = reach - 18*scale + (64*scale - edge)*.20;
+    return (int)lround(gap*scale + fmax(0., extra));
+}
+
+static double speed_threshold(Sensitivity level) {
+    return level == SPEED_RELAXED ? 1.25 : level == SPEED_SENSITIVE ? .8 : 1.;
+}
+
 static void play_once(Motion *m, Clip id, Millis now) {
     m->event = m->clip = id;
     m->until = now + duration(id);
     m->since = now;
+    m->event_x = m->x;
+    m->event_y = m->y;
+    m->event_right = m->right;
+    m->fraction = 0;
 }
 
 static bool far_from(Input i, int x, int y, int radius) {
     return fabs((double)i.x - x) > radius || fabs((double)i.y - y) > radius;
+}
+
+static bool system_drag(Clip role) {
+    switch (role) {
+    case SNOW_TEXT: case SNOW_PRECISION: case SNOW_PEN: case SNOW_MOVE:
+    case SNOW_EW: case SNOW_NS: case SNOW_NWSE: case SNOW_NESW:
+    case SNOW_ZOOM_IN: case SNOW_ZOOM_OUT: case SNOW_COL: case SNOW_ROW:
+        return true;
+    default: return false;
+    }
 }
 
 static void buttons(Motion *m, Input i) {
@@ -59,16 +96,25 @@ static void buttons(Motion *m, Input i) {
         m->pressed = i.now;
         m->start_x = i.x;
         m->start_y = i.y;
-        m->dragging = false;
+        m->held_role = i.role;
+        m->dragging = m->tugging = false;
+        m->speed = m->turn = m->vx = m->vy = 0;
+        m->heading = HEADING_NONE;
+        m->walking = m->running = false;
         m->until = 0;
     }
-    if ((i.primary || m->primary) && far_from(i, m->start_x, m->start_y, i.drag_radius))
-        m->dragging = true;
+    if (i.primary || m->primary) {
+        if (far_from(i, m->start_x, m->start_y, i.drag_radius)) m->dragging = true;
+        if (system_drag(i.role)) m->held_role = i.role;
+        if (m->dragging && !system_drag(m->held_role) &&
+            (m->running || hypot((double)i.x - m->start_x, (double)i.y - m->start_y) >= 24*i.scale))
+            m->tugging = true;
+    }
     if (!i.primary && m->primary) {
         if (!m->dragging && i.now - m->pressed < 550) {
-            if (i.now - m->tapped > i.double_ms ||
+            if (m->pressed - m->tapped > i.double_ms ||
                 far_from(i, m->tap_x, m->tap_y, i.double_radius)) m->taps = 0;
-            m->tapped = i.now;
+            m->tapped = m->pressed;
             m->tap_x = i.x;
             m->tap_y = i.y;
             m->taps = (m->taps % 3) + 1;
@@ -76,8 +122,9 @@ static void buttons(Motion *m, Input i) {
                          m->taps == 2 ? SNOW_SHY : SNOW_DANCE, i.now);
         } else {
             m->taps = 0;
-            play_once(m, SNOW_PERSON, i.now);
+            play_once(m, m->tugging && !system_drag(m->held_role) ? SNOW_LAND : SNOW_PERSON, i.now);
         }
+        m->dragging = m->tugging = false;
     }
     if (i.secondary && !m->secondary) {
         m->taps = 0;
@@ -103,15 +150,41 @@ static Clip resting(Millis idle, Clip role) {
     return SNOW_NAP;
 }
 
+/* Half-width of an octant is 22.5 degrees. Keep the previous octant for
+ * an extra 5 degrees on either side of a boundary to reject small tremors. */
+static Heading sector(Heading prior, double x, double y) {
+    double ax = fabs(x), ay = fabs(y);
+    if (prior == HORIZONTAL && ay <= .52057*ax) return HORIZONTAL;
+    if (prior == VERTICAL && ax <= .52057*ay) return VERTICAL;
+    if (prior == DIAGONAL && ay >= .31530*ax && ax >= .31530*ay) return DIAGONAL;
+    if (ay <= .414214*ax) return HORIZONTAL;
+    if (ax <= .414214*ay) return VERTICAL;
+    return DIAGONAL;
+}
+
+static bool gait(Clip id) {
+    return id == SNOW_WALK || id == SNOW_RUN || id == SNOW_RISE ||
+           id == SNOW_DIVE || id == SNOW_CLIMB || id == SNOW_GLIDE;
+}
+
+static double smooth(double speed, double low, double high) {
+    double z = bounded((speed-low)/(high-low), 0., 1.);
+    return z*z*(3.-2.*z);
+}
+
+static double cadence(Clip id, double speed) {
+    if (id == SNOW_WALK) return .78 + .42*smooth(speed, 45, 560);
+    if (id == SNOW_RUN) return .90 + .36*smooth(speed, 445, 1650);
+    /* The same 16-frame vertical/diagonal action spans both gaits. */
+    return .78 + .23*smooth(speed, 45, 700) + .25*smooth(speed, 700, 1650);
+}
+
 static Clip choose(const Motion *m, Input i) {
     if (m->primary) {
         if (i.role == SNOW_UNAVAILABLE) return SNOW_NO_DROP;
         if (m->dragging) {
-            switch (i.role) {
-            case SNOW_TEXT: case SNOW_PRECISION: case SNOW_MOVE: case SNOW_EW:
-            case SNOW_NS: case SNOW_NWSE: case SNOW_NESW: return i.role;
-            default: return SNOW_GRABBING;
-            }
+            if (system_drag(m->held_role)) return m->held_role;
+            return m->tugging ? SNOW_TUG : SNOW_GRABBING;
         }
         /* A normal tap should go straight into the heart jump, without
          * flashing one frame of the long-press pose in between. */
@@ -119,8 +192,11 @@ static Clip choose(const Motion *m, Input i) {
     }
     if (m->secondary) return SNOW_CONTEXT;
     if (i.now < m->until) return m->event;
-    if (m->running) return SNOW_RUN;
-    if (m->walking) return SNOW_WALK;
+    if (m->walking) {
+        if (m->heading == VERTICAL) return m->down ? SNOW_DIVE : SNOW_RISE;
+        if (m->heading == DIAGONAL) return m->down ? SNOW_GLIDE : SNOW_CLIMB;
+        return m->running ? SNOW_RUN : SNOW_WALK;
+    }
     return resting(i.now - m->active, i.role);
 }
 
@@ -136,19 +212,28 @@ static void step(Motion *m, Input i) {
     }
     double dx = (i.x - (double)m->x) / i.scale, dy = (i.y - (double)m->y) / i.scale;
     double distance = hypot(dx, dy);
-    double ms = i.now > m->at ? (double)(i.now - m->at) : 1.;
+    double elapsed = (double)(i.now - m->at), ms = fmax(1., elapsed);
+    double decay = exp(-ms / 42.);
+    m->vx = m->vx * decay + dx;
+    m->vy = m->vy * decay + dy;
     if (distance > 0) {
         m->moved = m->active = i.now;
+        if (m->heading == HEADING_NONE || hypot(m->vx, m->vy) >= 1.5) {
+            m->heading = sector(m->heading, m->vx, m->vy);
+            m->down = m->vy > 0.;
+        }
         /* Reversals need a few pixels of travel to prevent a jittering face. */
-        if (m->turn * dx < 0) m->turn = 0;
-        m->turn += dx;
-        if (fabs(m->turn) >= 3) m->right = m->turn > 0;
+        if (m->heading != VERTICAL) {
+            if (m->turn * dx < 0) m->turn = 0;
+            m->turn += dx;
+            if (fabs(m->turn) >= 3) m->right = m->turn > 0;
+        }
     }
     m->x = i.x;
     m->y = i.y;
     m->at = i.now;
     double instant = fmin(3600., distance * 1000. / ms);
-    m->speed += (instant - m->speed) * (1. - exp(-ms / 42.));
+    m->speed += (instant - m->speed) * (1. - decay);
     bool stopped = i.now - m->moved >= 86;
     /* Keep the gait through the last few still samples. Otherwise a fast
      * stop inserts a single frame of walking right before the brake. */
@@ -156,9 +241,11 @@ static void step(Motion *m, Input i) {
         m->speed = 0;
         m->running = m->walking = false;
     } else if (distance > 0) {
-        m->running = m->speed > (m->running ? 445 : 700) ||
-                     (distance > 12 && instant > 1080);
+        double threshold = speed_threshold(i.sensitivity);
+        m->running = m->speed > (m->running ? 445 : 700) * threshold ||
+                     (distance > 12 && instant > 1080 * threshold);
         m->walking = m->running || m->speed > (m->walking ? 20 : 44);
+        if (!m->running && distance >= 2) m->fast_distance = 0;
     }
     if (m->running && distance > 0) {
         if (i.now - m->last_run > 175) m->fast_distance = 0;
@@ -167,26 +254,43 @@ static void step(Motion *m, Input i) {
     }
 
     buttons(m, i);
-    if (m->walking && distance > 0 &&
-        (m->event == SNOW_BRAKE || i.now - m->since > 180)) m->until = 0;
+    if (m->walking && distance > 0 && i.now < m->until) {
+        double moved = hypot((double)i.x-m->event_x, (double)i.y-m->event_y)/i.scale;
+        bool settling = m->event == SNOW_BRAKE || m->event == SNOW_LAND;
+        if (moved >= 32 || (moved >= 9 && i.now - m->since >= 90) ||
+            (settling && moved >= 3)) m->until = 0;
+    }
     if (stopped && m->fast_distance > 38 && i.now - m->last_run < 175 &&
         !m->primary && !m->secondary && i.now >= m->until) {
-        play_once(m, SNOW_BRAKE, i.now);
+        play_once(m, m->heading == VERTICAL ? SNOW_LAND : SNOW_BRAKE, i.now);
         m->fast_distance = 0;
+    }
+    if (stopped) {
+        m->heading = HEADING_NONE;
+        m->vx = m->vy = m->turn = 0.;
     }
     Clip next = choose(m, i);
     if (next != m->clip) {
-        /* Walk and run have different durations but identical footfall phase.
+        /* All directional gaits share a footfall phase.
          * Preserve subframe time, so accelerating mid-stride keeps the same
          * foot on the ground and easing off does not snap back to frame zero. */
         Millis offset = 0;
-        if ((m->clip == SNOW_WALK && next == SNOW_RUN) ||
-            (m->clip == SNOW_RUN && next == SNOW_WALK)) {
+        if (gait(m->clip) && gait(next)) {
             Millis cycle = duration(m->clip);
             offset = ((i.now - m->since) % cycle) * duration(next) / cycle;
         }
         m->clip = next;
         m->since = i.now > offset ? i.now - offset : 0;
+        m->fraction = 0;
+    } else if (gait(next) && m->walking && i.now >= m->until && !m->primary) {
+        /* Adjust integrated time, never multiply the entire elapsed time
+         * by a new rate. Retain fractional milliseconds between samples. */
+        double adjusted = (double)(i.now - m->since) +
+                          elapsed * (cadence(next, m->speed)-1.) + m->fraction;
+        Millis whole = (Millis)floor(fmax(0., adjusted));
+        Millis offset = whole % duration(next);
+        m->fraction = adjusted - (double)whole;
+        m->since = i.now >= offset ? i.now - offset : 0;
     }
 }
 
@@ -195,11 +299,9 @@ static unsigned frame_at(const Motion *m) {
 }
 
 static bool mirror(const Motion *m) {
-    return m->right && (m->clip == SNOW_WALK || m->clip == SNOW_RUN || m->clip == SNOW_BRAKE);
-}
-
-static double bounded(double n, double low, double high) {
-    return fmax(low, fmin(high, n));
+    if (m->clip == SNOW_BRAKE) return m->event_right;
+    return m->right && (m->clip == SNOW_WALK || m->clip == SNOW_RUN ||
+                        m->clip == SNOW_CLIMB || m->clip == SNOW_GLIDE || m->clip == SNOW_TUG);
 }
 
 /* Prefer the lower right of the hotspot. Flip before reaching an edge and
@@ -212,15 +314,46 @@ static double anchor(int p, int low, int high, int edge, int pad, bool *neg) {
     return bounded(n, low, high - edge);
 }
 
-static void follow(Follow *f, Input i, int edge, int left, int top, int right, int bottom) {
-    int pad = (int)fmax(lround(10 * i.scale), i.padding);
-    double x = anchor(i.x, left, right, edge, pad, &f->left);
-    double y = anchor(i.y, top, bottom, edge, pad, &f->above);
+static void follow(Follow *f, Input i, Clip clip, int edge, int left, int top, int right, int bottom) {
     double ms = (double)(i.now - f->at);
-    double blend = !f->ready || ms > 250 || hypot(f->x-x, f->y-y) > edge*3.5
-        ? 1. : 1. - exp(-ms/49.);
+    bool jump = !f->ready || ms > 250;
+    /* A tug settles beneath the pointer. Stay there for the landing, then
+     * glide back to the usual side. A vertical sprint also lands, but never
+     * hangs, so it keeps its regular offset throughout. */
+    f->hanging = clip == SNOW_TUG || (f->ready && f->hanging && clip == SNOW_LAND);
+    f->weight = jump ? (double)f->hanging :
+        bounded(f->weight + (f->hanging ? ms/115. : -ms/170.), 0., 1.);
+    double centered = smooth(f->weight, 0., 1.);
+    int pad = i.padding > 0 ? i.padding : (int)lround(10 * i.scale);
+    double x = anchor(i.x, left, right, edge, pad, &f->left);
+    x += centered * (bounded(i.x-edge*.5, left, right-edge) - x);
+    int drop = pad + (int)lround(10*i.scale*centered);
+    double y = anchor(i.y, top, bottom, edge, drop, &f->above);
+    double blend = jump || hypot(f->x-x, f->y-y) > edge*3.5
+        ? 1. : 1. - exp(-ms/(49.-8.*centered));
     f->x = bounded(f->x+(x-f->x)*blend, left, right-edge);
     f->y = bounded(f->y+(y-f->y)*blend, top, bottom-edge);
+    if (centered > 0.) {
+        /* Limit the trailing distance during very fast drags and leave the
+         * pointer tip accessible even when diving toward the bottom edge. */
+        double swing = edge*(1.25 - centered);
+        f->x = bounded(f->x, x-swing, x+swing);
+        f->y = bounded(f->y, y-swing, y+swing);
+        double slack = swing*(1.-centered) + 4*i.scale;
+        f->y = f->above ? fmin(f->y, y+slack) : fmax(f->y, y-slack);
+    }
+    /* A south-east flick can catch the trailing character. In that case
+     * move only the nearer axis clear, keeping the actual point exposed. */
+    double safe = fmin(pad, 2*i.scale);
+    if (i.x > f->x-safe && i.x < f->x+edge+safe &&
+        i.y > f->y-safe && i.y < f->y+edge+safe) {
+        double px = i.x + (f->left ? -edge-safe : safe);
+        double py = i.y + (f->above ? -edge-safe : safe);
+        bool xfits = px >= left && px <= right-edge;
+        bool yfits = py >= top && py <= bottom-edge;
+        if (xfits && (!yfits || fabs(px-f->x) <= fabs(py-f->y))) f->x = px;
+        else if (yfits) f->y = py;
+    }
     f->at = i.now;
     f->ready = true;
 }
