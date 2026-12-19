@@ -101,12 +101,11 @@ def measure(body, sticker, final, rgba, hot):
                              f'edge alpha body {body_edge}, with outline {sticker_edge}')
     if not symbol.any() or not char.any() or not coated.any():
         raise AssertionError('empty tool or companion')
-    if min(tool[y, x], final[y, x]) < 65 or coated[y, x]:
+    if min(tool[y, x], final[y, x]) < 128 or coated[y, x]:
         raise AssertionError(f'invalid hotspot {hot} with alpha {tool[y, x]}, {final[y, x]}')
-    # At 32 px some curved white strokes produce a fractional pixel in the
-    # outermost column. Report it, but fail for clipped or colored ink.
-    if int(rim(final).max()) == 255 or np.any(tool_edge[visible, :3] < 240):
-        raise AssertionError('opaque composite or colored tool ink at the canvas edge')
+    # Antialiasing may reach the outer column. The visible stroke must not.
+    if int(rim(final).max()) >= 128 or visible.any():
+        raise AssertionError('visible composite or tool outline at the canvas edge')
     ys, xs = np.nonzero(coated)
     margin = int(min(xs.min(), ys.min(), len(body)-1-max(xs.max(), ys.max())))
     rows, cols = np.nonzero(symbol)

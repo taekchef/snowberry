@@ -107,10 +107,13 @@ def star(x, y, s):
 
 
 class Symbol:
-    def __init__(self, compact=False, phase=0):
+    def __init__(self, compact=False, phase=0, *, isolated=False):
         self.thick = 2.98 if compact else 1.97
         self.halo = 4.19 if compact else 3.06
         self.small = compact
+        # The combined cursor gives the tool less than half a canvas. The
+        # separate strawberry pointer has its own full-size optical design.
+        self.paired_small = compact and not isolated
         self.phase = phase
         self.detail = 2.37 if compact else 1.84
 
@@ -127,7 +130,13 @@ class Symbol:
         # A full berry silhouette. The fruit itself points at the hotspot.
         d = ('M4.7 4.7 Q19.3 5.9 29.6 12.1 C40.2 18.7 38.5 26.3 31.6 32.8 '
              'C24.2 39.9 15.4 39.1 10.4 28.8 Q5.8 19.7 4.7 4.7 Z')
-        out = self.shape(d)
+        if self.paired_small:
+            # Inset only the outer white highlight by 0.2 design units.
+            # Leave the colored edge and hotspot exactly where they were.
+            white_tip = d.replace('4.7 4.7', '4.9 4.7')
+            out = line(white_tip, WHITE, self.thick+self.halo)+self.shape(d, halo=False)
+        else:
+            out = self.shape(d)
         if not self.small:
             out += line('M10.2 10 Q15 10.2 19.1 12.1', '#FFAFB5', 1.82)
         seeds = pip(14.2, 17.75, -41)+pip(23.75, 18.9, -41)+pip(16.75, 26.61, -41)
@@ -216,7 +225,7 @@ class Symbol:
             center = self.disc(24, 28, 3.6, LEAF)
         else:
             one = self.shape('M20.9 10A3.1 3.1 0 0 1 27.1 10V19.5Q24 22.7 20.9 19.5Z')
-            center = dot(24, 28, 1.61, INK, WHITE, .81)
+            center = dot(24, 28, 2.2 if self.paired_small else 1.61, INK, WHITE, .81)
         return ''.join(group(one, f'rotate({a} 24 28)') for a in (0, 90, 180, 270))+center
 
     def columns(self, row=False):
@@ -352,7 +361,7 @@ class Symbol:
 
 
 def svg(name, phase=0., compact=False, *, isolated=False):
-    body = Symbol(compact, phase).draw(name)
+    body = Symbol(compact, phase, isolated=isolated).draw(name)
     if not isolated:
         scale, x, y = position(name)
         body = group(body, f'translate({x} {y}) scale({scale})')
