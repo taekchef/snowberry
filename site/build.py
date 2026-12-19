@@ -213,6 +213,7 @@ def offline(out, target):
             '打开 studio.html 旋转模型、截取透明图片、调整角色与图标大小，导出适用于 Windows、macOS 或 Linux 的指针。\n'
             '离线 3D 工坊需要支持 WebGL 2 和 DecompressionStream 的浏览器。\n'
             '按 Esc 退出跟随。触摸屏可以在雪美身上滑动。\n\n'
+            '「复制试用链接」会保留服装、大小、间距和灵敏度。链接指向在线官网，不含本地文件路径。\n'
             '平台下载与 GitHub 链接需要联网。预览不会安装任何指针或后台程序。\n'
             '本项目为非官方同人作品，角色说明见 NOTICE.txt。\n',
             encoding='utf-8-sig',newline='\r\n')

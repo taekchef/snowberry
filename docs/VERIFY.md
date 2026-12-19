@@ -76,6 +76,9 @@ python tests/check_homepage.py build/homepage --cache build --build build
 python tests/site_motion.py --chrome /usr/bin/chromium
 npm install --prefix build/ui --ignore-scripts --no-save linkedom@0.18.12
 NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage
+NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage --shared
+NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage --shared --invalid
+NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage --shared --reduced
 ```
 
 第一项加 `--dist dist` 可核对三个平台的六个下载包与源码包的校验值。第二项使用合成图测试变速、转向、点按、镜像同帧、暂停和慢加载。第三、四项是可选的界面逻辑测试，使用 Node.js 22.7 以上版本，在离线 DOM 中点击 96 种动作和服装组合、试用每个尺寸和落点。可把最后一个参数换为解压出的离线预览目录复测。

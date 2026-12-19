@@ -59,6 +59,14 @@ Object.assign(globalThis,{document,window,matchMedia,Image:LocalImage,requestAni
 Object.defineProperty(globalThis,'navigator',{value:{platform:'Win32',userAgent:'Win32'},configurable:true});
 const load=file=>import(pathToFileURL(join(dir,file)));
 const offline=existsSync(join(dir,'snowberry.js'));
+const shared=process.argv.includes('--shared');
+const invalid=process.argv.includes('--invalid');
+const reduced=process.argv.includes('--reduced');
+const trial=invalid?'follow=1&outfit=unknown&size=10000&gap=-8&threshold=NaN':
+  'follow=1&outfit=daisy&size=48&gap=4&threshold=0.8';
+const siteBase=offline?'file:///user/example/folder/index.html':'https://example.org/cursors/';
+globalThis.location=new URL(siteBase+'?ignored=one'+(shared?'&'+trial:'')+'#private');
+if(reduced)matchMedia('(prefers-reduced-motion: reduce)').matches=true;
 const catalog=offline
   ? JSON.parse(readFileSync(join(dir,'snowberry.js'),'utf8').match(/^const clips = (.*);$/m)[1])
   : (await load('media/actions.js')).default;
@@ -68,6 +76,15 @@ if(offline){
   runInThisContext(readFileSync(join(dir,'snowberry.js'),'utf8'));
 }else await load('app.js');
 await flush();
+if(shared) {
+  assert.equal(document.documentElement.classList.contains('following'),!reduced);
+  assert.equal(query('[data-outfit][aria-pressed=true]').dataset.outfit,invalid?'berry':'daisy');
+  assert.equal($('current-size').textContent,invalid?'64 px':'48 px');
+  assert.equal(query('#fit [data-gap][aria-pressed=true]').dataset.gap,invalid?'8':'4');
+  assert.equal(query('#fit [data-threshold][aria-pressed=true]').dataset.threshold,invalid?'1':'0.8');
+  console.log('OK: shared settings', {offline,invalid,reduced});
+  process.exit(0);
+}
 assert.equal(all('.postcard').length,6);
 assert.equal($('toast').hidden,true);
 assert.equal(query('[data-outfit][aria-pressed=true]').dataset.outfit,'berry');
@@ -115,7 +132,22 @@ for (const [control, values] of [['size',[40,48,64,80,96]],['gap',[4,8,16]],['th
     if (control==='size') assert.equal($('current-size').textContent,value+' px');
   }
 }
+let copied, selected=false;
+navigator.clipboard={writeText:async value=>{copied=value;}};
+click('#fit-share');
+await flush();
+assert.equal(copied,(offline?'https://snowberry-cursors.changfenhuang.chatgpt.site/':siteBase)
+  +'?follow=1&outfit=daisy&size=96&gap=16&threshold=0.8');
+assert.equal(query('#fit-share span').textContent,'链接已复制');
+assert($('fit-url').hidden);
+delete navigator.clipboard;
+$('fit-url').select=()=>{selected=true;};
+click('#fit-share');
+await flush();
+assert(selected && !$('fit-url').hidden);
+assert.equal($('fit-url').value,copied);
 click('#fit-reset');
+assert($('fit-url').hidden);
 assert.equal($('current-size').textContent,'64 px');
 assert.equal(query('#fit [data-gap][aria-pressed="true"]').dataset.gap,'8');
 assert.equal(query('#fit [data-threshold][aria-pressed="true"]').dataset.threshold,'1');

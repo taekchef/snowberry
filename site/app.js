@@ -210,6 +210,8 @@ function modal(id){
   coordinate();
 }
 function updateFit() {
+  $('fit-url').hidden=true;
+  $('fit-share').querySelector('span').textContent='复制试用链接';
   root.style.setProperty('--pet-edge',tuning.size+'px');
   root.style.setProperty('--pet-gap',tuning.gap+'px');
   $('current-size').textContent=tuning.size+' px';
@@ -223,16 +225,46 @@ function updateFit() {
 }
 for(const key of Object.keys(defaults)){
   for(const button of all('#fit [data-'+key+']')){
+    if (deepLink.get(key)===button.dataset[key]) tuning[key]=Number(button.dataset[key]);
     button.onclick=()=>{tuning[key]=Number(button.dataset[key]);updateFit();};
   }
 }
 $('tune').onclick=()=>{
+  updateFit();
   modal('fit');
   fitting=createMascot($('fit-pet'),{source:petSrc,outfit,autoIdle:false,enabled:animated,initial:'arrow',onError:fail});
   fitting.play('arrow',{loop:true});
 };
 $('fit-reset').onclick=()=>{Object.assign(tuning,defaults);updateFit();};
 $('fit-done').onclick=()=>$('fit').close();
+function trialLink(){
+  // Never copy a local file path, an incoming query string or a fragment.
+  const here=globalThis.location;
+  const publicImage=document.querySelector('meta[property="og:image"]').getAttribute('content');
+  const url=here?.protocol==='https:' ? new URL(here.origin) : new URL('/',publicImage);
+  if (here?.protocol==='https:') url.pathname=here.pathname;
+  url.searchParams.set('follow','1');
+  url.searchParams.set('outfit',outfit);
+  for (const key of Object.keys(defaults)) url.searchParams.set(key,String(tuning[key]));
+  return url.href;
+}
+$('fit-share').onclick=async()=>{
+  const link=trialLink(), label=$('fit-share').querySelector('span');
+  let copied=false;
+  try {
+    await navigator.clipboard.writeText(link);
+    copied=true;
+  } catch { /* Some browsers block the clipboard for local files. */ }
+  if (!$('fit').open || trialLink()!==link)return;
+  const field=$('fit-url');
+  field.hidden=copied;
+  label.textContent=copied?'链接已复制':'手动复制链接';
+  if (!copied) {
+    field.value=link;
+    field.focus();
+    field.select();
+  }
+};
 updateFit();
 const recording=$('recording');
 const video=recording.querySelector('video');
@@ -464,3 +496,4 @@ for(const [id,title] of [['run','快步跑'],['tug','悬空踢腿'],['joy','送�
 }
 const requestedClip=deepLink.get('clip');
 if(Object.hasOwn(byId,requestedClip))album(requestedClip);
+else if (deepLink.get('follow')==='1' && animated) follow(true);

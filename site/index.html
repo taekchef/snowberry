@@ -29,6 +29,7 @@
     <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></symbol>
     <symbol id="cursor" viewBox="0 0 24 24"><path d="m4 5 4.3 14.1a.63.63 0 0 0 1.17.05l2.02-5.12a2.11 2.11 0 0 1 1.13-1.12l5.21-2.1a.6.6 0 0 0-.07-1.12L4 5Zm8-3.5v2.6M19.6 3l-2 2M6.8 1.9l.8 1.3M14.6 15l5 5"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="chain" viewBox="0 0 24 24"><path d="m10 8 3-3a4.25 4.25 0 0 1 6 6l-3 3m-2 2-3 3a4.25 4.25 0 1 1-6-6l3-3m1 5 6-6"/></symbol>
     <symbol id="rotate-icon" viewBox="0 0 24 24"><path d="M5 8.7C6.9 7.6 9.4 7 12.1 7 17.7 7 22 9.2 22 12s-4.3 5-9.9 5S2 14.7 2 12m2.4-8L4 9.1l5.2.8"/></symbol>
     <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
     <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="m7 5 12 7-12 7Z"/></symbol>
@@ -118,7 +119,11 @@
       <div class="sample-pair"><img src="media/tools/arrow.png" alt="" width="32" height="32"><canvas width="128" height="128" id="fit-pet"></canvas></div>
     </div>
     <div class="sizing">
-      <h3>雪美大小 <small>像素</small></h3>
+      <div class="size-row">
+        <h3>雪美大小 <small>像素</small></h3>
+        <button id="fit-share"><svg class="icon" aria-hidden="true"><use href="#chain"/></svg><span aria-live="polite">复制试用链接</span></button>
+      </div>
+      <input id="fit-url" type="text" readonly hidden aria-label="试用链接，选中后可手动复制">
       <div role="group" aria-label="雪美大小">
         <button data-size="40">40</button><button data-size="48">48</button><button data-size="64">64</button><button data-size="80">80</button><button data-size="96">96</button>
       </div>
