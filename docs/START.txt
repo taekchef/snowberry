@@ -21,6 +21,7 @@ Snowberry · 雪美的草莓指针
   在动作图鉴的“指针状态”里选像素尺寸，移动鼠标，在深浅背景上试用实际指针。
   打开总目录的 index.html 浏览离线工作室，可切换服装、逐帧查看、制作自己的指针组合。
   打开 Snowberry-3D.html 可单独使用三维工坊。打开 .blend 查看全部 48 个动作标记。
+  Snowberry-WebP.zip 包含两套装扮共 96 段透明动画，解压后可在浏览器里单独播放。
   Snowberry-Maker.html 可把你自己的透明图像制作成 Windows、macOS 或 Linux 指针。
   Snowberry-CursorKit.zip 是独立工具包。
 

@@ -69,7 +69,9 @@ def verify(root,renders):
         if (root/'Snowberry-WebP.zip').is_file():
             with ZipFile(root/'Snowberry-WebP.zip') as loops:
                 validate_names(loops,'Snowberry-WebP')
-                assert len(loops.namelist())==65
+                assert len(loops.namelist())==97
+                assert z.read('Snowberry/Snowberry-WebP.zip')==(root/'Snowberry-WebP.zip').read_bytes()
+                reactions=json.loads((Path(__file__).resolve().parents[1]/'art/reactions.json').read_text('utf-8'))
                 for name in ['berry','daisy']:
                     tag=name.capitalize()
                     bundle=[loops.read(f) for f in loops.namelist()
@@ -77,6 +79,18 @@ def verify(root,renders):
                     web=[site.read(f) for f in site.namelist()
                          if f.startswith('Snowberry-Studio/media/'+name+'/loops/') and f.endswith('.webp')]
                     assert len(bundle)==len(web)==32 and sorted(web)==sorted(bundle)
+                    takes=sorted(f for f in loops.namelist() if f.startswith('Snowberry-WebP/跟随动作/'+tag+' '))
+                    assert len(takes)==len(reactions)==16
+                    for file,clip in zip(takes,reactions):
+                        assert file.endswith(clip['action']+'.webp')
+                        with Image.open(BytesIO(loops.read(file))) as im:
+                            assert im.size==(256,256) and im.mode=='RGBA' and im.info['loop']==0
+                            duration=0
+                            for i in range(im.n_frames):
+                                im.seek(i)
+                                assert im.getchannel('A').getextrema()==(0,255)
+                                duration+=im.info['duration']
+                            assert duration==50*clip['frames']
         for data in ['Snowberry-Berry.zip','Snowberry-Daisy.zip','Snowberry-CursorKit.zip',
                      'Snowberry-Source.zip','Snowberry.blend','Snowberry-Daisy.blend',
                      'Snowberry.glb','Snowberry-Daisy.glb','Snowberry-3D.html',

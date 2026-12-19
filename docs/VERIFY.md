@@ -98,6 +98,7 @@ node tests/pointer_edges.mjs
 python src/flight_reel.py
 node tests/fit_path.mjs
 python src/fit_guide.py
+python src/release.py webp
 python make.py film portrait showcase
 ```
 

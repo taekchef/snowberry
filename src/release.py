@@ -90,8 +90,32 @@ def bundle_cache(tmp,cache,dist):
     zip_checked(stash,dist/'Snowberry-Renders.zip','Snowberry-Renders')
 
 
-def bundle_loops(tmp,build,dist):
+def reaction_loop(source, state, dest):
+    """Encode each body-only take at 20 fps and check the decoded pixels."""
+    from PIL import Image
+    from compose import shrink
+    frames = []
+    for i in range(state['frames']):
+        with Image.open(source/state['id']/f'{i:03}.png') as img:
+            frames.append(shrink(img,256))
+    frames[0].save(dest,format='WEBP',save_all=True,append_images=frames[1:],
+                   duration=50,loop=0,background=(0,0,0,0),lossless=True,method=3)
+    with Image.open(dest) as animation:
+        source_index=0
+        for i in range(animation.n_frames):
+            animation.seek(i)
+            pixels=animation.convert('RGBa').tobytes()
+            repeat,remainder=divmod(animation.info['duration'],50)
+            assert repeat>0 and remainder==0
+            for _ in range(repeat):
+                assert pixels==frames[source_index].convert('RGBa').tobytes(),(state['id'],i)
+                source_index+=1
+        assert source_index==len(frames)
+
+
+def bundle_loops(tmp,build,dist,cache):
     folder=tmp/'animations'
+    reactions=json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
     for outfit,tag in [('berry','Berry 草莓装'),('daisy','Daisy 雏菊毛衣')]:
         output=folder/tag
         output.mkdir(parents=True)
@@ -101,9 +125,17 @@ def bundle_loops(tmp,build,dist):
                 raise ValueError('Use a Windows-compatible label')
             media=build/'studio'/'media'/outfit/'loops'
             shutil.copyfile(media/(state['id']+'.webp'),output/name)
+        follow=folder/'跟随动作'/tag
+        follow.mkdir(parents=True)
+        for i,state in enumerate(reactions,1):
+            name=f"{i:02} {state['name']} - {state['action']}.webp"
+            reaction_loop(cache/outfit/'reactions',state,follow/name)
     note=('Snowberry  ·  雪美的草莓指针\r\n\r\n'
-          '两套服装各有 32 款透明 WebP 动画。每张 192 × 192 像素，以每秒 20 帧循环播放。\r\n'
-          '拖入 Edge、Chrome 等浏览器可以播放。安装指针请使用 Windows 包内的 ANI 或 CUR。\r\n\r\n')
+          '共 96 段透明 WebP，按每秒 20 帧的原始速度循环播放。\r\n'
+          '两套服装各有 32 款指针动画，尺寸为 192 × 192 像素。\r\n'
+          '「跟随动作」另含每套 16 段纯角色动画，尺寸为 256 × 256 像素。\r\n'
+          '急停和害羞各有两帧相同的姿势，WebP 会合并为 100 毫秒的停顿。提取帧时请保留每帧时长。\r\n'
+          '拖入浏览器播放。要按移动和点击触发动作，请使用跟随程序或官网。\r\n\r\n')
     note+=(ROOT/'art/NOTICE.txt').read_text(encoding='utf8').replace('\n','\r\n')
     (folder/'先读我.txt').write_bytes(note.encode('utf-8-sig'))
     zip_checked(folder,dist/'Snowberry-WebP.zip','Snowberry-WebP')
@@ -124,7 +156,7 @@ def bundle_all(tmp,build,dist):
     for name in ('Snowberry-Grid.gif','Snowberry-Grid.mp4','Snowberry-Motion.mp4',
                  'Snowberry-Preview.zip','Snowberry-X11.mp4','Snowberry-Wine.mp4',
                  'Snowberry-Flight.mp4','Snowberry-Wine-Flight.mp4','Snowberry-Reactions.webp',
-                 'Snowberry-Fit.png','Snowberry-Fit.webp',
+                 'Snowberry-Fit.png','Snowberry-Fit.webp','Snowberry-WebP.zip',
                  'Snowberry-Linux.tar.gz','Snowberry-macOS.zip',
                  'Snowberry-Companion-Windows.zip','Snowberry-Companion-macOS.zip',
                  'Snowberry-Companion-Linux.tar.gz',
@@ -167,7 +199,7 @@ if __name__=='__main__':
             zip_checked(build/'studio',dist/'Snowberry-Studio.zip','Snowberry-Studio')
         if 'album' in a.targets:
             zip_checked(dist/'Snowberry-Album',dist/'Snowberry-Album.zip','Snowberry-Album')
-        if 'webp' in a.targets: bundle_loops(tmp,build,dist)
+        if 'webp' in a.targets: bundle_loops(tmp,build,dist,(a.cache or build).resolve())
         if 'renders' in a.targets: bundle_cache(tmp,(a.cache or build).resolve(),dist)
         if 'complete' in a.targets: bundle_all(tmp,build,dist)
     if 'sums' in a.targets: checksums(dist)
