@@ -18,6 +18,12 @@ assert scene.render.fps == 20
 assert len(bpy.data.actions) > 30
 assert not any(image.filepath for image in bpy.data.images if image.source == 'FILE')
 assert not any(text.use_module for text in bpy.data.texts)
+assert scene.render.filepath == '//frames/'
+for screen in bpy.data.screens:
+    for area in screen.areas:
+        for view in area.spaces:
+            if view.type=='FILE_BROWSER' and view.params:
+                assert view.params.directory in (b'//',b''), view.params.directory
 markers = {m.frame: m.name for m in scene.timeline_markers}
 root = bpy.data.objects['雪美 · Flurry']
 head = bpy.data.objects['CTRL · head']

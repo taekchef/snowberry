@@ -78,6 +78,13 @@ def organize(scene, model, rig, states):
         frame = end+1
     for screen in bpy.data.screens:
         for area in screen.areas:
+            # Blender stores the entire fixed-size file-browser directory buffer
+            # in a .blend, even the trailing bytes after a shorter replacement.
+            # Open the project folder, with no path back to the builder's home.
+            for view in area.spaces:
+                if view.type == 'FILE_BROWSER' and view.params:
+                    view.params.directory = b'/' * 1023
+                    view.params.directory = b'//'
             if area.type == 'VIEW_3D':
                 space = area.spaces.active
                 space.overlay.show_overlays = False
