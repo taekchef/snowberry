@@ -219,7 +219,7 @@
       const {tool,clip,base,packet,planes}=current;
       if (motion && !$('progress').open) phase=Math.floor(Math.max(0,t-start)*fps/1000)%clip.frames;
       if (phase!==last) {
-        cursor.compose(large,base[phase],tool,phase/clip.frames);
+        cursor.compose(large,base[phase],tool,phase/clip.frames,current.scale);
         if (packet) packet.draw($('tiny'),pix,phase);
         else tiny.putImageData(planes[phase][sizes.indexOf(pix)],0,0);
         if (!trial.hidden) copyPointer();
@@ -253,7 +253,8 @@
         sequence(row,cursor,stale),clip===tool?native.get(tool,outfit):null
       ]);
       if (stale()) return;
-      current={...row,base,packet,planes:packet?null:cursor.sizesFor(base,tool)};
+      const scale=cursor.layout(base,tool);
+      current={...row,base,packet,scale,planes:packet?null:cursor.sizesFor(base,tool,scale)};
       $('one-ani').disabled=$('one-cur').disabled=false;
       phase=0;last=-1;
       start=performance.now();

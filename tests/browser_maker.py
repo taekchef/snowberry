@@ -8,13 +8,61 @@ from playwright.sync_api import sync_playwright,expect
 import resvg_py
 
 from validate import check_cur,check_animation
+from check_workshop_files import cross_check
 
 ROOT=Path(__file__).resolve().parents[1]
+
+
+def fit_check(page):
+    # A tall rectangle intentionally fills all four corners of the allowed
+    # silhouette. Include a very narrow pose in the same sequence so a
+    # per-frame resize or a bad union would be obvious.
+    result=page.evaluate("""async()=>{
+      const {compositor,states}=Snowberry, c=compositor.create();
+      const base=await c.render({
+        clip:{frames:2},progress(){},source:async()=>async(ctx,i,n)=>{
+          ctx.clearRect(0,0,n,n);
+          ctx.fillStyle='#335172';
+          const w=n*(i?.54:.18);
+          ctx.fillRect((n-w)/2,n*.06,w,n*.88);
+        },
+      });
+      const n=compositor.size, blank=new ImageData(n,n);
+      const layer=new OffscreenCanvas(n,n).getContext('2d',{willReadFrequently:true});
+      let smallest=n,minFit=1,combos=0;
+      for(const tool of states){
+        const plan=c.layout(base,tool);
+        minFit=Math.min(minFit,plan.fit);
+        const ticks=['wait','progress'].includes(tool.id)?48:1;
+        for(const glyph of [.8,.9,1]){
+          let end=0;
+          for(let i=0;i<ticks;i++){
+            c.compose(layer,blank,tool,i/ticks,{...plan,glyph});
+            const data=layer.getImageData(0,0,n,n).data;
+            for(let j=3;j<data.length;j+=4)if(data[j]>=128)end=Math.max(end,(j>>2)%n);
+          }
+          for(const figure of [.76,.86,1]){
+            c.compose(layer,base[1],tool,0,{...plan,figure,glyph});
+            const mask=layer.getImageData(0,0,n,n).data;
+            let start=n;
+            for(let y=0;y<n;y++)for(let x=end+1;x<n;x++){
+              if(mask[4*(y*n+x)+3]>=128){start=Math.min(start,x);break;}
+            }
+            smallest=Math.min(smallest,start-end-1);
+            combos++;
+          }
+        }
+      }
+      return {smallest,minFit,combos};
+    }""")
+    assert result['combos']==32*9 and result['smallest']>=6 and result['minFit']>=.78,result
+    print('Cursor layout with a wide subject:',result)
 
 
 def check(page,folder,small):
     expect(page.locator('[data-symbol]')).to_have_count(32)
     expect(page.locator('#motion-file')).to_be_enabled(timeout=25000)
+    if not small:fit_check(page)
     info=page.evaluate("() => ({states: Snowberry.states,sizes: Snowberry.sizes})")
     states={s['id']:s for s in info['states']}
     sizes=info['sizes']
@@ -47,6 +95,17 @@ def check(page,folder,small):
         expect(page.locator('#motion-file')).to_be_disabled()
         save('still',folder/'single.cur')
         check_cur((folder/'single.cur').read_bytes(),states['link'],sizes)
+        unique=set()
+        for figure in ['0.76','0.86','1']:
+            page.locator('#figure-scale').select_option(figure)
+            for glyph in ['0.8','0.9','1']:
+                page.locator('#glyph-scale').select_option(glyph)
+                save('still',folder/'scaled.cur')
+                data=(folder/'scaled.cur').read_bytes()
+                check_cur(data,states['link'],sizes)
+                unique.add(data)
+        assert len(unique)==9
+        assert (folder/'scaled.cur').read_bytes()==(folder/'single.cur').read_bytes()
         page.locator('#files').set_input_files(files)
         expect(page.locator('#make-spec')).to_contain_text('5 张 · test1.png')
         expect(page.locator('#source-note')).to_contain_text('test10.png')
@@ -63,17 +122,26 @@ def check(page,folder,small):
         save('motion',folder/'picked.ani')
         assert (folder/'first.cur').read_bytes()!=(folder/'picked.cur').read_bytes()
         check_animation(folder/'picked.ani',dict(states['link'],frames=5),sizes,folder/'picked.cur',10)
+        page.locator('#figure-scale').select_option('0.86')
+        page.locator('#glyph-scale').select_option('0.9')
+        save('motion',folder/'scaled.ani')
+        save('still',folder/'scaled.cur')
+        check_animation(folder/'scaled.ani',dict(states['link'],frames=5),sizes,folder/'scaled.cur',10)
+        assert (folder/'scaled.ani').read_bytes()!=(folder/'picked.ani').read_bytes()
+        cross_check(page,'link',folder/'scaled.ani',folder/'scaled.cur')
         page.locator('#files').set_input_files(dict(name='bad.png',mimeType='image/png',buffer=b'bad'))
         expect(page.locator('#make-state')).to_contain_text('图片损坏')
         expect(page.locator('#still-file')).to_be_disabled()
         page.locator('#reset').click()
         expect(page.locator('#motion-file')).to_be_enabled(timeout=25000)
         assert page.locator('#pick').input_value()=='arrow'
+        assert page.locator('#figure-scale').input_value()==page.locator('#glyph-scale').input_value()=='1'
         for group in ('animated','static'): (folder/group).mkdir(exist_ok=True)
         save('motion',folder/'animated/arrow.ani')
         save('still',folder/'static/arrow.cur')
         state=dict(states['arrow'],frames=40)
         check_animation(folder/'animated/arrow.ani',state,sizes,folder/'static/arrow.cur',20)
+        cross_check(page,'arrow',folder/'animated/arrow.ani',folder/'static/arrow.cur')
         (folder/'catalog.json').write_text(json.dumps(dict(states=[state],fps=20,sizes=sizes)),encoding='utf-8')
 
 

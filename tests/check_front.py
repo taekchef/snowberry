@@ -2,10 +2,12 @@
 import argparse
 from base64 import b64decode
 import gzip
+from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
 import re
+import struct
 from PIL import Image
 
 
@@ -38,8 +40,25 @@ def verify(site,models,standalone):
     media=site/'media'
     info=(media/'data.js').read_text(encoding='utf-8')
     assert info.startswith('window.Snowberry = ') and info.endswith(';\n')
-    states=json.loads(info.split(' = ',1)[1][:-2])['states']
-    assert len(states)==32
+    catalog=json.loads(info.split(' = ',1)[1][:-2])
+    states=catalog['states']
+    assert len(states)==32 and 'reactions' not in catalog
+    assert set(catalog['anchors'])=={s['id'] for s in states}
+    assert catalog['columns']==8 and catalog['fps']==20
+    for state in states:
+        anchor=catalog['anchors'][state['id']]
+        for size in catalog['sizes']:
+            assert [int(v*size/100) for v in anchor]==state['hotspots'][str(size)]
+    extra=(media/'reactions.js').read_text(encoding='utf-8')
+    prefix='window.Snowberry.reactions='
+    assert extra.startswith(prefix) and extra.endswith(';\n')
+    reactions=json.loads(extra[len(prefix):-2])
+    source=Path(__file__).resolve().parents[1]/'art/reactions.json'
+    assert reactions==json.loads(source.read_text(encoding='utf-8'))
+    clips=states+reactions
+    assert len(clips)==len({s['id'] for s in clips})==48
+    assert sum(s['frames'] for s in clips)==1856
+    assert 'src="media/reactions.js"' in (site/'model.html').read_text(encoding='utf-8')
     raw=payload(media/'tools.js','window.Snowberry.toolAtlas="data:image/webp;base64,','";\n')
     sheet(raw,192,128,strict=False)
     n=0
@@ -47,18 +66,35 @@ def verify(site,models,standalone):
         html=standalone.read_text(encoding='utf-8')
         assert not re.search(r'<(?:link|script|img)\b[^>]*(?:src|href)="(?!data:)',html,re.I)
         assert (media/'tools.js').read_text(encoding='ascii') in html
+        assert extra in html and info in html
         from base64 import b64encode
     for key in ('berry','daisy'):
         root=media/key
         data=payload(root/'scene.js',f'window.Snowberry.modelData("{key}","')
-        assert gzip.decompress(data)==(models/key/'Snowberry.glb').read_bytes()
+        glb=gzip.decompress(data)
+        assert glb==(models/key/'Snowberry.glb').read_bytes()
+        length,kind=struct.unpack_from('<I4s',glb,12)
+        assert glb[:4]==b'glTF' and kind==b'JSON'
+        doc=json.loads(glb[20:20+length])
+        assert doc['extras']['outfit']==key and doc['extras']['fps']==catalog['fps']
+        assert len(doc['animations'])==len(clips)
+        for anim,clip in zip(doc['animations'],clips):
+            assert anim['name']==clip['id']
+            meta=anim['extras']
+            assert meta['frames']==clip['frames'] and meta['label']==clip['action'],clip
+            assert meta['loop']==clip.get('loop',True),clip
         moves=(root/'moves.webp').read_bytes()
         sheet(moves,192,len(states))
+        poses=(root/'poses.webp').read_bytes()
+        sheet(poses,192,len(clips))
+        with Image.open(BytesIO(moves)) as mixer, Image.open(BytesIO(poses)) as viewer:
+            assert mixer.getchannel('A').tobytes()==viewer.crop((0,0,*mixer.size)).getchannel('A').tobytes()
         if standalone:
-            for body in (data,moves):
+            for body in (data,poses):
                 assert b64encode(body).decode('ascii') in html,key
-        files={s['id']+'.js' for s in states}
+        files={s['id']+'.js' for s in clips}
         assert {p.name for p in (root/'front').glob('*.js')}==files
+        assert {p.stem for p in (root/'loops').glob('*.webp')}=={s['id'] for s in states}
         for state in states:
             key_id=state['id']
             with Image.open(root/'loops'/(key_id+'.webp')) as loop:
@@ -69,14 +105,20 @@ def verify(site,models,standalone):
                     loop.load()
                     assert (loop.info['duration'],loop.info['timestamp'])==(50,50*i),(key_id,i)
                     assert loop.getchannel('A').getextrema()==(0,255),(key_id,i)
+        seen={}
+        for state in clips:
+            key_id=state['id']
             p=root/'front'/(key_id+'.js')
             encoded=payload(p,f'window.Snowberry.front.add("{key}/{key_id}","')
+            digest=sha256(encoded).digest()
+            assert digest not in seen,('Duplicate front animation',key,seen[digest],key_id)
+            seen[digest]=key_id
             try:
                 n+=sheet(encoded,240,state['frames'])
             except AssertionError as exc:
                 raise AssertionError((p,exc)) from exc
-    assert n==2720
-    print(f'OK: 2 models, 64 thumbnails, 64 animated WebPs, {n} Cycles frames and 128 tool cells decoded.')
+    assert n==3712
+    print(f'OK: 2 models, 96 viewer thumbnails, 64 cursor loops, {n} Cycles frames and 128 tool cells.')
 
 
 if __name__=='__main__':

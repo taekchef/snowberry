@@ -14,6 +14,7 @@ from icons import svg
 COLUMNS = 8
 CARD = 256
 HERO = 480
+FRONT = 240
 ROTATION = 48
 REPRESENTATIVE = {
     'arrow': .031, 'link': .435, 'text': .22, 'precision': .43, 'move': .205, 'wait': .316,
@@ -45,19 +46,45 @@ def transparent_loop(frames, path):
         assert result.n_frames==len(frames),path
 
 
+def front_sheet(count):
+    return Image.new('RGBA',(COLUMNS*FRONT,math.ceil(count/COLUMNS)*FRONT))
+
+
+def front_frame(sheet,image,i):
+    sheet.paste(image.resize((FRONT,FRONT),RESAMPLE),((i%COLUMNS)*FRONT,(i//COLUMNS)*FRONT))
+
+
+def save_front(sheet,dest,wardrobe,key):
+    # A script and data URL keep the canvas readable on opaque file:// origins.
+    with BytesIO() as out:
+        sheet.save(out,format='WEBP',quality=90,method=4)
+        payload=base64.b64encode(out.getvalue()).decode('ascii')
+    (dest/'front').mkdir(parents=True,exist_ok=True)
+    (dest/'front'/(key+'.js')).write_text(
+        f'window.Snowberry.front.add("{wardrobe}/{key}","{payload}");\n',encoding='ascii')
+
+
+def reaction_front(source,dest,clip,wardrobe):
+    """The extra companion actions have no cursor tool of their own."""
+    flat=front_sheet(clip['frames'])
+    for i in range(clip['frames']):
+        with Image.open(source/clip['id']/f'{i:03}.png') as im:
+            front_frame(flat,im,i)
+    save_front(flat,dest,wardrobe,clip['id'])
+
+
 def single(source, dest, state, wardrobe=''):
     key = state['id']
     n = state['frames']
     hero, frames = [], []
     if wardrobe:
-        side=240
-        flat=Image.new('RGBA',(side*COLUMNS,side*math.ceil(n/COLUMNS)))
+        flat=front_sheet(n)
     for i in range(n):
         with Image.open(source/key/f'{i:03}.png') as im:
             if key == 'arrow':
                 hero.append(im.resize((HERO, HERO), RESAMPLE))
             if wardrobe:
-                flat.paste(im.resize((side,side),RESAMPLE),((i%COLUMNS)*side,(i//COLUMNS)*side))
+                front_frame(flat,im,i)
             combined = compose(key, i/n, im)
             frames.append(shrink(combined, CARD))
     still = int(n*REPRESENTATIVE.get(key, 0))
@@ -65,13 +92,7 @@ def single(source, dest, state, wardrobe=''):
     atlas(frames, CARD, dest/'clips'/(key+'.webp'))
     if wardrobe:
         transparent_loop(frames,dest/'loops'/(key+'.webp'))
-        # Decode as a data URL so Canvas stays readable even on opaque file:// origins.
-        with BytesIO() as out:
-            flat.save(out,format='WEBP',quality=90,method=4)
-            payload=base64.b64encode(out.getvalue()).decode('ascii')
-        (dest/'front').mkdir(exist_ok=True)
-        (dest/'front'/(key+'.js')).write_text(
-            f'window.Snowberry.front.add("{wardrobe}/{key}","{payload}");\n',encoding='ascii')
+        save_front(flat,dest,wardrobe,key)
     if key == 'arrow':
         atlas(hero, HERO, dest/'wave.webp', 94)
         hero[0].save(dest/'hello.webp', quality=95, method=6)

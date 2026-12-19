@@ -2,7 +2,11 @@
 (() => {
   'use strict';
   const app=window.Snowberry;
-  const {states,geometry,fps}=app;
+  const {states,reactions=[],geometry,fps,columns}=app;
+  // Keep the tool catalog separate. A reaction can use any of the 32 tools.
+  const clips=[...states,...reactions];
+  const rows=Math.ceil(clips.length/columns);
+  const categoryOf=clip=>clip.group||'跟随';
   const $=id=>document.getElementById(id);
   const all=s=>Array.from(document.querySelectorAll(s));
   const pressed=(button,flag)=>button.setAttribute('aria-pressed',String(flag));
@@ -23,26 +27,31 @@
   const flat=$('flat');
   const flatCtx=flat.getContext('2d');
   let useFlat=false,front=null,frontRevision=0;
-  const seek=$('seek');
+  const seek=$('seek'),rate=$('rate');
+  const snapTitle=$('snap').title;
   const stage=document.querySelector('.stage');
   const loading=$('loading');
   let outfit=params.get('outfit')==='daisy'?'daisy':'berry';
-  let current=states.find(s=>s.id===params.get('clip'))||states[0];
-  let group='全部', list=states, model=null, renderer=null;
+  let current=clips.find(s=>s.id===params.get('clip'))||clips[0];
+  let group='全部', list=clips, model=null, renderer=null;
+  let previewFps=fps*Number(rate.value);
   let frame=0, origin=0, play=!matchMedia('(prefers-reduced-motion:reduce)').matches;
   let yaw=0, pitch=.069, zoom=1, changed=true, request=0;
   if (matchMedia('(pointer:coarse)').matches) $('tip').lastChild.textContent='拖动旋转 · 双指缩放';
   const originalTip=$('tip').innerHTML;
+  document.documentElement.style.setProperty('--pose-grid',columns*100+'% '+rows*100+'%');
+  $('total').textContent=clips.length+' 段';
   if (app.scenes) $('back').hidden=true;
   try {
     const saved=localStorage.getItem('sb.motion');
     if (saved!==null) play=saved==='true';
   } catch { /* A private file can run with local storage disabled. */ }
 
-  function clock() { origin=performance.now()-frame*1000/fps; }
+  function clock() { origin=performance.now()-frame*1000/previewFps; }
   function seekTo(n) {
     frame=(n+current.frames)%current.frames;
     seek.value=frame;
+    seek.setAttribute('aria-valuetext','第 '+(frame+1)+' 帧，共 '+current.frames+' 帧');
     $('frame').textContent=label(frame+1)+' / '+current.frames;
     changed=true;
   }
@@ -54,13 +63,16 @@
   }
   function updateLinks() {
     const pair='outfit='+outfit+'&clip='+current.id;
-    $('back').href='index.html?outfit='+outfit+'#collection';
+    $('back').href=app.homepage?'index.html?'+pair+'#actions':'index.html?outfit='+outfit+'#collection';
     if (!app.scenes) {
       try { history.replaceState(null,'','?'+pair); } catch { /* file permission */ }
     }
   }
   function pos(i) {
-    return [(i%8)*100/7+'%',Math.floor(i/8)*100/3+'%'];
+    // The homepage puts the six rows of thumbnails in reaction-first
+    // order. Its 3D page reuses them instead of fetching an extra sheet.
+    if (app.homepage) i=(i+reactions.length)%clips.length;
+    return [(i%columns)*100/(columns-1)+'%',Math.floor(i/columns)*100/(rows-1)+'%'];
   }
   function choose(item, center=true) {
     current=item;
@@ -68,7 +80,7 @@
     $('current').textContent=item.action;
     $('meaning').textContent=item.name;
     $('count').textContent=label(i+1)+' / '+list.length;
-    const coord=pos(states.indexOf(item));
+    const coord=pos(clips.indexOf(item));
     $('fallback').style.backgroundPosition=coord.join(' ');
     for (const b of all('.pose')) {
       const yes=b.dataset.clip===current.id;
@@ -90,13 +102,14 @@
   function cycle(dir) {
     choose(list[(list.indexOf(current)+dir+list.length)%list.length]);
   }
-  for (const category of ['全部',...new Set(states.map(s=>s.group))]) {
+  for (const category of ['全部',...new Set([...reactions,...states].map(categoryOf))]) {
     const b=document.createElement('button');
+    b.dataset.group=category;
     b.textContent=category;
     pressed(b,category===group);
     b.onclick=()=>{
       group=category;
-      list=group==='全部'?states:states.filter(s=>s.group===group);
+      list=group==='全部'?clips:clips.filter(s=>categoryOf(s)===group);
       for (const k of all('#groups button')) pressed(k,k===b);
       for (const k of all('.pose')) k.hidden=!list.some(s=>s.id===k.dataset.clip);
       $('actions').scrollTop=0;
@@ -104,10 +117,10 @@
     };
     $('groups').append(b);
   }
-  states.forEach((s,i)=>{
+  clips.forEach((s,i)=>{
     const b=document.createElement('button');
     b.dataset.clip=s.id;
-    b.title=s.cue;
+    b.title=s.cue||s.name+' · '+s.action;
     b.className='pose';
     const [x,y]=pos(i);
     b.style.setProperty('--x',x);
@@ -129,7 +142,8 @@
     canvas.hidden=true;
     $('full-snap').disabled=$('snap').disabled=$('make').disabled=true;
     $('toggle').disabled=true;
-    seek.disabled=true;
+    rate.disabled=seek.disabled=true;
+    document.querySelector('.camera-actions').hidden=true;
     document.querySelector('.tools').hidden=true;
     document.querySelector('.shadow').hidden=true;
     $('tip').textContent=message;
@@ -139,14 +153,19 @@
     const stamp=++frontRevision;
     front=null;
     loading.hidden=false;
-    $('make').disabled=true;
+    $('make').disabled=$('snap').disabled=true;
     flat.hidden=true;
     try {
       const data=await app.front.load(outfit,current);
       if (!useFlat || stamp!==frontRevision) return;
       front=data;
       $('fallback').hidden=true;
-      $('toggle').disabled=seek.disabled=false;
+      $('toggle').disabled=rate.disabled=seek.disabled=false;
+      document.querySelector('.camera-actions').hidden=false;
+      $('full-snap').hidden=true;
+      $('snap').disabled=false;
+      $('snap').title='保存当前正面姿势，240 × 240 透明 PNG';
+      $('snap').setAttribute('aria-label',$('snap').title);
       $('make').disabled=!app.workshop || !app.toolAtlas;
       $('tip').textContent='3D 不可用，已切换到正面动画';
       loading.hidden=true;
@@ -175,12 +194,15 @@
     model=null;
     canvas.style.visibility='hidden';
     for (const b of all('[data-costume]')) pressed(b,b.dataset.costume===outfit);
-    const thumb=app.thumbnails?.[outfit]||'media/'+outfit+'/moves.webp';
+    const thumb=app.thumbnails?.[outfit]||'media/'+outfit+'/'+(app.homepage?'thumbs.webp':'poses.webp');
     document.documentElement.style.setProperty('--thumbnails','url("'+thumb+'")');
     updateLinks();
     try {
       const data=await geometry.load(next);
       if (seq!==request) return;
+      if (clips.some(clip=>data.clips.get(clip.id)?.count!==clip.frames)) {
+        throw new Error('Mismatched animation catalog');
+      }
       model=data;
       $('get').disabled=false;
       if (!renderer) renderer=geometry.viewer(canvas);
@@ -188,8 +210,12 @@
       canvas.hidden=false;
       $('fallback').hidden=true;
       $('full-snap').disabled=$('snap').disabled=false;
+      document.querySelector('.camera-actions').hidden=false;
+      $('full-snap').hidden=false;
+      $('snap').title=snapTitle;
+      $('snap').setAttribute('aria-label',snapTitle);
       $('make').disabled=!app.workshop || !app.toolAtlas;
-      $('toggle').disabled=seek.disabled=false;
+      $('toggle').disabled=rate.disabled=seek.disabled=false;
       $('tip').innerHTML=originalTip;
       document.querySelector('.tools').hidden=false;
       document.querySelector('.shadow').hidden=false;
@@ -226,7 +252,7 @@
   }
   function animate(now) {
     if (((renderer && model && !canvas.hidden) || (useFlat && front)) && !document.hidden) {
-      let next=play?Math.floor(Math.max(0,now-origin)*fps/1000)%current.frames:frame;
+      const next=play?Math.floor(Math.max(0,now-origin)*previewFps/1000)%current.frames:frame;
       if (next!==frame) seekTo(next);
       if (changed) {
         if (useFlat) {
@@ -276,19 +302,27 @@
     if (!app.workshop || (!(model && renderer) && !front)) return;
     const resume=play;
     playback(false);
-    const y=useFlat ? 0 : yaw,p=useFlat ? .069 : pitch;
+    const clip=current, data=model||{outfit}, flatOnly=useFlat;
+    const y=flatOnly ? 0 : yaw,p=flatOnly ? .069 : pitch;
     const name=outfit==='berry'?'草莓装':'雏菊毛衣';
     const degree=r=>Math.round(r*180/Math.PI)+'°';
-    const title=name+' · '+current.action+' · 水平 '+degree(y)+' / 俯仰 '+degree(p);
-    app.workshop.show({clip:current,frame,play:resume,save,title,prefix:'Snowberry-'+outfit,
-      source:()=>cursorSource(current,model||{outfit},y,p,useFlat),
+    const title=name+' · '+clip.action+' · 水平 '+degree(y)+' / 俯仰 '+degree(p);
+    app.workshop.show({clip,purpose:states.includes(clip)?clip.id:'arrow',
+      frame,play:resume,save,title,prefix:'Snowberry-'+outfit,
+      source:()=>cursorSource(clip,data,y,p,flatOnly),
       yieldEvery:app.front && !y && p===.069 ? 8 : 2,
       error:'当前视角无法完整绘制。请回到正面或换一个角度再试。',
       closed(){changed=true;playback(resume);}});
   };
   function snapshot(whole) {
+    const base='Snowberry-'+outfit+'-'+current.id+'-'+label(frame+1);
+    if (useFlat && front && !whole) {
+      front.draw(flatCtx,frame);
+      flat.toBlob(blob=>{if (blob) save(blob,base+'-front.png');},'image/png');
+      return;
+    }
     if (!model || !renderer) return;
-    const name='Snowberry-'+outfit+'-'+current.id+'-'+label(frame+1)+(whole?'-full':'')+'.png';
+    const name=base+(whole?'-full':'')+'.png';
     const w=canvas.width,h=canvas.height;
     const k=1600/Math.max(w,h);
     canvas.width=whole?1600:Math.round(w*k);
@@ -308,6 +342,7 @@
   $('snap').onclick=()=>snapshot(false);
   $('full-snap').onclick=()=>snapshot(true);
   seek.oninput=()=>{playback(false);seekTo(Number(seek.value));};
+  rate.onchange=()=>{previewFps=fps*Number(rate.value);clock();};
   $('toggle').onclick=()=>playback(!play);
   $('prev-action').onclick=()=>cycle(-1);
   $('next-action').onclick=()=>cycle(1);

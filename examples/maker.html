@@ -82,6 +82,9 @@ h2 b {font:700 14px/1 Arial,sans-serif;border-radius:50%;background:#ffe8e8;colo
 .fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin:13px 0 14px}
 label {font-size:13px;color:#835e57}
 select {width:100%;cursor:pointer;font-size:14px;font-weight:650;color:var(--dark);background:white;border:1px solid #edcfc4;border-radius:11px;margin-top:5px;padding:8px}
+.fields:has(#target-os) {display:flex}
+.fields:has(#target-os) label {flex:1;min-width:0}
+#target-warn {color:#ad283d;font-size:13px;line-height:1.6}
 .meter-line {min-height:26px}
 #make-state {font-size:13px;color:#83625a;line-height:1.6}
 #make-progress {height:6px;border-radius:8px;background:#fff1ec;overflow:hidden;width:23%}
@@ -188,6 +191,27 @@ details p {line-height:1.7;max-width:62ch;margin-top:8px}
       <option value="3" selected>原速 · 20 帧/秒</option><option value="2">快速 · 30 帧/秒</option>
     </select></label>
    </div>
+   <div class="fields">
+     <label>主体大小<select id="figure-scale">
+       <option value="0.76">迷你 · 76%</option><option value="0.86">轻巧 · 86%</option><option value="1" selected>标准 · 100%</option>
+     </select></label>
+     <label>指针图标大小<select id="glyph-scale">
+       <option value="0.8">迷你 · 80%</option><option value="0.9">轻巧 · 90%</option><option value="1" selected>标准 · 100%</option>
+     </select></label>
+   </div>
+   <div class="fields">
+     <label>导出到<select id="target-os">
+       <option value="win">Windows</option>
+       <option value="mac">macOS · 经典</option>
+       <option value="mac26">macOS · 26</option>
+       <option value="linux">Linux</option>
+     </select></label>
+     <label id="pt-label" hidden>指针尺寸<select id="pt-size">
+       <option value="32">32 pt</option>
+       <option value="48">48 pt</option>
+     </select></label>
+   </div>
+   <p id="target-warn" role="status" hidden></p>
    <div class="meter-line"><p id="make-state" role="status">正在准备示例…</p><div id="make-progress"><i></i></div></div>
    <div class="buttons">
     <button id="motion-file" disabled><svg><use href="#download"></use></svg>动态 .ani</button>
@@ -197,10 +221,10 @@ details p {line-height:1.7;max-width:62ch;margin-top:8px}
  </div>
 </main>
 <footer class="wrap">
- <details><summary>如何安装与使用？</summary>
-  <p>下载后把文件留在固定位置。按 Win + R，输入 main.cpl，在「指针」页选择要更换的位置，点「浏览」，选择下载的文件并应用。</p>
-  <p>每个文件都含 32、48、64、96 像素四档图像。底色只影响预览。建议每帧使用相同画布，保持脚底位置一致。拖动进度条可以选择静态图片和动画起点。</p>
- </details>
+ <details><summary id="target-help">怎么在 Windows 里用？</summary>
+     <p id="install-tip"></p>
+     <p id="format-tip"></p>
+     </details>
  <p>Cursor Kit · MIT License</p>
 </footer>
 <script>@SCRIPT@</script>

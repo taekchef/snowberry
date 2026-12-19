@@ -8,10 +8,13 @@
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="model.css">
   <script src="media/data.js" defer></script>
+  <script src="media/reactions.js" defer></script>
   <script src="media/tools.js" defer></script>
   <script src="mesh.js" defer></script>
   <script src="front.js" defer></script>
   <script src="cursor-encode.js" defer></script>
+  <script src="cape-encode.js" defer></script>
+  <script src="xcursor-encode.js" defer></script>
   <script src="compositor.js" defer></script>
   <script src="workshop.js" defer></script>
   <script src="model.js" defer></script>
@@ -85,21 +88,28 @@
           <div><h2 id="current">招手问好</h2><span id="meaning">正常选择</span></div>
           <div>
             <button id="prev-action" aria-label="上一个动作"><svg><use href="#prev"/></svg></button>
-            <span id="count">01 / 32</span>
+            <span id="count">01 / 48</span>
             <button id="next-action" aria-label="下一个动作"><svg><use href="#next"/></svg></button>
           </div>
         </div>
         <div class="timeline">
           <button id="toggle" class="round" aria-label="暂停"><svg><use href="#pause"/></svg></button>
           <input id="seek" type="range" min="0" max="59" value="0" step="1" aria-label="逐帧查看">
-          <output id="frame" for="seek">01 / 60</output>
+          <output id="frame" for="seek" aria-live="off">01 / 60</output>
+          <select id="rate" aria-label="动作预览速度" title="调整预览速度。导出速度在「做成指针」里选择。">
+            <option value="0.25">0.25×</option>
+            <option value="0.5">0.5×</option>
+            <option value="1" selected>1× 原速</option>
+            <option value="1.5">1.5×</option>
+            <option value="2">2×</option>
+          </select>
         </div>
       </div>
     </section>
     <section class="index" aria-labelledby="title">
       <div class="book-title">
         <span><img src="mark.svg" alt=""><h1 id="title">雪美的动作图鉴</h1></span>
-        <small>32 款</small>
+        <small id="total">48 段</small>
       </div>
       <div id="groups" role="group" aria-label="按用途筛选"></div>
       <div id="actions"></div>
@@ -111,7 +121,7 @@
   </footer>
   <dialog id="maker" aria-labelledby="make-title" aria-describedby="make-spec">
     <div class="maker-head">
-      <div><h2 id="make-title">做成 Windows 指针</h2><p id="make-spec"></p></div>
+      <div><h2 id="make-title">做成指针</h2><p id="make-spec"></p></div>
       <button id="close-maker" class="round" aria-label="关闭制作窗口" autofocus><svg><use href="#times"/></svg></button>
     </div>
     <div class="proof">
@@ -136,6 +146,27 @@
           <option value="2">快速 · 30 帧/秒</option>
         </select></label>
       </div>
+      <div class="parameters">
+        <label>雪美大小<select id="figure-scale">
+          <option value="0.76">迷你 · 76%</option><option value="0.86">轻巧 · 86%</option><option value="1" selected>标准 · 100%</option>
+        </select></label>
+        <label>指针图标大小<select id="glyph-scale">
+          <option value="0.8">迷你 · 80%</option><option value="0.9">轻巧 · 90%</option><option value="1" selected>标准 · 100%</option>
+        </select></label>
+      </div>
+      <div class="parameters">
+        <label>导出到<select id="target-os">
+          <option value="win">Windows</option>
+          <option value="mac">macOS · 经典</option>
+          <option value="mac26">macOS · 26</option>
+          <option value="linux">Linux</option>
+        </select></label>
+        <label id="pt-label" hidden>指针尺寸<select id="pt-size">
+          <option value="32">32 pt</option>
+          <option value="48">48 pt</option>
+        </select></label>
+      </div>
+      <p id="target-warn" role="status" hidden></p>
       <div class="progress" id="make-progress"><i></i></div>
       <p id="make-state" role="status">正在准备动作…</p>
       <div class="make-downloads">
@@ -143,10 +174,10 @@
         <button id="still-file" class="save plain" disabled><svg><use href="#download"/></svg>静态 .cur</button>
       </div>
       <details>
-        <summary>怎么在 Windows 里用？</summary>
-        <p>把文件存到固定位置。按 Win + R，输入 main.cpl，在「指针」页双击要替换的项目，选中下载的文件后点击「应用」。</p>
-        <p>每个文件都含上方四档尺寸。角度沿用打开窗口时的视角，大小会自动调整，静态文件取选中的那一帧。</p>
-      </details>
+        <summary id="target-help">怎么在 Windows 里用？</summary>
+        <p id="install-tip"></p>
+        <p id="format-tip"></p>
+        </details>
     </div>
   </dialog>
 </body>

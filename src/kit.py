@@ -13,9 +13,10 @@ def build(out):
         raise ValueError('Use an empty output directory for a clean kit export')
     manifest = [
         '.gitignore', 'requirements.txt', 'examples/berry.py', 'examples/gallery.html', 'examples/preview.png',
-        'art/states.json', 'web/native.js', 'web/mark.svg', 'web/cursor-encode.js',
+        'art/states.json', 'web/native.js', 'web/mark.svg', 'web/cursor-encode.js','web/cape-encode.js','web/xcursor-encode.js',
         'web/compositor.js', 'web/workshop.js', 'examples/maker.html', 'examples/maker.js',
-        'src/maker.py', 'tests/browser_maker.py', 'tests/test_js_encoder.py','requirements-browser.txt',
+        'src/maker.py', 'tests/browser_maker.py','tests/check_workshop_files.py',
+        'tests/test_js_encoder.py','tests/test_web_cape.py','tests/test_web_xcursor.py','requirements-browser.txt',
         'src/compose.py', 'src/export.py', 'src/formats.py', 'src/icons.py',
         'src/package_windows.py', 'src/theme.py', 'src/gallery.py', 'src/packets.py',
         'src/ani.py','src/linux.py','src/macos.py','src/pointer.py','linux/install.py',

@@ -12,7 +12,7 @@
     center:2.02, edge:4.66, exportZoom:.76,
     width(id) {
       if (['curious','run','sing','dance','shy','joy','brake'].includes(id)) return 1.13;
-      if (id==='progress') return 1.19;
+      if (['progress','glide','tug','climb','rise','dive','land'].includes(id)) return 1.19;
       if (id==='location'||id==='zoom-in'||id==='zoom-out') return 1.22;
       return 1.32;
     }
@@ -66,7 +66,7 @@
       throw new Error('Invalid scene');
     const len=get(12);
     const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,len)));
-    if (doc.extras.outfit!==outfit || get(24+len)!==0x004e4942 || doc.animations.length!==42)
+    if (doc.extras.outfit!==outfit || get(24+len)!==0x004e4942 || doc.animations.length!==48)
       throw new Error('Unexpected clip set');
     const binary=new Uint8Array(bytes,28+len);
     const arrays={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array};

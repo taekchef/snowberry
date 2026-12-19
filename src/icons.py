@@ -32,7 +32,7 @@ TOOL_POINTS = {
 }
 
 
-def position(name):
+def original_position(name):
     """Map the vector's coordinates into the left side of the cursor."""
     # The pointer's tip must clear her hand even as she waves at the user.
     if name == 'arrow':
@@ -46,6 +46,19 @@ def position(name):
     if name in ('ew', 'nwse', 'nesw', 'unavailable', 'wait', 'move', 'scroll'):
         return .931, .607, 19.15
     return .978, .622, 19.8
+
+
+def position(name):
+    """Keep the tip fixed while clearing the widest pose of both outfits."""
+    scale, x, y = original_position(name)
+    factor = {
+        'link': .96, 'wait': .96, 'ns': .94, 'zoom-in': .98,
+        'zoom-out': .98, 'progress': .96, 'pen': .90, 'alternate': .88,
+        'alias': .94, 'picker': .90, 'erase': .92,
+    }.get(name, 1.)
+    u, v = TOOL_POINTS[name]
+    delta = scale*(1.-factor)
+    return scale*factor, x+delta*u, y+delta*v
 
 
 def anchor(name):

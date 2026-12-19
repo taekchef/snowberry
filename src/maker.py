@@ -51,7 +51,7 @@ def build(out):
     data['demo']='data:image/webp;base64,'+sample()
     data['toolAtlas']='data:image/webp;base64,'+tool_data()
     source=['window.Snowberry='+json.dumps(data,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')+';']
-    for src in ('web/cursor-encode.js','web/compositor.js', 'web/workshop.js','examples/maker.js'):
+    for src in ('web/cursor-encode.js','web/cape-encode.js','web/xcursor-encode.js','web/compositor.js', 'web/workshop.js','examples/maker.js'):
         source.append((ROOT/src).read_text(encoding='utf-8'))
     script='\n'.join(source)
     assert '</script>' not in script.lower()

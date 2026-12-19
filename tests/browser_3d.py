@@ -11,10 +11,20 @@ def exercise(page,shots,folder,small=False,sweep=False):
     canvas=page.locator('#doll')
     expect(canvas).to_have_attribute('data-outfit','berry',timeout=30000)
     expect(canvas).to_have_attribute('data-clip','arrow',timeout=15000)
-    assert page.locator('.pose').count()==32
+    clips=page.evaluate('Snowberry.states.concat(Snowberry.reactions)')
+    reactions=page.evaluate('Snowberry.reactions.map(clip=>clip.id)')
+    assert len(clips)==page.locator('.pose').count()==48
+    assert len(reactions)==16
+    expect(page.locator('#total')).to_have_text('48 段')
+    expect(page.locator('#count')).to_have_text('01 / 48')
     page.locator('#seek').fill('11')
     expect(canvas).to_have_attribute('data-frame','11')
     expect(page.locator('#frame')).to_have_text('12 / 60')
+    for factor in ('0.25','0.5','1.5','2','1'):
+        page.locator('#rate').select_option(factor)
+        expect(page.locator('#rate')).to_have_value(factor)
+        expect(canvas).to_have_attribute('data-frame','11')
+        expect(page.locator('#toggle')).to_have_attribute('aria-label','播放')
     label='mobile' if small else 'desktop'
     page.screenshot(path=shots/(label+'-live.png'))
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
@@ -29,11 +39,24 @@ def exercise(page,shots,folder,small=False,sweep=False):
         page.set_viewport_size({'width':390,'height':840})
         page.locator('[data-costume="daisy"]').tap()
         expect(canvas).to_have_attribute('data-outfit','daisy',timeout=25000)
-        page.locator('#groups button').nth(3).tap()
+        page.locator('#groups [data-group="拖放"]').tap()
         page.locator('[data-clip="grabbing"].pose').tap()
         expect(canvas).to_have_attribute('data-clip','grabbing')
         page.locator('#closer').tap()
         full_photo(page,shots,'touch')
+        page.locator('#groups [data-group="跟随"]').tap()
+        assert page.locator('.pose:visible').count()==len(reactions)
+        expect(canvas).to_have_attribute('data-clip','walk')
+        page.locator('#prev-action').tap()
+        expect(canvas).to_have_attribute('data-clip','land')
+        expect(page.locator('#count')).to_have_text('16 / 16')
+        page.locator('#next-action').tap()
+        expect(canvas).to_have_attribute('data-clip','walk')
+        page.locator('.pose[data-clip="glide"]').tap()
+        expect(canvas).to_have_attribute('data-clip','glide')
+        page.locator('#seek').fill('8')
+        expect(canvas).to_have_attribute('data-frame','8')
+        full_photo(page,shots,'touch-glide')
         return
     for part in ('berry','daisy'):
         if part=='daisy':
@@ -45,10 +68,13 @@ def exercise(page,shots,folder,small=False,sweep=False):
         assert download.suggested_filename==('Snowberry.glb' if part=='berry' else 'Snowberry-Daisy.glb')
         assert download.path().read_bytes()==(folder/part/'Snowberry.glb').read_bytes()
         for clip in (page.locator('.pose').all() if sweep else
-                     [page.locator('.pose[data-clip="'+k+'"]') for k in ['link','zoom-in','text']]):
+                     [page.locator('.pose[data-clip="'+k+'"]') for k in ['link','zoom-in','text',*reactions]]):
             name=clip.get_attribute('data-clip')
             clip.click()
             expect(canvas).to_have_attribute('data-clip',name)
+            state=next(c for c in clips if c['id']==name)
+            expect(page.locator('#current')).to_have_text(state['action'])
+            expect(page.locator('#seek')).to_have_attribute('max',str(state['frames']-1))
             i=int(page.locator('#seek').get_attribute('max'))//2
             page.locator('#seek').fill(str(i))
             expect(canvas).to_have_attribute('data-frame',str(i))
@@ -71,10 +97,16 @@ def exercise(page,shots,folder,small=False,sweep=False):
             assert box[2]-box[0]>image.width*.21 and box[3]-box[1]>image.height*.67
             image.save(shots/(part+'-snap.png'))
         full_photo(page,shots,part)
+        page.locator('.pose[data-clip="tug"]').click()
+        expect(canvas).to_have_attribute('data-clip','tug')
+        page.locator('#seek').fill('6')
+        expect(canvas).to_have_attribute('data-frame','6')
+        full_photo(page,shots,part+'-tug')
         page.locator('#reset-view').click()
-        page.locator('#groups button').nth(2).click()
-        assert 0<page.locator('.pose:visible').count()<32
+        page.locator('#groups [data-group="调整"]').click()
+        assert 0<page.locator('.pose:visible').count()<len(clips)
         page.locator('#groups button').first.click()
+    page.locator('#rate').select_option('0.5')
     page.locator('#toggle').click()
     page.wait_for_function('document.getElementById("seek").value!=="0"',timeout=6000)
     page.locator('#toggle').click()
@@ -88,6 +120,7 @@ def full_photo(page,shots,label):
     with page.expect_download(timeout=30000) as event:
         page.locator('#full-snap').click()
     assert event.value.suggested_filename.endswith('-full.png')
+    assert '-'+canvas.get_attribute('data-clip')+'-' in event.value.suggested_filename
     with Image.open(event.value.path()) as image:
         assert image.format=='PNG' and image.mode=='RGBA' and image.size==(1600,1600)
         x,y,w,h=image.getbbox()

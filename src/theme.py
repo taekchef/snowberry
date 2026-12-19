@@ -1,7 +1,7 @@
 """Shared catalog and build settings."""
 import json
 from pathlib import Path
-from icons import hotspot
+from icons import ANCHOR, hotspot
 
 ROOT = Path(__file__).resolve().parent.parent
 STATES = json.loads((ROOT/'art/states.json').read_text(encoding='utf-8'))
@@ -25,5 +25,5 @@ def points(name, sizes=SIZES):
 
 
 def catalog():
-    return { 'fps': FPS, 'sizes': SIZES,
+    return { 'fps': FPS, 'sizes': SIZES, 'anchors': ANCHOR,
              'states': [dict(state, hotspots=points(state['id'])) for state in STATES] }

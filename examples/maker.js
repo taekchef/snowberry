@@ -51,6 +51,7 @@
   function start() {
     note.textContent=defaultNote;
     $('speed').value='3';
+    $('figure-scale').value=$('glyph-scale').value='1';
     app.workshop.show({
       title:'小草莓 · 示例动画',clip:{id:'berry',frames:40},purpose:'arrow',frame:0,
       play,save,prefix:'CursorKit',useCurrent:true,yieldEvery:8,

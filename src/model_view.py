@@ -2,12 +2,17 @@
 import argparse
 import base64
 import json
+import math
 from pathlib import Path
 import re
 from PIL import Image
-from atlas import REPRESENTATIVE
-from theme import STATES
+from atlas import COLUMNS, REPRESENTATIVE, reaction_front
+from theme import ROOT, STATES
 from maker import tool_data
+
+REACTIONS=json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
+CLIPS=STATES+REACTIONS
+THUMB=192
 
 
 def tools(root):
@@ -19,19 +24,36 @@ def tools(root):
 
 def thumbnails(cache,root):
     sample=dict(REPRESENTATIVE,arrow=.19,grabbing=.203,ew=.014,ns=.447,
-                scroll=.161,cell=.353,copy=.394,alias=.47,erase=.175)
+                scroll=.161,cell=.353,copy=.394,alias=.47,erase=.175,
+                walk=.227,run=.143,brake=.29,joy=.41,shy=.426,nap=.313,
+                curious=.29,dance=.367,inspect=.424,sing=.625,
+                rise=.25,dive=.313,climb=.25,glide=.688,tug=.25,land=.25)
     for outfit in ('berry','daisy'):
-        frames=cache/outfit/'finished'
-        path=root/'media'/outfit/'moves.webp'
-        path.parent.mkdir(parents=True,exist_ok=True)
-        sheet=Image.new('RGBA',(8*192,4*192))
-        for i,s in enumerate(STATES):
+        dest=root/'media'/outfit
+        dest.mkdir(parents=True,exist_ok=True)
+        sheet=Image.new('RGBA',(COLUMNS*THUMB,math.ceil(len(CLIPS)/COLUMNS)*THUMB))
+        for i,s in enumerate(CLIPS):
+            frames=cache/outfit/('finished' if i<len(STATES) else 'reactions')
             key=s['id']
             index=int(sample.get(key,.076)*s['frames'])
             with Image.open(frames/key/f'{index:03}.png') as img:
-                thumb=img.convert('RGBA').resize((192,192),Image.Resampling.LANCZOS)
-                sheet.paste(thumb,((i%8)*192,(i//8)*192))
-        sheet.save(path,quality=93,method=6)
+                thumb=img.convert('RGBA').resize((THUMB,THUMB),Image.Resampling.LANCZOS)
+                sheet.paste(thumb,((i%COLUMNS)*THUMB,(i//COLUMNS)*THUMB))
+        # The scheme mixer still uses a separate sheet of the original 32 tools.
+        moves=sheet.crop((0,0,sheet.width,math.ceil(len(STATES)/COLUMNS)*THUMB))
+        moves.save(dest/'moves.webp',quality=93,method=6)
+        sheet.save(dest/'poses.webp',quality=93,method=6)
+
+
+def reactions(cache,root):
+    """Offer every companion clip in the full studio, including without WebGL."""
+    media=root/'media'
+    media.mkdir(parents=True,exist_ok=True)
+    data=json.dumps(REACTIONS,ensure_ascii=False,separators=(',',':'))
+    (media/'reactions.js').write_text('window.Snowberry.reactions='+data+';\n',encoding='utf-8')
+    for outfit in ('berry','daisy'):
+        for clip in REACTIONS:
+            reaction_front(cache/outfit/'reactions',media/outfit,clip,outfit)
 
 
 def pack(site,output):
@@ -52,12 +74,13 @@ def pack(site,output):
         if not m or m[1]!=outfit:
             raise ValueError('Scene name does not match package')
         payload[outfit]=m[2]
-        images[outfit]=url(f'media/{outfit}/moves.webp')
-    script='\n'.join([read('media/data.js'),'window.Snowberry.scenes='+json.dumps(payload)+';',
+        images[outfit]=url(f'media/{outfit}/poses.webp')
+    script='\n'.join([read('media/data.js'),read('media/reactions.js'),
+                      'window.Snowberry.scenes='+json.dumps(payload)+';',
                       'window.Snowberry.thumbnails='+json.dumps(images)+';',
                       read('media/tools.js'),
                       read('mesh.js'),read('front.js'),read('cursor-encode.js'),
-                      read('compositor.js'),read('workshop.js'),read('model.js')])
+                      read('cape-encode.js'),read('xcursor-encode.js'),read('compositor.js'),read('workshop.js'),read('model.js')])
     assert '</script>' not in script.lower()
     page=page.replace('</body>','<script>'+script+'</script>\n</body>')
     output.parent.mkdir(parents=True,exist_ok=True)
@@ -72,5 +95,6 @@ if __name__=='__main__':
     p.add_argument('output',type=Path)
     args=p.parse_args()
     thumbnails(args.cache,args.site)
+    reactions(args.cache,args.site)
     tools(args.site)
     pack(args.site,args.output)

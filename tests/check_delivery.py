@@ -195,7 +195,7 @@ def verify(root,renders):
     if renders:
         with ZipFile(root/'Snowberry-Renders.zip') as cache:
             validate_names(cache,'Snowberry-Renders')
-            assert len(cache.namelist())==2*(1504+100+1360+392)+3+1
+            assert len(cache.namelist())==2*(1504+100+1360+496)+3+1
             for name in cache.namelist():
                 if name.endswith('.png'):
                     with Image.open(BytesIO(cache.read(name))) as pic:

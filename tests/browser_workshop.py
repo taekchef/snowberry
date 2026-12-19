@@ -1,22 +1,26 @@
-"""Make custom Windows files from real poses. Inspect every embedded bitmap."""
+"""Make cross-platform cursor files from real poses and compare pixels."""
 import argparse
 import json
 from pathlib import Path
 import struct
 import time
+from PIL import Image
 from playwright.sync_api import sync_playwright,expect
 
 from browser_utils import serve
 from validate import check_animation
+from check_workshop_files import cross_check
 
 
-def capture(page, folder, stamps, item, clip, fps, selected):
+def capture(page, folder, stamps, item, clip, fps, selected, sizing=None):
     files={}
     for section,ext,target in [('animated','ani','motion-file'),('static','cur','still-file')]:
         with page.expect_download(timeout=25000) as dl:
             page.locator('#'+target).click()
         file=dl.value
         assert file.suggested_filename.endswith(('-'+str(fps)+'fps.ani') if ext=='ani' else '-'+str(selected+1)+'.cur')
+        if sizing:
+            assert '-'+sizing+'-' in file.suggested_filename
         dest=folder/section/(item['id']+'.'+ext)
         dest.parent.mkdir(exist_ok=True,parents=True)
         file.save_as(dest)
@@ -36,14 +40,73 @@ def capture(page, folder, stamps, item, clip, fps, selected):
     return state
 
 
+def companion_export(page,folder,canvas,clip,tools,sizes,flat):
+    """Export a non-tool animation with both its default and a reassigned tool."""
+    page.locator('#groups [data-group="跟随"]').click()
+    page.locator('.pose[data-clip="'+clip['id']+'"]').click()
+    expect(canvas).to_have_attribute('data-clip',clip['id'])
+    pos=clip['frames']//3
+    page.locator('#seek').fill(str(pos))
+    expect(canvas).to_have_attribute('data-frame',str(pos))
+    page.locator('#rate').select_option('0.25')
+    if flat:
+        with page.expect_download(timeout=15000) as event:
+            page.locator('#snap').click()
+        assert event.value.suggested_filename.endswith(f"-{clip['id']}-{pos+1:02}-front.png")
+        with Image.open(event.value.path()) as image:
+            assert image.size==(240,240) and image.format=='PNG' and image.mode=='RGBA'
+            assert image.getchannel('A').getextrema()==(0,255)
+    page.locator('#make').click()
+    expect(page.locator('#motion-file')).to_be_enabled(timeout=180000)
+    expect(page.locator('#make-spec')).to_contain_text(clip['action'])
+    expect(page.locator('#pick')).to_have_value('arrow')
+    expect(page.locator('#pick option')).to_have_count(32)
+    page.locator('#speed').select_option('3')
+    expect(page.locator('#figure-scale')).to_have_value('1')
+    expect(page.locator('#glyph-scale')).to_have_value('1')
+
+    def covered_area():
+        page.evaluate('new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok())))')
+        return page.locator('#tiny').evaluate("""c => {
+          const pixels=c.getContext('2d').getImageData(0,0,c.width,c.height).data;
+          let total=0;
+          for (let i=3;i<pixels.length;i+=4) total+=pixels[i];
+          return total/255;
+        }""")
+
+    for role in ('arrow','text'):
+        page.locator('#pick').select_option(role)
+        page.locator('#pixel-tabs [data-size="64"]').click()
+        original=covered_area()
+        x,y=tools[role]['hotspots']['64']
+        expect(page.locator('#make-hot')).to_have_text(f'落点 ({x}, {y})')
+        sizing=None
+        if role=='text':
+            page.locator('#figure-scale').select_option('0.76')
+            smaller=covered_area()
+            page.locator('#glyph-scale').select_option('0.8')
+            assert 0<covered_area()<smaller<original
+            expect(page.locator('#make-hot')).to_have_text(f'落点 ({x}, {y})')
+            sizing='76x80'
+        capture(page,folder/'follow',sizes,tools[role],clip,20,pos,sizing)
+        if role=='text':
+            cross_check(page,role,folder/'follow/animated/text.ani',folder/'follow/static/text.cur')
+    page.locator('#close-maker').click()
+    expect(page.locator('#maker')).to_be_hidden()
+    expect(page.locator('#rate')).to_have_value('0.25')
+    expect(canvas).to_have_attribute('data-frame',str(pos))
+
+
 def run(page,dest,small,sweep=False,flat=False,straight=False):
     label='touch' if small else 'desktop'
     folder=dest/label
     folder.mkdir(exist_ok=True,parents=True)
     canvas=page.locator('#flat' if flat else '#doll')
     expect(canvas).to_have_attribute('data-clip','arrow',timeout=35000)
-    info=page.evaluate('() => ({states:Snowberry.states,sizes:Snowberry.sizes})')
+    info=page.evaluate('() => ({states:Snowberry.states,reactions:Snowberry.reactions,sizes:Snowberry.sizes})')
     names={s['id']:s for s in info['states']}
+    follow={s['id']:s for s in info['reactions']}
+    assert len(names)==32 and len(follow)==16 and not names.keys() & follow.keys()
     size_list=info['sizes']
     if small:
         page.locator('button[data-costume=daisy]').tap()
@@ -98,6 +161,7 @@ def run(page,dest,small,sweep=False,flat=False,straight=False):
     expect(page.locator('#maker')).to_be_hidden()
     expect(canvas).to_have_attribute('data-frame',str(pos))
     assert page.locator('#seek').input_value()==str(pos)
+    companion_export(page,folder,canvas,follow['land' if small else 'tug'],names,size_list,flat)
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
 
 
@@ -124,7 +188,7 @@ def main():
             page.on('requestfailed',lambda req:errors.append(req.url[:165]))
             page.on('response',lambda resp:errors.append(resp.url[:165]) if resp.status>=400 else None)
             try:
-                if small and args.standalone:
+                if small and args.standalone and not args.no_gl:
                     page.context.set_offline(True)
                     page.set_content(args.standalone.read_text('utf-8'),wait_until='load')
                 else:

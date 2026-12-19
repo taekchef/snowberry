@@ -73,14 +73,22 @@ def companion(image, edge=MASTER, *, tiny=False, ratio=.908, cx=.699, cy=.492):
     return out
 
 
-def compose(name, phase, image, edge=MASTER, tiny=False):
-    scale, cx = {
-        'arrow': (.908, .703), 'ew': (.834, .68), 'location': (.843, .714),
-        'progress': (.864, .72), 'scroll': (.862, .686), 'row': (.866, .688),
-        'nesw': (.876, .689), 'nwse': (.876, .689), 'ns': (.853, .68),
+def placement(name):
+    """One fit per action, shared across costumes, frame times and sizes."""
+    return {
+        'arrow': (.908, .703), 'ew': (.834, .6667), 'location': (.843, .714),
+        'progress': (.864, .7057), 'scroll': (.862, .686), 'row': (.866, .7018),
+        'nesw': (.876, .689), 'nwse': (.876, .689), 'ns': (.8516, .6914),
         'col': (.874, .708), 'move': (.897, .697), 'wait': (.89, .69),
         'help': (.853, .694), 'no-drop': (.874, .692),
+        'link': (.91, .7044), 'zoom-in': (.91, .7096), 'zoom-out': (.91, .7096),
+        'alternate': (.9036, .7018), 'vertical-text': (.91, .7096),
+        'picker': (.91, .694), 'erase': (.91, .6966),
     }.get(name, (.91, .692))
+
+
+def compose(name, phase, image, edge=MASTER, tiny=False):
+    scale, cx = placement(name)
     base = companion(image, edge, tiny=tiny, ratio=scale, cx=cx)
     base.alpha_composite(symbol(name, edge, phase, tiny))
     return base
