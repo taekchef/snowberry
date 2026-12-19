@@ -41,6 +41,19 @@ python tests/check_linux.py --build build --archive dist/Snowberry-Linux.tar.gz
 - macOS 在跨平台测试中解开每个属性列表和 PNG 垂直帧条，检查两档比例的像素、热点、时长和系统标识。实际可用性需要在对应版本的 macOS 上用 Mousecape 导入测试。
 - Windows 可在真实系统上运行每个方案内的 `Test-Windows.ps1` 做只读绘制测试。兼容层的测试不代表所有 Windows 版本和硬件组合的行为。
 
+## 可选跟随程序
+
+完成 `reactions`、`render` 和 `pointers` 后即可独立构建。Windows 需要 MinGW-w64，macOS 的源码包由最终用户在本机完成最后一步编译。各目录的 README 列出依赖和使用方式。
+
+```sh
+python companion/windows/build.py --pointers build/pointer --smoke
+python tests/companion_win.py --zip dist/Snowberry-Companion-Windows.zip --pointers build/pointer
+python companion/linux/build.py --pointers dist/Snowberry-Pointers-Linux.tar.gz
+python companion/linux/test_motion.py
+python companion/macos/build.py --pointers dist/Snowberry-Pointers-macOS.zip
+python companion/macos/check.py --pointers dist/Snowberry-Pointers-macOS.zip
+```
+
 ## 离线工作室与动画试片
 
 ```sh

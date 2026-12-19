@@ -21,6 +21,18 @@
 
 Windows 包包含 17 个系统位置和 15 个可选工具。Linux 有 32 个基础图案及应用别名。Mousecape 采用 24 组角色动作，保留系统的沙滩球。**原生指针文件仅按角色和时钟播放**。按速度启动的跑步、急停和连点需要独立跟随程序或网页版。
 
+## 桌面跟随
+
+慢慢移动，接着加速、急停。单击看她送心，双击捧脸，连点三下跳舞。试着按住拖动，松手后她会鞠个躬。放着不动，她会好奇地追看蝴蝶、观察雏菊、哼歌，最后打盹。
+
+| 平台 | 跟随版使用方法 |
+| --- | --- |
+| [Windows x64](companion/windows/README.md) | 完整解压 `Snowberry-Companion-Windows.zip`，运行 `Snowberry-Companion.exe`。从托盘菜单换装、调整大小或退出。程序未签名 |
+| [macOS 12+ 实验版](companion/macos/README.md) | 完整解压 `Snowberry-Companion-macOS.zip`，用 Xcode 或 Command Line Tools 在本机编译。双击 `Snowberry.command`，以后打开 `Snowberry.app`。尚未在真实 Mac 桌面验证 |
+| [Linux X11](companion/linux/README.md) | 解压 `Snowberry-Companion-Linux.tar.gz`，运行 `sh ./Snowberry.sh`。需要系统 Python、PyGObject 和 GTK 3。Wayland 请选系统指针包 |
+
+跟随程序只在运行时读取本地指针和鼠标按键状态来选择动作，不上传或记录路径，不修改系统指针，不设置开机启动。角色窗口允许鼠标点击穿透。
+
 ## 自己动手
 
 ### 用自己的角色

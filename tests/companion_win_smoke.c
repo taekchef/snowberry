@@ -155,7 +155,7 @@ static int desktop(void) {
     command(CMD_FULLSCREEN);
     CHECK(!app.fullscreen);
     command(CMD_HIDE_IDLE);
-    CHECK(app.hide_idle);
+    CHECK(app.idle_mode == CMD_HIDE_IDLE);
     command(CMD_PAUSE);
     CHECK(!app.paused && app.period);
     period(0);
@@ -169,8 +169,22 @@ static int desktop(void) {
     input.now += 50;
     input.x -= 10;
     CHECK(present(input, work) && app.visible);
+    app.idle_mode = CMD_STILL_IDLE;
+    for (int n = 0; n < 240; ++n) {
+        input.now += 100;
+        CHECK(present(input, work));
+    }
+    CHECK(sleeping_still() && app.visible && app.frame == 0);
+    uint64_t before = app.painter.accesses;
+    for (int n = 0; n < 120; ++n) {
+        input.now += 50;
+        CHECK(present(input, work) && app.frame == 0);
+    }
+    CHECK(before == app.painter.accesses);
+    input.x -= 10; input.now += 50;
+    CHECK(present(input, work) && !sleeping_still() && app.painter.accesses > before);
     hide();
-    puts("Tray, click-through, size, outfit, pause, idle hide and wake passed.");
+    puts("Tray, click-through, size, outfit, pause, idle hide, zero extra draws in still mode, wake passed.");
     CHECK(images() == 0);
     DestroyWindow(app.host);
     CHECK(!IsWindow(app.view));

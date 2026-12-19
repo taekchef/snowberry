@@ -1,0 +1,28 @@
+1 VERSIONINFO
+FILEVERSION 3,0,0,0
+PRODUCTVERSION 3,0,0,0
+FILEFLAGSMASK 0x3f
+FILEFLAGS 0
+FILEOS 0x40004
+FILETYPE 1
+FILESUBTYPE 0
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "Snowberry contributors"
+            VALUE "FileDescription", "Snowberry Companion"
+            VALUE "FileVersion", "3.0.0.0"
+            VALUE "InternalName", "Snowberry-Companion"
+            VALUE "LegalCopyright", "2026 Snowberry contributors. Code released under MIT."
+            VALUE "OriginalFilename", "Snowberry-Companion.exe"
+            VALUE "ProductName", "Snowberry Companion"
+            VALUE "ProductVersion", "3.0.0.0"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
