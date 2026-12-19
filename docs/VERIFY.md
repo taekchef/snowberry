@@ -85,6 +85,7 @@ NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage
 ```sh
 python make.py studio verify
 python src/motion_reel.py
+python src/reaction_strip.py
 python make.py film portrait showcase
 ```
 

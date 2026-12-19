@@ -34,7 +34,12 @@ def probe(folder, executable, wine=None, partial=False):
         if str(edge) in points:
             x,y=points[str(edge)]
             assert abs(x-hotx)<=1 and abs(y-hoty)<=1,(line,points)
-        assert frames==1 or changes>0,('animation did not advance',line)
+        stationary=(info.get('variant')=='pointer' and
+                    Path(name).stem not in {'wait','progress'})
+        if frames==1 or stationary:
+            assert changes==0,('unexpected motion in still tool',line)
+        else:
+            assert changes>0,('animation did not advance',line)
         total+=frames
     assert not requests,list(requests)[:4]
     print('OK:',folder.name,count,'cursor loads,',total,'DrawIconEx calls. Defaults and explicit sizes checked.')

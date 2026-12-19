@@ -4,14 +4,17 @@
 
 [跟随动作短片](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Motion.mp4) · [X11 虚拟桌面实录](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-X11.mp4) · [动作索引](docs/ACTIONS.md) · [造型与动作参考](docs/REFERENCES.md)
 
-![雏菊毛衣与草莓装的六种表情，包含眨眼、看书、送心、惊讶、用力和打盹](docs/expressions.png)
+<picture>
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/reactions.png">
+  <img alt="雪美的十种跟随动作，慢走、快跑、急停、送心、害羞、跳舞、追蝴蝶、闻花香、唱歌和打盹" src="https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Reactions.webp">
+</picture>
 
 ## 选一种玩法
 
 - **系统指针**随操作切换。鼠标移到文字上，雪美翻开自然图鉴。移到链接上，她把爱心捧给你。无需启动跟随程序。
 - **桌面跟随**根据鼠标移动和点击播放动作。搭配系统默认指针或随包提供的草莓工具图标，就能让一只雪美跟着你。角色有惯性，系统点击位置始终跟手。
 
-两套服装共用一套三维动作。每套有 32 段指针循环和 10 段跟随反应。操作系统和具体应用能自动切换的指针种类各有不同。
+草莓装和雏菊毛衣共用一套三维动作。每套有 32 段指针循环和 10 段跟随反应。操作系统和具体应用能自动切换的指针种类各有不同。[看面部表情和道具细节](docs/expressions.png)
 
 | 平台 | 指针包 | 安装 |
 | --- | --- | --- |
