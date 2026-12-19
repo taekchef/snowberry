@@ -24,7 +24,7 @@ from theme import STATES
 from ani import load as read_ani
 
 REACTIONS = json.loads((ROOT/'art/reactions.json').read_text('utf-8'))
-SMALL = {s['id'] for s in REACTIONS} | {'arrow','grab','grabbing','context','person'}
+SMALL = {s['id'] for s in REACTIONS} | {'arrow','grab','grabbing','context','person','text','help','link'}
 BIG = {'joy','shy','dance','sing','inspect','nap','curious'}
 
 
@@ -82,6 +82,7 @@ def check_page(folder, dist):
     assert page.choices == page.platforms == {'Windows','Linux','macOS'}
     dl = re.search(r"const dl = '(https://[^']+)';", app).group(1)
     assert dl+'Snowberry-Source.zip' in page.urls
+    assert dl+'Snowberry-Preview.zip' in page.urls
     assert (folder/'media/x11.mp4').read_bytes() == (ROOT/'docs/x11.mp4').read_bytes()
     assert (folder/'media/share.jpg').read_bytes() == (ROOT/'docs/share.jpg').read_bytes()
     with Image.open(folder/'media/share.jpg') as card:
@@ -90,13 +91,13 @@ def check_page(folder, dist):
     if dist:
         sums = {p: h for h,p in (line.split('  ',1) for line in
                 (dist/'SHA256SUMS.txt').read_text('utf-8').splitlines())}
-        names = ['Snowberry-Source.zip']
+        names = ['Snowberry-Source.zip','Snowberry-Preview.zip']
         for os in sorted(page.choices):
             ext = '.tar.gz' if os=='Linux' else '.zip'
             names += [f'Snowberry-{type_}{os}{ext}' for type_ in ('','Companion-')]
         for name in names:
             assert sums[name] == hashlib.sha256((dist/name).read_bytes()).hexdigest(), name
-        print('All six platform packages and source match local SHA-256.')
+        print('All six platform packages, preview and source match local SHA-256.')
     if shutil.which('node'):
         for name in ['app.js','motion.js','media/actions.js']:
             subprocess.run(['node','--input-type=module','--check'],check=True,
@@ -191,11 +192,11 @@ def check_assets(folder, cache, build):
             if 'points' in clip:
                 inputs=build/outfit/'windows' if build else None
                 native+=check_cursor(origin/'native',clip,inputs)
-        assert frames==1752 and small==628
+        assert frames==1752 and small==sum(c['frames'] for c in clips if c['id'] in SMALL)
         assert native==1360*4 and len(list((origin/'native').glob('*.webp')))==128
         spin_input = cache/outfit/'finished/spin' if cache else None
         check_sheet(origin/'spin.webp',384,48,spin_input)
-        assert len(list(origin.glob('*.webp')))==42+15+3
+        assert len(list(origin.glob('*.webp')))==42+len(SMALL)+3
         print(f'{outfit}: {frames} large, {small} follower, {native} native, 42 thumbnails, 48 angles OK.',flush=True)
 
 

@@ -378,7 +378,9 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide) {
         return reaction.id;
       }
     }
-    return context || null;
+    // A link or text selection earns a short reaction, then the same quiet
+    // idle cycle as the desktop app, even if the pointer stays on the link.
+    return now - activity < 6000 ? (context || null) : null;
   }
   return {
     get active() { return active; },

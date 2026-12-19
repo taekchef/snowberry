@@ -39,7 +39,7 @@ NOTES = {
     'sing':'听不见的旋律，藏在飘起来的小音符里。',
 }
 HERO = {'arrow','joy','shy','dance','sing','inspect','nap','curious'}
-PET = HERO | {'walk','run','brake','context','grab','grabbing','person'}
+PET = HERO | {'walk','run','brake','context','grab','grabbing','person','link','help','text'}
 THUMB = dict(REPRESENTATIVE, arrow=.067, link=.4375, text=.377,
              walk=.136, run=.286, brake=.214, joy=.393, shy=.415, nap=.08,
              curious=.226, dance=.42, inspect=.797, sing=.61, **{'no-drop':.42})

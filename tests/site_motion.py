@@ -150,6 +150,11 @@ RUN = r"""async ({counts, reduce}) => {
   input('move', 221, 150, document.getElementById('link'));
   await tick(150);
   expect(follow, 'link');
+  await tick(5851);
+  expect(follow, 'curious');
+  input('move', 223, 150, document.getElementById('link'));
+  await tick(150);
+  expect(follow, 'link');
   input('down', 221);
   await tick(130); expect(follow, 'grab');
   input('move', 241);

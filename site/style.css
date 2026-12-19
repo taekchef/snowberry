@@ -20,6 +20,7 @@ img,canvas,svg{display:block;max-width:100%;user-select:none;-webkit-user-drag:n
 .top{background:var(--paper);position:relative;z-index:3}
 .bar,.brand,.bar nav,.github,.systems,.wardrobe,.calls,.sample-heading,.foot,.foot div,.links{display:flex;align-items:center}
 .bar,.sample-heading,.foot,.links{justify-content:space-between}
+.links{gap:6px 14px;flex-wrap:wrap}
 .bar{height:80px}
 .brand{gap:9px;transform:rotate(-1deg)}
 .brand img{height:auto}
@@ -123,6 +124,7 @@ footer{border-top:1px solid #efdfd3;background:#fffaf0}
 #follower{width:82px;height:82px;position:fixed;left:0;top:0;z-index:50;pointer-events:none;visibility:hidden;will-change:transform;filter:drop-shadow(0 1px 0 #fff) drop-shadow(1px -1px 0 white) drop-shadow(-1px -.5px 0 white) drop-shadow(0 2px 2px #5e352b32)}
 .following body,.following .hero,.following .scene{cursor:var(--berry-cursor,default)}
 .following button,.following a,.following .mascot{cursor:var(--berry-link,pointer)}
+.following .lead{cursor:var(--berry-text,text)}
 .following .scene,.following .mascot{touch-action:none;user-select:none;-webkit-user-select:none}
 .following .flight{opacity:0}
 .following .hello{color:var(--mint)}

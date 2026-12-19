@@ -105,6 +105,10 @@ click('#try');
 await flush();
 assert(!$('pet').classList.contains('turning'));
 assert(document.documentElement.classList.contains('following'));
+for (const [selector, action] of [['.lead','text'], ['[data-install]','help'], ['.github','link'], ['[data-download]','link']]){
+  assert.equal(query(selector).dataset.snowberry,action);
+  for(const name of ['berry','daisy'])assert(existsSync(join(dir,'media',name,action+'-pet.webp')));
+}
 assert.equal($('playback').getAttribute('aria-pressed'),'false');
 const key=(target,name)=>{
   const e=new window.Event('keydown',{bubbles:true,cancelable:true});

@@ -47,7 +47,7 @@ let detailsPlaying = animated;
 let toastId;
 const icon = id => '<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>';
 const src = (look,id) => ({...byId[id],src:'media/'+look+'/'+id+'.webp'});
-const smallClips = new Set(['arrow','context','grab','grabbing','person',...clips.filter(c=>c.group==='跟随').map(c=>c.id)]);
+const smallClips = new Set(['arrow','context','grab','grabbing','person','text','link','help',...clips.filter(c=>c.group==='跟随').map(c=>c.id)]);
 const petSrc = (look,id) => smallClips.has(id)
   ? {...byId[id],src:'media/'+look+'/'+id+'-pet.webp'} : src(look,id);
 function thumb(id) {
@@ -64,7 +64,10 @@ function message(str,delay=3300){
 function fail(){
   message('动作没有加载成功，请检查网络后再试。');
 }
-for(const [key,css] of [['arrow','--berry-cursor'],['link','--berry-link']]){
+// Stationary actions use the same context as the cursor drawn by the browser.
+for(const el of all('header a,footer a,[data-download],[data-platform]')) el.dataset.snowberry='link';
+for(const el of all('[data-install]')) el.dataset.snowberry='help';
+for(const [key,css] of [['arrow','--berry-cursor'],['link','--berry-link'],['text','--berry-text']]){
   root.style.setProperty(css,'url("media/tools/'+key+'.png") '+byId[key].hotspot.join(' ')+', pointer');
 }
 const hero = createMascot($('mascot'),{
@@ -77,6 +80,7 @@ const prompts = {
   arrow:'跟上啦', run:'跑起来', brake:'刹住啦', walk:'小碎步', joy:'送给你',
   shy:'害羞啦', dance:'跳个舞', nap:'呼噜噜', inspect:'好香呀', sing:'啦啦啦',
   curious:'蝴蝶！', person:'谢谢你', context:'看这里', grab:'伸伸手', grabbing:'抱紧啦',
+  help:'想一想', text:'读图鉴', link:'比个心',
 };
 function restHint(){
   $('pet').classList.remove('mirroring');
