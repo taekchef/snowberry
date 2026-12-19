@@ -61,6 +61,30 @@ static void click(Motion *m, Input *i) {
     tick_at(m, i, 50, 0, 0);
 }
 
+static void footfall(void) {
+    /* Cross the gait thresholds at different points in the cycle. Sample
+     * immediately before and after rescaling so a reset always fails. */
+    for (int t = 0; t < 85; ++t) {
+        Input i = pointer(1.);
+        Motion m = {0};
+        step(&m, i);
+        for (int j = 0; j < t + 2; ++j) tick_at(&m, &i, 17, 4, 0);
+        assert(m.clip == SNOW_WALK);
+        Millis expected = ((m.at + 17 - m.since) % duration(SNOW_WALK)) *
+                          duration(SNOW_RUN) / duration(SNOW_WALK);
+        tick_at(&m, &i, 17, 36, 0);
+        assert(m.clip == SNOW_RUN && m.at - m.since == expected);
+        assert(frame_at(&m) == expected / FRAME_MS);
+        for (int j = 0; j < 14 && m.clip == SNOW_RUN; ++j) {
+            expected = ((m.at + 17 - m.since) % duration(SNOW_RUN)) *
+                       duration(SNOW_WALK) / duration(SNOW_RUN);
+            tick_at(&m, &i, 17, 3, 0);
+        }
+        assert(m.clip == SNOW_WALK && m.at - m.since == expected);
+        assert(frame_at(&m) == expected / FRAME_MS);
+    }
+}
+
 static void interaction(void) {
     Input i = pointer(1.);
     Motion m = {0};
@@ -157,9 +181,10 @@ int main(void) {
     for (unsigned h = 0; h < sizeof(rates)/sizeof(*rates); ++h)
         for (unsigned s = 0; s < sizeof(scales)/sizeof(*scales); ++s)
             for (int d = -1; d <= 1; d += 2) locomotion(rates[h], scales[s], d);
+    footfall();
     interaction();
     idle();
     edges();
-    puts("Companion: 50 motion cases, taps, drag, resume, idle cycle and monitor bounds passed.");
+    puts("Companion: 50 motion cases, 170 gait transitions, taps, drag, resume, idle cycle and monitor bounds passed.");
     return 0;
 }

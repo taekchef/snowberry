@@ -176,8 +176,17 @@ static void step(Motion *m, Input i) {
     }
     Clip next = choose(m, i);
     if (next != m->clip) {
+        /* Walk and run have different durations but identical footfall phase.
+         * Preserve subframe time, so accelerating mid-stride keeps the same
+         * foot on the ground and easing off does not snap back to frame zero. */
+        Millis offset = 0;
+        if ((m->clip == SNOW_WALK && next == SNOW_RUN) ||
+            (m->clip == SNOW_RUN && next == SNOW_WALK)) {
+            Millis cycle = duration(m->clip);
+            offset = ((i.now - m->since) % cycle) * duration(next) / cycle;
+        }
         m->clip = next;
-        m->since = i.now;
+        m->since = i.now > offset ? i.now - offset : 0;
     }
 }
 
