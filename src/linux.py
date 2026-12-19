@@ -63,10 +63,16 @@ ALIASES = {
 }
 
 
-def xcursor(sizes):
+def xcursor(sizes, *, pointer_only=False):
     """Encode one cursor, in nominal-size order then in playback order."""
     if not sizes:
         raise ValueError('At least one cursor size is required')
+    # The tool-only Windows theme repeats still icons for ANI compatibility.
+    # Xcursor can use a single image, so clients need no redraw timer. Check
+    # every size before changing the timeline, never a character animation.
+    if pointer_only and all(ms > 0 and len(frames) == 2 and np.array_equal(frames[0], frames[1])
+                            for frames, _, ms in sizes.values()):
+        sizes = {n: (frames[:1], xy, 0) for n, (frames, xy, _) in sizes.items()}
     count = sum(len(frames) for frames, _, _ in sizes.values())
     toc = bytearray(pack('<4sIII', b'Xcur', 16, 0x10000, count))
     offset = 16 + count*12
@@ -113,13 +119,13 @@ def cursor_files(base, animated, custom=False):
                 raise ValueError(f'Wrong frame count or hotspot in {path} at {n}px')
             if ms != (delay if animated else 0):
                 raise ValueError(f'Wrong frame duration in {path}')
-        yield key, xcursor(sizes)
+        yield key, xcursor(sizes, pointer_only=custom and animated and catalog.get('variant') == 'pointer')
 
 
 def custom_readme(label, prefix, pointer):
     if pointer:
         intro = ('这套草莓工具图标可单独使用，也适合搭配独立跟随程序。'
-                 '「等待」和「后台运行」有动画，其他 30 种状态保持静止。')
+                 '「等待」和「后台运行」有动画，其他 30 种状态各保留一帧，避免重复播放相同图案。')
     else:
         intro = '动画帧、播放速度与点击位置由源主题决定。'
     return f"""# Snowberry · {label}

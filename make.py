@@ -249,6 +249,9 @@ def main():
                    '--site',site,'--outfit',part)
             python('tests/check_packets.py',win,site/'media'/part/'native','--namespace',part)
             python('tests/check_renders.py',cache/part/'finished')
+            for mode in ('small','reactions'):
+                if (cache/part/mode).exists():
+                    python('tests/check_renders.py',cache/part/mode,'--mode',mode)
             python('tests/check_gltf.py',build/'model'/part/'Snowberry.glb')
             if sys.platform=='linux' and find_library('gdk_pixbuf-2.0'):
                 python('tests/gdk.py',win)

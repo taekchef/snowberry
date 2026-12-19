@@ -35,8 +35,15 @@ def fixtures(windows=None, name='Custom', build=ROOT/'build'):
     """Generate expectations independently from the Linux encoder."""
     if windows is not None:
         catalog = json.loads((windows/'catalog.json').read_text('utf-8'))
-        states = [(s['id'], s['frames'], {n: tuple(s['hotspots'][str(n)]) for n in SIZES},
-                   round(1000 / catalog['fps'])) for s in catalog['states']]
+        states = []
+        for state in catalog['states']:
+            key, count, delay = state['id'], state['frames'], round(1000 / catalog['fps'])
+            if catalog.get('variant') == 'pointer' and count == 2:
+                sources = load(windows/'animated'/f'{key}.ani')
+                assert all(len(frames) == 2 and step == delay for frames, _, step in sources.values())
+                if all(frames[0].tobytes() == frames[1].tobytes() for frames, _, _ in sources.values()):
+                    count, delay = 1, 0
+            states.append((key, count, {n: tuple(state['hotspots'][str(n)]) for n in SIZES}, delay))
         yield name, windows, states
     else:
         states = [(s['id'], s['frames'], points(s['id']), 1000 // FPS) for s in STATES]
@@ -69,6 +76,9 @@ def native_check(base, cases):
                 data = load(path)
                 assert set(data) == set(SIZES)
                 for n, (rgba, hot, ms) in data.items():
+                    if not still and count == 1 and delay == 0:
+                        assert len(rgba) == 2 and np.array_equal(rgba[0], rgba[1])
+                        rgba, ms = rgba[:1], 0
                     assert len(rgba) == (1 if still else count)
                     assert ms == (0 if still else delay)
                     assert hot == hotspots[n]

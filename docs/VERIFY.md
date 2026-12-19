@@ -36,7 +36,7 @@ python tests/check_macos.py --build build --archive dist/Snowberry-macOS.zip
 python tests/check_linux.py --build build --archive dist/Snowberry-Linux.tar.gz
 ```
 
-- 每套指针循环提供 1,360 帧，每个 Windows 文档内置四种分辨率。解析 RIFF、嵌套 CUR、32 位 DIB 和与蒙版，检查时间、透明边界、热点和方案顺序。
+- 每套指针循环提供 1,360 帧，每个 Windows 文件内置四种分辨率。解析 RIFF、嵌套 CUR、32 位 DIB 和 AND 掩码，检查时间、透明边界、热点和方案顺序。
 - Linux 默认用 libXcursor 把导出结果逐像素读回。安装了 libwayland-client、libwayland-server、libwayland-cursor 和 Xvfb 的 Linux 主机还可在最后一行追加 `--wayland --xvfb /usr/bin/Xvfb`。这会在隔离环境中核对共享内存图像和屏幕上的指针。
 - macOS 在跨平台测试中解开每个属性列表和 PNG 垂直帧条，检查两档比例的像素、热点、时长和系统标识。实际可用性需要在对应版本的 macOS 上用 Mousecape 导入测试。
 - Windows 可在真实系统上运行每个方案内的 `Test-Windows.ps1` 做只读绘制测试。兼容层的测试不代表所有 Windows 版本和硬件组合的行为。

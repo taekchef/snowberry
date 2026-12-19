@@ -32,7 +32,10 @@ def build(out):
     for rel, name in entries.items():
         dest = out/name
         dest.parent.mkdir(parents=True,exist_ok=True)
-        if name in ('src/linux.py','docs/LINUX.md'):
+        if name=='docs/LINUX.md':
+            from linux import custom_readme
+            dest.write_bytes(custom_readme('MyTheme','Snowberry-MyTheme-Linux',False))
+        elif name=='src/linux.py':
             dest.write_text((ROOT/rel).read_text(encoding='utf-8').replace('雪美','Snowberry'),
                             encoding='utf-8',newline='\n')
         elif name=='README.md':

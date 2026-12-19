@@ -39,6 +39,10 @@ Xcursor 主题根据应用请求的指针类型切换动作。它不会读取移
 
 部分工具包会一次性加载整套动画。若打开窗口较慢，先试 32 或 48 px，也可换用同款 `-Still` 主题。选择与实际文件最接近的尺寸可减少缩放模糊。
 
+## 搭配独立跟随程序
+
+在 X11 桌面使用独立的雪美跟随程序时，建议保留系统指针，或另装 `Snowberry-Pointers-Linux.tar.gz` 中的 `Snowberry-Strawberry` 草莓工具主题，避免出现两只雪美。工具主题的「等待」和「后台运行」保留动画，其余 30 个静止图标每档仅需一帧，桌面无需循环播放相同图案。
+
 ## 格式和许可
 
 查看 [Xcursor 文件格式和搜索规则](https://manpages.debian.org/trixie/libxcursor-dev/Xcursor.3.en.html) 及 [Wayland 光标名称](https://wayland.app/protocols/cursor-shape-v1)。解压后可在包内用 `sha256sum -c SHA256SUMS` 检查普通文件是否完整。

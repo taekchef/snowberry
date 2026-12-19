@@ -19,7 +19,9 @@ def stride(p, t, run):
     # and supports the body while the other leg moves through.
     p.foot_l, p.foot_r = high*max(0, f), high*max(0, -f)
     p.kick_l, p.kick_r = step*k, -step*k
-    p.jump = .087*max(0, 1.-(abs(f)-.77)**2*3.4) if run else 0
+    # The forward-tilted torso otherwise pivots the extended foot below the
+    # floor on contact. Compensate its height before adding the flight arc.
+    p.jump = .118+.073*max(0, 1.-(abs(f)-.77)**2*3.4) if run else 0
     p.turn = (-.948 if run else -.726)+(.092 if run else .053)*k
     p.lean = (-.039 if run else -.037)+.019*cos(a*2)
     p.forward = (.335 if run else .066)+.018*cos(2*a)

@@ -51,5 +51,16 @@ class PoseTests(unittest.TestCase):
                 self.assertTrue(.85<p.squash<1.1)
                 self.assertTrue(0<=p.blink_l<=1 and 0<=p.blink_r<=1)
 
+    def test_distinct_gaits_and_ground_contact(self):
+        for i in range(14):
+            p=pose('run',i/14)
+            self.assertGreater(p.forward,.29)
+            self.assertGreater(min(p.left[1],p.right[1]),.4)
+            self.assertGreater(p.jump,.105)
+        self.assertLess(pose('walk',0).left[1],0)
+        self.assertTrue(pose('brake',2/14).startled)
+        self.assertTrue(pose('brake',7/14).squeeze)
+        self.assertFalse(pose('brake',13/14).startled)
+
 if __name__=='__main__':
     unittest.main()
