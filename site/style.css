@@ -75,6 +75,7 @@ h1 img{width:100%;height:auto}
 #mirror,#turntable,.mascot.mirroring .cover,.mascot.mirroring #mascot,.mascot.turning .cover,.mascot.turning #mascot{visibility:hidden}
 .mascot.turning #turntable{visibility:visible}
 .flight{position:absolute;width:32%;top:19%;left:-8%;transform:rotate(-7deg);pointer-events:none}
+.flight .curl{display:none}
 .flight img{width:52%;position:absolute;top:-23%;right:-8%;transform:rotate(6deg);filter:drop-shadow(0 5px 0 #d7767346)}
 .hello{position:absolute;right:3%;top:16%;min-width:105px;min-height:49px;padding:10px 17px;background:var(--milk);border-radius:36px;color:#ab3c43;transform:rotate(9deg);box-shadow:0 4px 0 #f3a49557;gap:.4em;font-size:1rem}
 .hello::before{content:"";position:absolute;left:16px;bottom:-9px;background:var(--milk);width:24px;height:17px;transform:rotate(7deg);clip-path:polygon(25% 0,100% 0,0 100%)}
@@ -293,6 +294,8 @@ details[open] summary .icon{transform:rotate(90deg)}
   .hello .icon{width:16px}
   .star.a{width:18px;left:26%}.star.b{width:27px;right:13%}.star.c{width:15px}
   .flight{left:6%;top:26%;width:25%}
+  .flight .arc{display:none}
+  .flight .curl{display:inline}
   .animator,.rotator{bottom:12%;right:5%;width:38px;height:38px}.rotator{right:auto;left:5%}
   .wardrobe{order:3;z-index:2;justify-self:center;margin:0;background:#fffaf2ef;box-shadow:0 4px 12px #98392c1c}
   .wardrobe button{font-size:.91rem;min-height:35px;gap:5px;padding-inline:14px}.wardrobe button img{width:25px}
