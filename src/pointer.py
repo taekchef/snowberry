@@ -52,6 +52,9 @@ def build(dest):
     for name in ('animated','static'):
         (dest/name).mkdir(parents=True, exist_ok=True)
     info = catalog()
+    # Solo tools use their own 59-unit viewBox. The paired layout's 100-unit
+    # anchors are not valid here. Store only the per-resolution hotspots.
+    info.pop('anchors')
     info['variant'] = 'pointer'
     for state in info['states']:
         key = state['id']

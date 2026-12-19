@@ -143,6 +143,8 @@ def main():
     states = info['states']
     mixed=info.get('layout')=='windows-17'
     pointer=info.get('variant')=='pointer'
+    if pointer:
+        assert 'anchors' not in info, 'paired layout anchors leaked into the standalone tools'
     assert len(states)==len({s['id'] for s in states})==(17 if mixed else 32)
     if mixed:
         assert all(s['role'] for s in states)
