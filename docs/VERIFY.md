@@ -86,12 +86,20 @@ NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage
 
 ```sh
 python make.py studio verify
+python src/release.py viewer
 python src/motion_reel.py
 python src/reaction_strip.py
 node tests/pointer_path.mjs
+node tests/pointer_turns.mjs
 node tests/pointer_edges.mjs
 python src/flight_reel.py
+node tests/fit_path.mjs
+python src/fit_guide.py
 python make.py film portrait showcase
 ```
 
-工作室用本地资源展示两套造型和 32 款指针，附打包、预览、三维查看和自选搭配。八向试片使用网站的动作控制器重放 921 个时刻的模拟输入，再用相应的三维渲染帧绘制原尺寸和放大视图。边缘测试覆盖五档尺寸、三档间距、三种视口、鼠标和触屏输入，分别按 30、60、90、120 和 144 Hz 回放。可用 `python src/release.py source sums` 打包当前 Git 提交和生成校验值。
+工作室用本地资源展示两套造型和 32 款指针，附打包、预览、三维查看和自选搭配。八向试片使用网站的动作控制器重放 921 个时刻的模拟输入，再用相应的三维渲染帧绘制原尺寸和放大视图。
+
+转向测试检查短停后的第一步、竖直移动时的横向微抖、鼠标停稳后的收步，以及悬空踢腿时的左右反向。以帽顶为轴摆动时，如果中途转身，会取镜像动作里相隔半个周期的姿势，让双脚沿原来的弧线继续摆。边缘测试覆盖五档尺寸、三档间距、三种视口、鼠标和触屏输入，分别按 30、60、90、120 和 144 Hz 回放。
+
+可用 `python src/release.py source sums` 打包当前 Git 提交和生成校验值。

@@ -101,6 +101,20 @@ def verify(root,renders):
         picture(z.read('Snowberry/Snowberry-32.jpg'),(2400,1800))
         picture(z.read('Snowberry/Snowberry-Daisy-32.jpg'),(2400,1800))
         picture(z.read('Snowberry/Snowberry-Views.png'),(2200,1520))
+        if (root/'Snowberry-Fit.webp').is_file():
+            for suffix in ('png','webp'):
+                name='Snowberry-Fit.'+suffix
+                raw=z.read('Snowberry/'+name)
+                assert raw==(root/name).read_bytes()
+                picture(raw,(1240,920))
+            with Image.open(BytesIO(raw)) as guide:
+                assert guide.info['loop']==0 and guide.n_frames>=110
+                duration=0
+                for i in range(guide.n_frames):
+                    guide.seek(i)
+                    guide.load()
+                    duration+=guide.info['duration']
+                assert duration==5800
         if (root/'Snowberry-Grid.gif').is_file():
             for suffix in ('gif','mp4'):
                 name='Snowberry-Grid.'+suffix
@@ -131,7 +145,8 @@ def verify(root,renders):
                     assert bitmap.info['duration']==50
                     bitmap.load()
         for file in ('Snowberry-Front.png','Snowberry-Daisy-Front.png',
-                     'Snowberry-Reading.png','Snowberry-Daisy-Reading.png','Snowberry-Daisy-Hug.png'):
+                     'Snowberry-Reading.png','Snowberry-Daisy-Reading.png','Snowberry-Daisy-Hug.png',
+                     'Snowberry-Tug.png','Snowberry-Daisy-Tug.png'):
             if (root/file).is_file():
                 data=z.read('Snowberry/'+file)
                 assert data==(root/file).read_bytes()
@@ -162,6 +177,12 @@ def verify(root,renders):
         assert '<script src=' not in html and 'window.Snowberry.scenes=' in html
         assert 'window.Snowberry.toolAtlas=' in html
     print('OK: complete ZIP, album, catalog, SHA-256 lists and offline site',flush=True)
+    if (root/'Snowberry-3D.zip').is_file():
+        with ZipFile(root/'Snowberry-3D.zip') as z:
+            validate_names(z,'Snowberry-3D')
+            assert len(z.namelist())==4
+            assert z.read('Snowberry-3D/Snowberry-3D.html')==(root/'Snowberry-3D.html').read_bytes()
+            assert z.read('Snowberry-3D/README.txt') and z.read('Snowberry-3D/NOTICE.txt')
     with ZipFile(root/'Snowberry-Source.zip') as src:
         validate_names(src,'Snowberry-Source')
         assert re.fullmatch(rb'[a-f0-9]{40}',src.comment)

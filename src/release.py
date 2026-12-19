@@ -36,6 +36,28 @@ def zip_checked(folder,dest,prefix):
         print(dest.name,len(z.namelist()),'files',digest(dest),flush=True)
 
 
+def bundle_viewer(tmp,dist):
+    """Lightweight offline viewer with no downloaded textures or Web requests."""
+    folder=tmp/'viewer'
+    folder.mkdir()
+    for src in [dist/'Snowberry-3D.html',ROOT/'LICENSE',ROOT/'art/NOTICE.txt']:
+        shutil.copyfile(src,folder/src.name)
+    (folder/'README.txt').write_text(
+        'Snowberry · 雪美的 3D 工坊\n\n'
+        '解压后双击 Snowberry-3D.html。模型和图标都在页面里，可离线使用。\n'
+        '建议使用新版浏览器。三维旋转和本地导出需要 WebGL 2 与 DecompressionStream。\n\n'
+        '选一套衣服和一个动作，拖动旋转，滚轮缩放。暂停后拖进度条可以逐帧看。\n'
+        '想留一张透明图，点相机。想做指针，点「做成指针」，再挑用途和大小。\n'
+        '例如选「悬空踢腿」配普通选择，先用标准大小，再试图标缩到 90%。\n'
+        '预览倍速只影响浏览，导出时可以另选速度。动画从打开制作窗口时的姿势开始。\n'
+        'Windows 导出 ANI 或 CUR。macOS 导出单项 Mousecape 方案，Linux 导出 Xcursor 主题。\n'
+        '应用前先记下原来的方案。导出的指针按时间循环，不会启动桌面跟随程序。\n\n'
+        '非官方同人项目，代码许可不包含角色与美术。详见 NOTICE.txt。\n'
+        'https://github.com/taekchef/snowberry\n',
+        encoding='utf-8-sig', newline='\r\n')
+    zip_checked(folder,dist/'Snowberry-3D.zip','Snowberry-3D')
+
+
 def bundle_source(tmp,build,dist):
     """Release exactly the public commit, without a working tree or caches."""
     target=dist/'Snowberry-Source.zip'
@@ -102,11 +124,13 @@ def bundle_all(tmp,build,dist):
     for name in ('Snowberry-Grid.gif','Snowberry-Grid.mp4','Snowberry-Motion.mp4',
                  'Snowberry-Preview.zip','Snowberry-X11.mp4','Snowberry-Wine.mp4',
                  'Snowberry-Flight.mp4','Snowberry-Wine-Flight.mp4','Snowberry-Reactions.webp',
+                 'Snowberry-Fit.png','Snowberry-Fit.webp',
                  'Snowberry-Linux.tar.gz','Snowberry-macOS.zip',
                  'Snowberry-Companion-Windows.zip','Snowberry-Companion-macOS.zip',
                  'Snowberry-Companion-Linux.tar.gz',
                  'Snowberry-Front.png','Snowberry-Daisy-Front.png','Snowberry-Pixels.png',
-                 'Snowberry-Reading.png','Snowberry-Daisy-Reading.png','Snowberry-Daisy-Hug.png'):
+                 'Snowberry-Reading.png','Snowberry-Daisy-Reading.png','Snowberry-Daisy-Hug.png',
+                 'Snowberry-Tug.png','Snowberry-Daisy-Tug.png'):
         if (dist/name).is_file():
             shutil.copyfile(dist/name,folder/name)
     (folder/'先读我.txt').write_bytes((ROOT/'docs/START.txt').read_text(
@@ -124,7 +148,7 @@ def checksums(dist):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser()
-    p.add_argument('targets',nargs='+',choices=['studio','source','complete','renders','album','webp','sums'])
+    p.add_argument('targets',nargs='+',choices=['studio','source','viewer','complete','renders','album','webp','sums'])
     p.add_argument('--build',type=Path,default=ROOT/'build')
     p.add_argument('--dist',type=Path,default=ROOT/'dist')
     p.add_argument('--cache',type=Path,help='folder containing berry, daisy and set')
@@ -137,6 +161,8 @@ if __name__=='__main__':
         tmp=Path(stage)
         if 'source' in a.targets:
             bundle_source(tmp,build,dist)
+        if 'viewer' in a.targets:
+            bundle_viewer(tmp,dist)
         if 'studio' in a.targets:
             zip_checked(build/'studio',dist/'Snowberry-Studio.zip','Snowberry-Studio')
         if 'album' in a.targets:
