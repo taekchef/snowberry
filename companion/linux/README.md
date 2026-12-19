@@ -50,6 +50,6 @@ python3 install.py Snowberry-Strawberry
 
 在仓库根目录安装 `requirements.txt` 里的构建依赖并生成两套 `finished` 与 `reactions` 帧。运行 `python3 companion/linux/build.py --build build --dist dist`。可加 `--pointers dist/Snowberry-Pointers-Linux.tar.gz` 一并收录独立草莓主题。
 
-运行 `python3 companion/linux/test_motion.py` 测试动作与边界。图形测试在独立的 Xvfb 中进行，详见 `companion/linux/check_x11.py`。
+运行 `python3 companion/linux/test_motion.py` 测试动作与边界。用 `python3 companion/linux/check_package.py dist/Snowberry-Companion-Linux.tar.gz --build build` 对照原始帧检查打包像素。可在独立 Xvfb 中执行 `companion/linux/check_x11.py`，核验窗口刚出现、缩放与重新显示时 X 服务器端的输入区域均为空。
 
 项目代码使用 MIT 许可。雪美及《动物森友会》相关角色权利归原权利人，角色图像和动画不在 MIT 许可范围。详见 `LICENSE` 和 `NOTICE.txt`。

@@ -26,6 +26,7 @@ BASE = Path(__file__).resolve().parent
 TITLE = 'Snowberry · 雪美跟随'
 STYLE = b"""
 #pet, #pet image { background: transparent; box-shadow: none; border: none; }
+#pet.cutout, #pet.cutout image { background-color: #fffef9; }
 #snow { background: #fffaf3; color: #52373a; }
 #snow label { color: #52373a; }
 #snow .brand { font-weight: bold; font-size: 17pt; }
@@ -150,14 +151,20 @@ class Overlay(Gtk.Window):
         # On uncomposited X11, clip the window itself to the sprite's silhouette.
         alpha = self.rgba is not None and self.get_screen().is_composited()
         if size != self.last_size:
-            self.image.set_pixel_size(size)
             self.set_size_request(size, size)
             self.resize(size, size)
             self.last_size = size
         if self.sprite is not sprite or self.has_alpha != alpha:
+            if self.has_alpha != alpha:
+                # A HiDPI Shape mask is quantized to logical pixels. Match its
+                # small coverage gaps to the outline instead of showing black.
+                style = self.get_style_context()
+                if alpha:
+                    style.remove_class('cutout')
+                else:
+                    style.add_class('cutout')
             self.sprite, self.has_alpha = sprite, alpha
-            self.image.set_from_gicon(sprite, Gtk.IconSize.DIALOG)
-            self.shapes.clip(sprite, alpha)
+            self.shapes.draw(self.image, sprite, alpha)
         if xy != self.last_xy or not self.get_visible():
             self.move(*xy)
             self.last_xy = xy

@@ -3,7 +3,10 @@ import json
 from pathlib import Path
 import unittest
 
-from motion import FPS, CURSORS, REACTIONS, SIZES, Motion, Position
+if __package__:
+    from .motion import FPS, CURSORS, REACTIONS, SIZES, Motion, Position
+else:
+    from motion import FPS, CURSORS, REACTIONS, SIZES, Motion, Position
 
 ART = Path(__file__).resolve().parents[2]/'art'
 FRAMES = {s['id']: s['frames'] for path in ('states', 'reactions')
@@ -56,7 +59,8 @@ class AnimationTests(unittest.TestCase):
 
     def test_click_chain_then_cancel_on_move(self):
         for i, expected in enumerate(('joy', 'shy', 'dance')):
-            self.sample(.1+i*.16, 140, 120, True)
+            pressed = self.sample(.1+i*.16, 140, 120, True)
+            self.assertEqual(pressed.name, ('arrow', 'joy', 'shy')[i])
             pose = self.sample(.15+i*.16, 140, 120, False)
             self.assertEqual((pose.name, pose.index), (expected, 0))
         self.assertEqual(self.sample(.5, 140, 120).name, 'dance')

@@ -11,7 +11,10 @@ import tarfile
 from tempfile import TemporaryDirectory
 
 from PIL import Image
-from motion import CURSORS, FPS, OUTFITS, REACTIONS
+if __package__:
+    from .motion import CURSORS, FPS, OUTFITS, REACTIONS
+else:
+    from motion import CURSORS, FPS, OUTFITS, REACTIONS
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
