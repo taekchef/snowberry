@@ -91,7 +91,11 @@ def head_point(u, v):
     z = Z[0]+(Z[-1]-Z[0])*(.5-.5*cos(pi*v))
     r = radius(z)
     x = r*sin(tau*u)
-    return x, face_depth(x, z, -depth(z)*r*cos(tau*u)), z
+    y = face_depth(x, z, -depth(z)*r*cos(tau*u))
+    # Sweep the rear cheek into the neck. The lift fades out before
+    # the central chin, muzzle and fullest part of the occiput.
+    lift = (1-exp(-(x/.43)**2))*smooth(y/.662)*smooth((-z-.195)/.78)
+    return x, y, z+.061*lift
 
 
 def front(x, z):
@@ -124,9 +128,15 @@ def ear_color(x, y, z):
     return mix(rgb('fff5f0'), pink, t)
 
 
+def ear_angles(side, flutter=0., curl=0.):
+    # Pitch the rim when she moves, keeping the opening mostly forward.
+    # From the side the narrow outer edge should hide the pink lining.
+    return 1.518+.77*flutter, .18*side+.55*curl, side*(.035+.135*flutter)
+
+
 def ear(head, m, side):
     node = pivot('CTRL · ear '+('R' if side > 0 else 'L'), head,
-                 (.654*side, .08, .946), (1.48, .07*side, .29*side))
+                 (.67*side, .154, .946), ear_angles(side))
     lathe('Ear · pink velvet', [
         (.0001, -.142), (.158, -.134), (.268, -.101), (.373, -.044),
         (.411, .032), (.416, .083), (.392, .14), (.34, .178),
@@ -140,7 +150,7 @@ def ear(head, m, side):
         vertex.co.y += .009*u
         # The inner cavity sits just inside the outer ring.
         weight=1.-smooth((sqrt(vertex.co.x**2+vertex.co.y**2)-.245)/.169)
-        vertex.co.x -= side*.039*weight
+        vertex.co.x -= side*.014*weight
         # A higher inner corner, and a subtle taper towards the scalp.
         edge = smooth((vertex.co.y+.093)/.32)
         vertex.co.x -= side*.039*(edge-.33)*weight
@@ -149,7 +159,10 @@ def ear(head, m, side):
         # The pink teardrop narrows towards the temple, inside the round rim.
         tuck = weight*smooth((.025-vertex.co.y)/.22)
         vertex.co.x -= side*.041*tuck
-        vertex.co.z += .015*tuck
+        vertex.co.z += .015*tuck+.007*weight
+        # A slender lip thickens into the temple at its base.
+        vertex.co.x *= .953
+        vertex.co.z *= .746+.122*u
     return node
 
 
@@ -398,6 +411,26 @@ def expression(head, m, small=False):
     line = [(-.129+.258*i/48, .057-.102*abs(1-i/24)**1.18) for i in range(49)]
     line_ink('Mouth · pursed', pout, origin, m['lip'], line,
                lambda t: weight*(.019+.011*sin(t*pi)**.64), gap=.0045)
+    # The downcast look has a broad, filled mouth with drooping corners.
+    # Mirror in head space before projecting both halves onto the snout.
+    frown = pivot('CTRL · frown', head, origin)
+    half = outline((0, .103),
+                   (.019, .103, .051, .072, .087, .058),
+                   (.161, .030, .264, -.005, .289, -.070),
+                   (.307, -.116, .283, -.151, .242, -.133),
+                   (.154, -.094, .081, -.042, 0, -.042), steps=10)
+    arch = half + [(0, -.042)] + [(-x, z) for x, z in half[:0:-1]]
+    if small:
+        arch = [(x, 1.1*z) for x, z in arch]
+
+    def shade(x, y, z):
+        mid = .024-.121*(abs(x)/.28)**1.4
+        edge = smooth((abs(z-mid)-.008)/.082) + .35*smooth((abs(x)-.08)/.18)
+        return mix(rgb('73232a' if small else '942e29'),
+                   rgb('a54a48' if small else 'c35e57'), min(edge, 1.))
+
+    dot('Mouth · frown', frown, origin, m['frown'], arch, center=(0, .015),
+        gap=.004, rings=14, color=shade)
     gasp = pivot('CTRL · gasp', head, origin)
     peak = outline((0, .098),
                    (-.029, .098, -.103, .033, -.149, .015),
@@ -419,4 +452,4 @@ def expression(head, m, small=False):
             pts = [(.058*j+.021*(i/8-.5), .063*(i/8-.5)) for i in range(9)]
             paint_line('Cheek · blush dash', cheek, anchor, m['cheek'], pts,
                        lambda t: .009*(.35+.65*sin(pi*t)), gap=.01)
-    return smile, mouth, oh, pout, gasp, blush
+    return smile, mouth, oh, pout, frown, gasp, blush

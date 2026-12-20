@@ -33,9 +33,11 @@ Snowberry 的造型与表演为独立制作的非官方同人创作。下面列�
 
 想看侧脸，可以把[闻花的第 21 帧](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=inspect&frame=21&yaw=-58&pitch=2&rate=0.5)拖到[接近正侧面](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=inspect&frame=21&yaw=-85&pitch=4&rate=0.5)。眼下微微向内，两颊留着圆度。沿着额头往下，口鼻向前鼓起，下唇再收回下巴。嘴角贴合这段弧面，嘴边的粉色沿着毛色渐隐。按播放，她会闭着眼睛轻嗅两次，再抬头睁眼。
 
-3.1 加厚了后脑和下巴，收圆肩颈与领口相接的轮廓。再看[往上提](https://taekchef.github.io/snowberry/?clip=rise&outfit=daisy&rate=0.5#actions)的仰头。头部绕着靠近领口的支点转动，身体先承接动作，耳朵和帽叶稍晚停下。逐帧的几何检查见[构建与验证](VERIFY.md)。
+把[转身时的耳朵](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=arrow&frame=1&yaw=70&pitch=10)拖到正侧面。正面圆圆的粉色耳窝逐渐变窄，最后被白色耳缘遮住。快跑时耳朵会前后轻摆，耳根留在头上。游戏的某些侧面画面中，远侧耳尖会显得更低。
 
-「不可用」的两秒里有几次表情变化。第 13 帧[举爪摇头](https://taekchef.github.io/snowberry/?clip=unavailable&outfit=daisy&frame=13#actions)，第 22 帧[仰脸抗议](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=unavailable&frame=22&yaw=44&pitch=-6&rate=0.25)，第 37 帧[垂下眼尾](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=unavailable&frame=37&yaw=-6&pitch=9&rate=0.5)，放下爪子，嘴巴收回小小的 W 形。
+3.1 加厚了后脑和下巴，耳朵下方的脸颊往上收，给毛衣领口留出空间。再看[往上提](https://taekchef.github.io/snowberry/?clip=rise&outfit=daisy&rate=0.5#actions)的仰头。头部绕着靠近领口的支点转动，身体先承接动作，耳朵和帽叶稍晚停下。逐帧的几何检查见[构建与验证](VERIFY.md)。
+
+「不可用」的两秒里有几次表情变化。第 13 帧[举爪摇头](https://taekchef.github.io/snowberry/?clip=unavailable&outfit=daisy&frame=13#actions)，第 22 帧[仰脸抗议](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=unavailable&frame=22&yaw=44&pitch=-6&rate=0.25)，第 28 帧[嘴角往下垂](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=unavailable&frame=28&yaw=-40&pitch=10&rate=0.5)，第 37 帧[垂下眼尾](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=unavailable&frame=37&yaw=-6&pitch=9&rate=0.5)，放下爪子，嘴巴收回小小的 W 形。
 
 在[悬空踢腿的第 17 帧](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&frame=17)放大看看眉毛。抬眉时，眉毛会顺着额头曲面转动，保留内侧的圆弧。把进度条拉回第 7 帧，可以对比她摆向另一边、睁着眼睛时的表情。
 

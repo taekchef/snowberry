@@ -50,6 +50,28 @@ class ProfileTests(unittest.TestCase):
         for z in (-.78,-.52,-.37,-.18,-.05,.06,.24,.48):
             self.assertAlmostEqual(forward(-.56,z),forward(.56,z))
 
+    def test_rear_cheek_turns_up_without_denting(self):
+        point = face['head_point']
+        for v in (.16, .2, .24, .28):
+            mid = point(0, v)[2]
+            # Leave the central chin alone. Raise the rounded corner at
+            # the back of each cheek as it approaches the shirt collar.
+            self.assertAlmostEqual(point(.5, v)[2], mid)
+            for side in (-1, 1):
+                turn = point(.37*side, v)[2]-mid
+                self.assertGreater(turn, .023)
+                self.assertLess(turn, .046)
+        # Each horizontal ring should get wider toward the cheek. At a
+        # fixed azimuth its rise per unit radius increases monotonically.
+        for u in (.29, .33, .37, .41, .45, .49):
+            points = [point(u, j/136) for j in range(8, 43)]
+            rows = [(sqrt(x*x+y*y), z) for x, y, z in points]
+            slopes = []
+            for (r, z), (rr, zz) in zip(rows, rows[1:]):
+                self.assertGreater(rr, r)
+                slopes.append((zz-z)/(rr-r))
+            self.assertEqual(slopes, sorted(slopes))
+
     def test_paint_and_mesh_share_one_surface(self):
         point = face['head_point']
         for i in range(-45,46,3):

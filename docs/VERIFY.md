@@ -14,6 +14,7 @@
 python -m unittest discover -s tests -p 'test_*.py'
 python make.py model glb
 blender -b --disable-autoexec --factory-startup --python-exit-code 1 -t 1 -P tests/check_mouth.py -- --art art dist/Snowberry.blend dist/Snowberry-Daisy.blend
+blender -b --disable-autoexec --factory-startup --python-exit-code 1 -t 1 -P tests/check_ears.py -- dist/Snowberry.glb dist/Snowberry-Daisy.glb
 blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P tests/check_brows.py -- dist/Snowberry.glb dist/Snowberry-Daisy.glb
 blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P tests/check_neck.py -- --smooth dist/Snowberry.glb dist/Snowberry-Daisy.glb
 blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P tests/import_glb.py -- dist/Snowberry.glb dist/Snowberry-Daisy.glb
@@ -22,7 +23,9 @@ node tests/check_pose_bounds.js build/model --smooth
 
 `model` 会用独立的 Blender 进程重新打开工程，对照控制器检查时间轴上每一帧的位移、头部和身体旋转、缩放和道具显隐。GLB 读回检查关键帧、蒙皮、转向和动作总时长。几何测试覆盖 48 个片段，按可见顶点相对相机中心的最大半径计算旋转视角下的取景范围。
 
-[test_face_profile.py](../tests/test_face_profile.py) 直接检查前额、眼下、脸颊和下巴的曲线。[check_mouth.py](../tests/check_mouth.py) 检查五种口形，分别测量嘴线与脸部、舌头与口腔之间的间距。可见部分要留出间隙，嘴角边缘还需要向内折回皮肤，避免侧面露出缝隙。上面的命令会同时检查两份工程和由源码生成的常规版、小尺寸版。
+[test_face_profile.py](../tests/test_face_profile.py) 检查前额、眼下、脸颊和下巴的曲线，以及耳后到领口的过渡是否平顺。[check_mouth.py](../tests/check_mouth.py) 检查六种口形，分别测量嘴线与脸部、舌头与口腔之间的间距。可见部分要留出间隙，嘴角边缘还需要向内折回皮肤，避免侧面露出缝隙。上面的命令会同时检查两份工程和由源码生成的常规版、小尺寸版。
+
+[check_ears.py](../tests/check_ears.py) 从 GLB 读回网格和耳朵的动作。它在原帧及帧间检查每只耳根的三个连接点，再用渲染相机的方向检查草莓帽是否挡住耳窝中央。另在静止的头部坐标里，从正面、左右 70° 和左右 90° 投射平行射线，检查粉色内耳可见面积是否随转头缩小。这里测的是几何遮挡，实际画面还会受到俯仰、毛色与灯光的影响。
 
 `glb` 还会调用 [check_neck.py](../tests/check_neck.py)。每套衣服有 1,856 个姿势，先在下巴中央及周围 12 个点测量头与身体、衣领的交叠，再从正面、斜侧、侧面、背面和俯仰共八个视角检查头宽中央 40% 的五条纵线。两套合计 29,696 次姿势投影。它能发现交叠丢失、下颌过平和转头时下巴偏移过大的情况。灯光形成的暗线和脸型是否自然仍要看成片。
 

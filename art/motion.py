@@ -50,6 +50,7 @@ class Pose:
     squeeze: bool = False
     startled: bool = False
     pout: bool = False
+    frown: bool = False
     gasp: bool = False
     blush: bool = False
     happy: float = 0.
@@ -197,7 +198,7 @@ def pose(name, t):
         # the mouth softens back to a W and the chin follows the glance.
         lower = pulse(t, .887, .291)
         nod = pulse(t, .91, .267)
-        p.pout = lower < .32
+        p.frown = lower < .32
         p.brow -= .042*stop+.064*lower
         p.worry += .32*lower
         p.look, p.look_z = .627*lower, -.762*lower

@@ -165,7 +165,7 @@ def geom(mesh, mat, matrix):
 
 def geometry(scene, rig, ids):
     m=rig.f.m
-    ink={m[k] for k in ('dark','glass','catch','iris','mint','lip','mouth','tongue')}
+    ink={m[k] for k in ('dark','glass','catch','iris','mint','lip','frown','mouth','tongue')}
     fur={m[k] for k in ('face','inner','mitten','cream')}
     knitted={m['knit'],m['sleeve']}
     shiny={m['red'],m['china'],m['gold']}

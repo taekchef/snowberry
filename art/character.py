@@ -22,6 +22,7 @@ def palette(small=False):
         iris=painted("Violet", "43192a"),
         catch=painted("Eye · white", "ffffff", vertex=True),
         lip=painted("Chestnut", "783136" if small else "a95151"),
+        frown=painted("Mouth · frown shade", "942e29", vertex=True),
         mouth=painted("Mouth · inside", "6a2531"),
         tongue=painted("Tongue", "ff9691"),
         mint=eyebrows(),
@@ -94,7 +95,7 @@ class Flurry:
         grid("Flurry · sculpt", 192, 136, head_point, m['face'], self.head, color=fur_color)
         self.ears = [ear(self.head, m, side) for side in (-1, 1)]
         self.eyes = [eye(self.head, m, side,small) for side in (-1, 1)]
-        (self.smile, self.mouth, self.oh, self.pout, self.gasp,
+        (self.smile, self.mouth, self.oh, self.pout, self.frown, self.gasp,
          self.blush) = expression(self.head, m, small)
         if small:
             # A sub-pixel boundary can wash out the distinction between

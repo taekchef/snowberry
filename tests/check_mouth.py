@@ -3,7 +3,7 @@
     blender -b --factory-startup -t 1 --python-exit-code 1 -P tests/check_mouth.py -- build/model/*/Snowberry.blend
     blender -b --factory-startup -t 1 --python-exit-code 1 -P tests/check_mouth.py -- --art art
 
-The five fixed mouth expressions share their geometry between outfits. The
+The six fixed mouth expressions share their geometry between outfits. The
 optional source check builds both regular and optical-size meshes in memory.
 """
 import argparse
@@ -74,6 +74,14 @@ def check_patch(obj, matrix, head):
         assert a in back and b in back and seams[a, b] == 1, (obj.name, 'open rim', a, b)
         assert seams[tuple(sorted((back[a], back[b])))] == 1, (obj.name, 'broken return')
         assert seams[a, back[a]] == seams[b, back[b]] == 2, (obj.name, 'unjoined side')
+    if obj.name == 'Mouth · frown':
+        # The chin stays visible beneath the lifted centre, even in the tiny rig.
+        rim = xyz[list(back)]
+        reflected = rim * (-1, 1, 1)
+        errors = np.linalg.norm(rim[:, None] - reflected[None, :], axis=2)
+        assert errors.min(axis=1).max() < 1e-5, (obj.name, 'off centre')
+        middle = rim[np.abs(rim[:, 0]) < .01, 2]
+        assert middle.size and middle.min() > rim[:, 2].min()+.04, (obj.name, 'flat lower edge')
     rear = xyz[[[back[a], back[b]] for a, b in perimeter]]
     steps = np.linspace(0., 1., 9)[:, None, None]
     embedded = gap(head, (rear[:, 0] + steps*(rear[:, 1]-rear[:, 0])).reshape(-1, 3))
@@ -120,7 +128,7 @@ def check(label):
                 patches[name].append(check_patch(obj, np.asarray(inv @ obj.matrix_world), head))
 
     expected = Counter(('smile', 'smile', 'tip', 'tip', 'join', 'open', 'tongue',
-                        'o', 'little tongue', 'gasp', 'gasp tongue', 'pursed'))
+                        'o', 'little tongue', 'gasp', 'gasp tongue', 'pursed', 'frown'))
     assert {key: len(values) for key, values in patches.items()} == expected, label
     distances = []
     # A tongue stays fully inside the opening. The other accents only

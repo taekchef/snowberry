@@ -1,7 +1,7 @@
 """Project an evaluated pose onto the named pivots and soft leg hooks."""
 from mathutils import Quaternion, Vector
 from body import SHOULDER, FOOT
-from face import front, CENTER, BROW_X, BROW_Z, IRIS_X, IRIS_Z
+from face import ear_angles, front, CENTER, BROW_X, BROW_Z, IRIS_X, IRIS_Z
 from props import Props
 
 
@@ -35,7 +35,7 @@ class Rig:
         self.props = Props(model)
         self.controls = [model.root, model.body, model.head, model.skirt, model.collar,
                          *model.ears, *model.arms, *model.feet, model.smile,
-                         model.mouth, model.oh, model.pout, model.gasp, model.blush,
+                         model.mouth, model.oh, model.pout, model.frown, model.gasp, model.blush,
                          *self.props.nodes.values(), self.props.rotor]
         if model.hat:
             self.controls.extend((model.hat, model.top))
@@ -62,7 +62,7 @@ class Rig:
             f.hat.rotation_euler = (.044+.096*p.curl, -.21*p.curl, p.swing*.21)
             f.top.rotation_euler = (0, .4*p.flutter+.49*p.curl, .41*p.swing)
         for i, s in enumerate((-1, 1)):
-            f.ears[i].rotation_euler = (1.48+p.flutter, .07*s+p.curl, s*(.29+p.flutter))
+            f.ears[i].rotation_euler = ear_angles(s, p.flutter, p.curl)
             lid, curved, brow, glance, lowered, rest, wide, tight, worried = f.eyes[i]
             shut = p.blink_l if s == -1 else p.blink_r
             open_eye = shut < .34 and not p.startled
@@ -93,11 +93,13 @@ class Rig:
         gasp = p.startled or p.gasp
         round_mouth = not gasp and p.oh > .34
         pout = not (gasp or round_mouth) and p.pout
-        smiling = not (gasp or round_mouth or pout)
+        frown = not (gasp or round_mouth or pout) and p.frown
+        smiling = not (gasp or round_mouth or pout or frown)
         show(f.smile, smiling)
         show(f.mouth, smiling and p.happy >= .34)
         show(f.oh, round_mouth)
         show(f.pout, pout)
+        show(f.frown, frown)
         show(f.gasp, gasp)
         show(f.blush, p.blush)
         for name, node in self.props.nodes.items():

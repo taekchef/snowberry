@@ -50,6 +50,9 @@ class PoseTests(unittest.TestCase):
                 self.assertGreaterEqual(p.jump,0)
                 self.assertTrue(.85<p.squash<1.1)
                 self.assertTrue(0<=p.blink_l<=1 and 0<=p.blink_r<=1)
+                if p.frown:
+                    self.assertEqual(state['id'], 'unavailable')
+                    self.assertFalse(p.pout)
 
     def test_smell_then_smile(self):
         n=next(s['frames'] for s in states if s['id']=='inspect')
@@ -64,7 +67,7 @@ class PoseTests(unittest.TestCase):
                             for p in frames[shut[-1]+1:]))
 
     def test_protest_then_look_down(self):
-        # Pin the poses that can be shared as frames 13, 22, and 37.
+        # Pin the poses that can be shared as frames 13, 22, 28, and 37.
         poses = [pose('unavailable', i/40) for i in range(40)]
         arms, call, quiet = [poses[i] for i in (12, 21, 36)]
         self.assertGreater(arms.left[2], 1.25)
@@ -72,6 +75,9 @@ class PoseTests(unittest.TestCase):
         self.assertTrue(call.gasp and call.squeeze)
         self.assertGreater(min(call.blink_l, call.blink_r), .785)
         self.assertLess(call.pitch, -.18)
+        worried = poses[27]
+        self.assertTrue(worried.frown and worried.worry > .52)
+        self.assertFalse(worried.startled or worried.gasp or worried.oh > .34)
         self.assertGreater(quiet.pitch, .15)
         self.assertLess(quiet.left[2], .8)
         self.assertLess(quiet.right[2], .8)
@@ -79,7 +85,7 @@ class PoseTests(unittest.TestCase):
         for p in poses[-9:]+poses[:1]:
             self.assertGreater(p.worry, .52)
             self.assertLess(max(p.blink_l, p.blink_r, p.oh, p.happy), .34)
-            self.assertFalse(p.pout or p.startled or p.gasp)
+            self.assertFalse(p.pout or p.frown or p.startled or p.gasp)
 
     def test_distinct_gaits_and_ground_contact(self):
         for i in range(14):
