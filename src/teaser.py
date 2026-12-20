@@ -1,9 +1,11 @@
 """Small, self-contained review clips made from the same frames as the cursors."""
 from pathlib import Path
+from zipfile import ZipFile
 import argparse
 import subprocess
 from PIL import Image, ImageDraw
 import showcase as art
+from ani import decode
 from compose import compose, variants, shrink
 from theme import FPS
 
@@ -30,10 +32,12 @@ def gif(path, length, draw,interval=1000//FPS):
             assert check.info['duration']==interval
 
 
-def portrait(image, center, floor, width, where):
+def portrait(image, center, floor, width, where, key, index):
     sz = round(image.height*width/image.width)
     part = image.resize((width,sz),art.LANCZOS)
-    art.center(where,part,(center,round(floor-.48*sz)))
+    xy=(center,round(floor-.48*sz))
+    art.shadow(where,xy,width,key,index)
+    art.center(where,part,xy)
 
 
 def base_card(w, h):
@@ -44,10 +48,19 @@ def base_card(w, h):
 
 
 def preview_wave(src, out):
+    # Take the exact native images, including the small render where available.
+    # Standalone frame-only previews can run without a Windows package.
+    package=out/'Snowberry-Windows.zip'
+    native=None
+    if package.exists():
+        with ZipFile(package) as bundle:
+            native=decode(bundle.read('Snowberry-Windows/Berry/animated/arrow.ani'))
+        for n in (32,48,64):
+            if len(native[n][0])!=60 or native[n][2]*FPS!=1000:
+                raise ValueError('Wave preview and Windows package timings differ')
     base=base_card(910,508)
     d=ImageDraw.Draw(base)
     d.ellipse((47,49,455,457),fill='#e1f4ea')
-    art.shadow(base,250,449,217)
     art.put(base,'title.svg',348,(677,85))
     for x,y,r,tone in [(71,118,17,'#ffbb53'),(430,100,11,'#f09b7c'),(401,354,17,'#ffffff'),
                        (441,325,8,'#ffffff'),(83,381,8,'#7ec9a9')]:
@@ -60,9 +73,12 @@ def preview_wave(src, out):
         pic=base.copy()
         idx=(t+11)%60
         with Image.open(src/'arrow'/f'{idx:03}.png') as im:
-            portrait(im,250,449,448,pic)
+            portrait(im,250,449,448,pic,'arrow',idx)
             art.center(pic,shrink(compose('arrow',idx/60,im),206),(674,235))
-            sizes=variants('arrow',idx/60,im,(32,48,64))
+            if native is not None:
+                sizes={n:Image.fromarray(native[n][0][idx]) for n in (32,48,64)}
+            else:
+                sizes=variants('arrow',idx/60,im,(32,48,64))
             for x,n in [(553,64),(672,48),(786,32)]:
                 art.center(pic,sizes[n],(x,414))
         return pic
@@ -110,13 +126,12 @@ def turntable(cache,out):
         draw.rounded_rectangle((x-165,84,x+165,482),32,fill='#edc3b5')
         draw.rounded_rectangle((x-165,79,x+165,477),32,fill='#fffcf6')
         draw.rounded_rectangle((x-154,91,x+154,411),24,fill=fill)
-        art.shadow(base,x,394,201)
         art.write(base,(x,442),label,24,ink)
     def frame(i):
         pic=base.copy()
         for j,(mode,*_) in enumerate(modes):
             with Image.open(cache/'berry'/'finished'/mode/f'{i:03}.png') as im:
-                portrait(im,190+342*j,394,318,pic)
+                portrait(im,190+342*j,394,318,pic,'spin',i)
         return pic
     gif(out/'Snowberry-Turntable.gif',48,frame,80)
 
@@ -132,13 +147,12 @@ def spin(cache,out):
         d.rounded_rectangle((x-208,112,x+208,548),36,fill='#f1ccb4')
         d.rounded_rectangle((x-208,107,x+208,542),36,fill='#fffdf8')
         d.ellipse((x-163,139,x+163,465),fill=fill)
-        art.shadow(base,x,466,190)
         art.pill(base,(x,507),name,20,fg=ink,bg=fill,height=39)
     def frame(i):
         pic=base.copy()
         for j,key in enumerate(('berry','daisy')):
             with Image.open(cache/key/'finished/spin'/f'{i:03}.png') as im:
-                portrait(im,242+436*j,466,368,pic)
+                portrait(im,242+436*j,466,368,pic,'spin',i)
         return pic
     gif(out/'Snowberry-Spin.gif',48,frame,80)
 

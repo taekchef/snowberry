@@ -13,11 +13,12 @@ from tempfile import TemporaryDirectory
 import os
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont, ImageFilter
+from PIL import Image, ImageDraw, ImageFont
 import resvg_py
 
 from theme import ROOT, STATES, FPS
 from icons import ANCHOR
+from contact import supports
 import score
 
 MILK = '#fffaf0'
@@ -125,11 +126,27 @@ def brand(img, x, y, size):
     put(img,'logo.svg',size,(x+.8*size,y+1))
 
 
-def shadow(img, x, y, width):
-    patch = Image.new('RGBA',(width, round(width*.24)))
-    d=ImageDraw.Draw(patch)
-    d.ellipse((width*.1,width*.066,width*.9,width*.18),(109,48,37,76))
-    center(img,patch.filter(ImageFilter.GaussianBlur(width*.04)),(x,y))
+@lru_cache(48)
+def falloff(width, height):
+    """Match the elliptical SVG gradient, including the fully clear rim."""
+    # PIL's radial_gradient reaches zero after inversion at the *corners*,
+    # leaving a straight visible cut at the four midpoints. Use unit radii.
+    y,x=np.ogrid[-1:1:height*1j,-1:1:width*1j]
+    r=np.minimum(1.,np.hypot(x,y))[...,None]
+    stops=np.array([[84,42,46,255],[105,46,21,0]])
+    return Image.fromarray(np.rint(stops[0]+r*(stops[1]-stops[0])).astype('uint8'))
+
+
+def shadow(img, xy, side, clip, index, mirror=False):
+    """Place the same soft floor and two ankle contacts as the web stage."""
+    x,y=xy
+    for n,(sx,sy,alpha) in enumerate(supports(clip,index,mirror)):
+        if not alpha:
+            continue
+        w,h=(.17,.036) if n else (.688,.122)
+        spot=falloff(round(side*w),round(side*h)).copy()
+        spot.putalpha(spot.getchannel('A').point(lambda v:v*.33*alpha))
+        center(img,spot,(x+(sx-.5)*side,y+(sy-.5)*side))
 
 
 def poster(path,outfit='berry'):
@@ -145,7 +162,7 @@ def poster(path,outfit='berry'):
     write(base,(440,354),'Windows 动态指针   /   ANI  +  CUR   ·   20 fps',31,COCOA,'lm')
     d.ellipse((1620,26,2066,472),fill='#fff4d9')
     put(base,'stage.webp',747,(1847,222))
-    shadow(base,1847,383,235)
+    shadow(base,(1847,194),388,'arrow',0)
     put(base,outfit+'/hello.webp',388,(1847,194))
     put(base,'cursor.svg',120,(1569,116),8)
     put(base,'berry.webp',106,(2229,286),-18)
@@ -227,7 +244,7 @@ def views(path):
             x=566+437*j
             pen.rounded_rectangle((x-201,y+30,x+201,y+500),46,
                                   fill=['#d9f1e9','#ffe6df'][i])
-            shadow(page,x,y+481,245)
+            shadow(page,(x,y+254),476,'spin',angle)
             center(page,model_image('spin',angle,476,part),(x,y+254))
             write(page,(x,y+539),label,30,COCOA)
             if j:
@@ -259,11 +276,6 @@ def cover(end=False):
     else:
         pill(bg,(540,368),'32 款动态指针  ·  16 种跟随反应',36,fg=BERRY,bg=WHITE,pad=38)
     put(bg,'stage.webp',1272,(540,800))
-    if end:
-        shadow(bg,366,1091,276)
-        shadow(bg,714,1091,276)
-    else:
-        shadow(bg,540,1090,360)
     scallop(bg,1177,34)
     if end:
         write(bg,(540,1250),'桌面跟随  ·  动态指针  ·  开源工具',38)
@@ -278,10 +290,13 @@ def hero_frame(t,end):
     bg=cover(end).copy()
     if end:
         # Two separately rendered takes share the cake. Keep their hands clear.
+        shadow(bg,(366,830),545,'link',(t-1)%40)
+        shadow(bg,(714,830),545,'link',(t-4)%40)
         center(bg,posed('berry','link',(t-1)%40,545),(366,830))
         center(bg,posed('daisy','link',(t-4)%40,545),(714,830))
         put(bg,'cursor.svg',124,(169,519+12*sin(tau*t/60)),8)
     else:
+        shadow(bg,(540,749),715,'arrow',t%60)
         center(bg,posed('berry','arrow',t%60,715),(540,749))
         put(bg,'cursor.svg',154,(188,584+11*sin(tau*t/60)),8)
     for j,(x,y,r,c) in enumerate([(93,401,28,WHITE),(295,464,25,'#ffbc38'),(843,605,40,'#ffb331'),
@@ -358,7 +373,7 @@ def inspection(t):
     for i,label in enumerate(['网格','白模','成品']):
         pill(bg,(350+i*190,371),label,32,PINK if i!=index else WHITE,
              '#ffe5e4' if i!=index else PINK,pad=39)
-    shadow(bg,540,1102,465)
+    shadow(bg,(540,782),698,'spin',angle)
     center(bg,model_image(keys[index],angle,698),(540,782))
     for i,key in enumerate(keys):
         x=270*(i+1)
@@ -478,7 +493,7 @@ def album(out):
             y=574+j*305
             d.rounded_rectangle((x-155,y-142,x+155,y+144),32,
                                 fill=['#ebf0f4','#faf0e5','#ffece6'][i])
-            shadow(grid,x,y+122,171)
+            shadow(grid,(x,y-6),274,'spin',angle)
             center(grid,model_image(key,angle,274),(x,y-6))
     write(grid,(540,1362),'网格仅显示部分边线。完整模型与 48 段动作保留在 Blender 文件中。',24,SOFT,bold=False)
     write(grid,(540,1409),NOTICE,20,SOFT,bold=False)
@@ -489,7 +504,7 @@ def album(out):
     scallop(alt,309,27)
     canvas=ImageDraw.Draw(alt)
     canvas.ellipse((171,339,909,1077),fill='#e1f4e8')
-    shadow(alt,540,1107,382)
+    shadow(alt,(540,737),780,'arrow',4)
     center(alt,posed('daisy','arrow',4,780),(540,737))
     for x,y,r,tone in [(176,513,31,'#ffd371'),(873,633,29,'#64bea2'),(229,960,21,'#f7ae47')]:
         sparkle(alt,x,y,r,tone)

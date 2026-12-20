@@ -58,7 +58,7 @@ def expressions(cache, dest):
         x,y=232+(n%3)*368,287+(n//3)*384
         with Image.open(cache/outfit/'finished'/clip/f'{i:03}.png') as src:
             img=shrink(src,320)
-        shadow(page,x,y+139,181)
+        shadow(page,(x,y),img.width,clip,i)
         center(page,img,(x,y))
         write(page,(x,y+180),title,27,BERRY if outfit=='berry' else MINT)
     dest.parent.mkdir(exist_ok=True,parents=True)
@@ -90,19 +90,19 @@ def card():
     for i,(_,outfit,_,label,tone) in enumerate(SHOTS):
         x,y=157+i%4*221,185+i//4*225
         d.ellipse((x-79,y-49,x+79,y+75),fill=tone)
-        shadow(page,x,y+66,108)
         write(page,(x,y+101),label,22,BERRY if outfit=='berry' else MINT)
     return page
 
 
 def render(cache, dest):
     background=card()
+    mirrored=('walk','run','brake','climb','glide')
 
     @lru_cache(None)
     def sprite(outfit,key,index):
         with Image.open(cache/outfit/'reactions'/key/f'{index:03}.png') as frame:
             img=shrink(frame,166)
-        if key in ('walk','run','brake','climb','glide'):
+        if key in mirrored:
             img=ImageOps.mirror(img)
         return img
 
@@ -111,7 +111,9 @@ def render(cache, dest):
         for i,(key,outfit,offset,label,tone) in enumerate(SHOTS):
             segment,index=sample(key,t+offset)
             img=sprite(outfit,segment,index)
-            center(page,img,(157+i%4*221,173+i//4*225))
+            xy=(157+i%4*221,173+i//4*225)
+            shadow(page,xy,img.width,segment,index,segment in mirrored)
+            center(page,img,xy)
         return page
 
     dest.parent.mkdir(exist_ok=True,parents=True)

@@ -68,8 +68,12 @@ def _cursor(data):
 
 
 def load(path: Path) -> dict[int, tuple[np.ndarray, tuple[int, int], int]]:
+    return decode(Path(path).read_bytes())
+
+
+def decode(data: bytes) -> dict[int, tuple[np.ndarray, tuple[int, int], int]]:
     """Return {side: (top-down uint8 RGBA [frames, H, W, 4], hotspot, delay_ms)}."""
-    frames, step = _animation(memoryview(Path(path).read_bytes()))
+    frames, step = _animation(memoryview(data))
     output = {}
     for i, frame in enumerate(frames):
         found = set()

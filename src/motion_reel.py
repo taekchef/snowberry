@@ -73,7 +73,7 @@ def movie(output, folder, arrow):
                     # hardware pointer and the decorative window.
                     target = x-198
                     height = round(161-23*sin(u*pi)) if action=='run' else 161
-                    shadow(shot,x,537,266)
+                    shadow(shot,(x,342),pet.width,action,i+idx,flip)
                     center(shot,pet,(x,342))
                     for at in ([0] if label=='单击' else [0,4] if label=='双击' else []):
                         delta = (i+.5*j-at)/10

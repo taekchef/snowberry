@@ -28,14 +28,14 @@ def paint(cache, dest):
                           (1145,240,27,'#faaf16'),(1095,281,12,'#f99582'),
                           (579,493,20,'#fffaf0'),(147,69,12,'#fffaf0')]:
         sparkle(card,x,y,r,color)
-    shadow(card,914,541,302)
+    shadow(card,(913,300),508,'arrow',4)
     with Image.open(cache/'berry/finished/arrow/004.png') as figure:
         center(card,shrink(figure,508),(913,300))
     for i,(outfit,state,frame) in enumerate([('daisy','run',4),('berry','joy',9),('daisy','shy',13)]):
         x=155+i*165
         y=451+round(sin(i*1.78)*10)
         d.ellipse((x-67,y-51,x+67,y+66),fill=('#fff8ef','#e4f5e0','#fffcf3')[i])
-        shadow(card,x,y+56,90)
+        shadow(card,(x,y-6),141,state,frame)
         with Image.open(cache/outfit/'reactions'/state/f'{frame:03}.png') as im:
             center(card,shrink(im,141),(x,y-6))
     for step in range(9):

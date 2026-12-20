@@ -55,7 +55,6 @@ def scene():
     for x,y,r in [(139,255,14),(180,277,6),(933,728,19),(876,750,8),(457,475,7)]:
         sparkle(image,x,y,r,'#91c3a9')
     pen.ellipse((75,896,444,1265),fill='#ffe5e0')
-    shadow(image,259,1240,235)
     return image
 
 
@@ -108,6 +107,7 @@ def movie(cache,out,look,still=False):
             pen.ellipse((px-18,py-18,px+18,py+18),outline='#fff4b2',width=4)
         image.alpha_composite(pet,(LEFT+round(2*step['left']),TOP+round(2*step['top'])))
         image.alpha_composite(hand,(px-hx*2,py-hy*2))
+        shadow(image,(259,1068),large.width,key,step['frame'],flip)
         center(image,large,(259,1068))
         return image.convert('RGB')
 
