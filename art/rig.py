@@ -1,8 +1,25 @@
 """Project an evaluated pose onto the named pivots and soft leg hooks."""
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 from body import SHOULDER, FOOT
 from face import front, CENTER, BROW_X, BROW_Z, IRIS_X, IRIS_Z
 from props import Props
+
+
+def surface_normal(x, z):
+    """Outward normal of the painted face, where y = front(x, z)."""
+    h = .0005
+    return Vector((front(x+h, z)-front(x-h, z), -2*h,
+                   front(x, z+h)-front(x, z-h))).normalized()
+
+
+def place_brow(brow, x, z, angle):
+    # After the expressive tilt, align the patch with the new forehead
+    # tangent. Translation alone cuts the inner edge off a raised brow.
+    tilt = Quaternion((0., 1., 0.), angle)
+    normal = tilt @ surface_normal(x, BROW_Z)
+    align = normal.rotation_difference(surface_normal(x, z))
+    brow.location = (x, front(x, z)-.0015, z)
+    brow.rotation_euler = (align @ tilt).to_euler()
 
 
 def show(node, visible):
@@ -55,8 +72,7 @@ class Rig:
             show(tight, shut >= .785 and p.squeeze)
             bx = BROW_X*s
             bz = BROW_Z+.68*p.brow+.014*shut+.018*p.worry*s
-            brow.location = (bx, front(bx, bz)-.0015-.021*p.worry, bz)
-            brow.rotation_euler = (0, s*(.262*p.worry-.412*p.brow), 0)
+            place_brow(brow, bx, bz, s*(.262*p.worry-.412*p.brow))
             x = .027*p.look
             z = .024*p.look_z
             glance.location = (x, front(s*IRIS_X+x, IRIS_Z+z)-front(s*IRIS_X, IRIS_Z), z)

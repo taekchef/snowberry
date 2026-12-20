@@ -13,6 +13,7 @@
 ```sh
 python -m unittest discover -s tests -p 'test_*.py'
 python make.py model glb
+blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P tests/check_brows.py -- dist/Snowberry.glb dist/Snowberry-Daisy.glb
 blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P tests/import_glb.py -- dist/Snowberry.glb dist/Snowberry-Daisy.glb
 node tests/check_pose_bounds.js build/model
 ```
@@ -20,6 +21,8 @@ node tests/check_pose_bounds.js build/model
 `model` 会用独立的 Blender 进程重新打开工程，对照控制器检查时间轴上每一帧的位移、头部和身体旋转、缩放和道具显隐。GLB 读回检查关键帧、蒙皮、转向和动作总时长。几何测试覆盖 48 个片段，按可见顶点相对相机中心的最大半径计算旋转视角下的取景范围。
 
 `glb` 还会调用 [check_neck.py](../tests/check_neck.py)。每套衣服有 1,856 个姿势，先在下巴中央及周围 12 个点测量头与身体、衣领的交叠，再从正面、斜侧、侧面、背面和俯仰共八个视角检查头宽中央 40% 的五条纵线。两套合计 29,696 次姿势投影。它能发现交叠丢失、下颌过平和转头时下巴偏移过大的情况。灯光形成的暗线和脸型是否自然仍要看成片。
+
+[check_brows.py](../tests/check_brows.py) 逐帧测量两条薄荷眉到额头表面的间距。普通和小尺寸模型都检查可见顶点和边缘渐隐三角形的重心。两套服装共用头部网格。指定 GLB 时，脚本还会直接读回导出的网格和旋转轨迹，在每对相邻帧之间多取三个时刻，包括循环末尾接回第一帧的过程。间距出现负值，说明有一部分眉毛陷进了额头。
 
 只看关键动作时，可以先做这组小图。
 

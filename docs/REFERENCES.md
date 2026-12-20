@@ -31,6 +31,8 @@ Snowberry 的造型与表演为独立制作的非官方同人创作。下面列�
 
 从正面慢慢转到侧面，观察额头、后脑和下巴下缘。3.1 加厚了后脑和下巴，收圆肩颈与领口相接的轮廓。再看[闻花香](https://taekchef.github.io/snowberry/?clip=inspect&outfit=daisy&rate=0.5#actions)的低头和[往上提](https://taekchef.github.io/snowberry/?clip=rise&outfit=daisy&rate=0.5#actions)的仰头。头部围绕靠近领口的支点转动，身体先承接动作，耳朵和帽叶稍晚停下。逐帧的几何检查见[构建与验证](VERIFY.md)。表情还可以对比[不可用时的垂眼](https://taekchef.github.io/snowberry/?clip=unavailable&outfit=daisy&frame=13#actions)、打盹时的闭眼和收到爱心时的笑眼。
 
+在[悬空踢腿的第 17 帧](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&frame=17)放大看看眉毛。抬眉时，眉毛会顺着额头曲面转动，保留内侧的圆弧。把进度条拉回第 7 帧，可以对比她摆向另一边、睁着眼睛时的表情。
+
 正面按脸颊最宽处对齐，比较耳尖到脚底的全高。游戏模型图与 3.1 雏菊毛衣的全高均约为脸宽的 1.72 倍。下巴与领口交界最窄处的宽度，游戏模型图约占脸宽的 70.9%，项目从 3.0 的 64.3% 调到了 3.1 的 70.1%。测量以透明度达到 50% 的像素为界。
 
 侧面仍有差异。游戏的斜面立绘约向左转 39°，全高约为脸宽的 1.60 倍。3.1 的转台第 44 帧向左转 37.5°，全高约为脸宽的 1.79 倍，显得更修长。参考图与项目的姿势和镜头不同，这组数值只能用来观察轮廓。可在[工坊中转动模型](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=arrow&frame=1&yaw=-40&pitch=10&paper=night)，看看抬头和转身时脸颊与耳根的变化。
