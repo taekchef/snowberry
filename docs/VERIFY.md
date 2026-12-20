@@ -112,9 +112,23 @@ node tests/fit_path.mjs
 python src/fit_guide.py
 python src/release.py webp
 python make.py film portrait showcase
+python src/stills.py
+python tests/check_stills.py
 ```
 
 工作室用本地资源展示两套造型和 32 款指针，附打包、预览、三维查看和自选搭配。八向试片使用网站的动作控制器重放 921 个时刻的模拟输入，再用相应的三维渲染帧绘制原尺寸和放大视图。
+
+`stills.py` 直接读取 `dist/Snowberry.blend` 和 `dist/Snowberry-Daisy.blend` 中的动画标记，按 48 个采样渲染五张 1,600 × 1,600 的透明 PNG。需要 `requirements-render.txt` 中的降噪依赖。脚本检查边缘和降噪前后的透明度，保留原始轮廓。
+
+`check_stills.py` 把大图缩回动画帧的原尺寸，与同一动作的每一帧比较。透明度至少为 50% 的区域用于确定轮廓。指定帧必须是轮廓最匹配的一帧，交并比至少为 99.8%，预乘透明度后的 RGB 通道平均绝对误差不超过 6（满值 255）。这项测试检查两条渲染路径能否对上同一帧。
+
+| 图片 | 网页对应帧 | 标记内下标 |
+| --- | --- | --- |
+| Snowberry-Reading | [草莓装翻图鉴，第 11 帧](https://taekchef.github.io/snowberry/?outfit=berry&clip=text&frame=11#actions) | 10 |
+| Snowberry-Daisy-Reading | [雏菊毛衣翻图鉴，第 25 帧](https://taekchef.github.io/snowberry/?outfit=daisy&clip=text&frame=25#actions) | 24 |
+| Snowberry-Tug | [草莓装悬空，第 7 帧](https://taekchef.github.io/snowberry/?outfit=berry&clip=tug&frame=7#actions) | 6 |
+| Snowberry-Daisy-Tug | [雏菊毛衣悬空，第 19 帧](https://taekchef.github.io/snowberry/?outfit=daisy&clip=tug&frame=19#actions) | 18 |
+| Snowberry-Daisy-Hug | [抱草莓，第 21 帧](https://taekchef.github.io/snowberry/?outfit=daisy&clip=grabbing&frame=21#actions) | 20 |
 
 README 使用的两张静态图由 `reaction_strip.py` 生成。把 `dist/Snowberry-Reactions.png` 和 `dist/Snowberry-Expressions.png` 分别复制到 `docs/reactions.png`、`docs/expressions.png`，就能同步跟随动作和系统指针的表情。
 

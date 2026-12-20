@@ -26,7 +26,7 @@
 | macOS | [Snowberry-macOS.zip](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-macOS.zip) | 需要 Mousecape。按系统版本选择一个 `.cape` 文件导入。动画按原时长均匀采样，最多 24 帧。[兼容范围和恢复](docs/MACOS.md) |
 | Linux | [Snowberry-Linux.tar.gz](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Linux.tar.gz) | 解压后进入 `Snowberry-Linux`，运行 `python3 install.py`，在桌面设置里选择主题。Xcursor 有动态和静态版。[桌面环境说明](docs/LINUX.md) |
 
-Windows 包包含 17 个系统位置和 15 个可选工具。Linux 有 32 个基础图案及应用别名。Mousecape 采用 24 组角色动作，保留系统的沙滩球。**原生指针文件仅按角色和时钟播放**。按速度启动的跑步、急停和连点需要独立跟随程序或网页版。
+Windows 包包含 17 个系统位置和 15 个可选工具。Linux 有 32 个基础图案及应用别名。Mousecape 采用 24 组角色动作，保留系统的沙滩球。**系统根据操作选择指针，再循环播放对应动画。** 按移动速度触发的跑步、急停和连点反应需要桌面跟随版或网页版。
 
 ## 桌面跟随
 
@@ -100,6 +100,7 @@ python make.py windows linux macos
 ```
 
 - `model` 和 `glb` 生成两套可编辑工程并逐帧检查。打开 Blender 时间轴按标记选片段，20 fps，每套 1,856 帧。
+- 用 `python src/stills.py` 从两个 Blender 文件中抽取五个姿势，渲染为 1,600 像素的透明 PNG。可以放大看[翻图鉴时的眼神](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Reading.png)、[抱草莓的笑脸](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Daisy-Hug.png)和[悬空时的脚尖](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Daisy-Tug.png)。
 - `reactions` 为跟随程序和官网生成动作序列。`render` 负责指针和转台。`optical` 为 32 / 48 像素单独绘制更清晰的眉眼、嘴角和浅蓝爪尖。
 - Blender 的 Cycles 在 CPU 上渲染全部帧需要较长时间。只试一套可加 `--outfit berry`。未安装 Open Image Denoise 时，可以只安装 `requirements.txt` 并传入 `--no-denoise`。改动模型后请用新的 `--build` 目录，避免 `--resume` 复用旧画面。
 - 原生格式共享同一批像素和点击位置。先构建 `windows`，再运行 `linux` 和 `macos`。生成文件默认在 `dist/`，各平台导出可在同一台机器上完成。
