@@ -340,6 +340,7 @@ function travelBand(x,y,previous) {
 function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
   const follow=followerPosition();
   let x, y, px, py, jump, active = false, touch, pressed, tap, context;
+  let activePointerId = null, trackButtons = false;
   let speed = 0, turn = 0, right = false, lastMove, activity;
   let lastRun = -Infinity, distanceRun = 0;
   let vx=0, vy=0, band, sprint=false, pace=1, downward=false;
@@ -358,6 +359,8 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
   function hide() {
     if (!active) return;
     active = false;
+    activePointerId = null;
+    trackButtons = false;
     pressed = motion = reaction = tap = null;
     hideAt = Infinity;
     clearMotion();
@@ -368,15 +371,19 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
 
   function position(e) {
     if (!e.isPrimary || !canMove(e)) return;
+    // Mouse, pen and touch each have their own primary pointer. A hover or
+    // second device must not move the anchor of a held tap or drag.
+    if ((pressed || trackButtons) && activePointerId !== e.pointerId) return;
     const previousContext=context;
     context = e.target.closest?.('[data-snowberry]')?.dataset.snowberry;
     if (context === 'off') {
       // A control owns gestures that begin on it. Moving a held character
       // across that control must not drop her in the middle of a drag.
-      if (!pressed || pressed.id !== e.pointerId || e.type === 'pointerdown') return hide();
+      if (!pressed || e.type === 'pointerdown') return hide();
       context = undefined;
     }
     const now = performance.now();
+    activePointerId = e.pointerId;
     touch = e.pointerType === 'touch';
     const changed = x !== e.clientX || y !== e.clientY;
     x = e.clientX;
@@ -410,21 +417,18 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     return true;
   }
 
-  listen(zone, 'pointerover', position);
-  listen(zone, 'pointermove', position);
-  listen(zone, 'pointerdown', e => {
-    if ((e.button !== 0 && e.button !== 2) || !position(e)) return;
+  function press(secondary = false) {
     reaction = null;
     clearMotion();
     hideAt = Infinity;
     activity = performance.now();
-    if (e.button === 2) {
+    if (secondary) {
       pressed = tap = null;
       reaction = {id: 'context', x, y};
-    } else pressed = {x, y, time: activity, id: e.pointerId};
-  });
-  listen(zone, 'pointerup', e => {
-    if (e.button !== 0 || !pressed || pressed.id !== e.pointerId || !position(e)) return;
+    } else pressed = {x, y, time: activity};
+  }
+
+  function release() {
     const now = activity = performance.now();
     if (pressed.drag) {
       tap = null;
@@ -435,10 +439,43 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     if (touch) hideAt = now + (reaction ? 3200 : 350);
     pressed = null;
     clearMotion();
+  }
+
+  const hasButtonMask = e => (e.pointerType === 'mouse' || e.pointerType === 'pen')
+    && Number.isInteger(e.buttons);
+
+  listen(zone, 'pointerover', position);
+  listen(zone, 'pointerdown', e => {
+    if (!position(e)) return;
+    trackButtons = hasButtonMask(e) && e.buttons !== 0;
+    if (e.button === 0) press();
+    else if (e.button === 2 && !pressed) press(true);
   });
-  listen(zone, 'pointercancel', e => { if (e.isPrimary && canMove(e)) hide(); });
+  listen(zone, 'pointermove', e => {
+    if (!position(e) || !hasButtonMask(e)) return;
+    // Only the first button generates pointerdown and the last generates
+    // pointerup. Follow bit 0 in between, once a nonzero mask is observed
+    // for a press begun here. Synthetic events may omit buttons or keep it 0.
+    if (!trackButtons && !(pressed && e.buttons)) return;
+    trackButtons = e.buttons !== 0;
+    if (e.buttons & 1) {
+      if (!pressed) press();
+    } else if (pressed) release();
+  });
+  listen(zone, 'pointerup', e => {
+    if (!e.isPrimary || activePointerId !== e.pointerId) return;
+    trackButtons = false;
+    if (!pressed || (e.button !== 0 && !(hasButtonMask(e) && e.buttons === 0))) return;
+    if (position(e)) release();
+  });
+  listen(zone, 'pointercancel', e => {
+    if (e.isPrimary && activePointerId === e.pointerId && canMove(e)) hide();
+  });
   listen(zone, 'pointerout', e => {
-    if (e.isPrimary && e.pointerType !== 'touch' && !zone.contains(e.relatedTarget)) hide();
+    if (!e.isPrimary || activePointerId !== e.pointerId || zone.contains(e.relatedTarget)) return;
+    // Touch synthesizes pointerout immediately after pointerup. Let the tap
+    // or landing finish, but discard a press if the owner leaves mid-drag.
+    if (e.pointerType !== 'touch' || pressed) hide();
   });
   listen(window, 'blur', hide);
   listen(window, 'keydown', e => { if (e.key === 'Escape' || e.key === 'Tab') hide(); });
