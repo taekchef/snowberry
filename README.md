@@ -2,7 +2,7 @@
 
 轻轻挪动鼠标，雪美迈着小碎步。甩快一点，她会把两只爪子收在身后跑起来。突然停下，她睁圆眼睛，晃一下才站稳。
 
-[在线试用](https://taekchef.github.io/snowberry/) · [三平台下载](https://taekchef.github.io/snowberry/#get) · [3D 工坊](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug) · [全部文件和校验值](https://github.com/taekchef/snowberry/releases/tag/v3.1.0)
+[在线试用](https://taekchef.github.io/snowberry/) · [English quick start](docs/EN.md) · [三平台下载](https://taekchef.github.io/snowberry/#get) · [3D 工坊](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug) · [全部文件和校验值](https://github.com/taekchef/snowberry/releases/tag/v3.1.0)
 
 [八向跟随和悬拖](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Flight.mp4) · [跟随动作短片](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Motion.mp4) · [Windows 版 Wine 录屏](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Wine-Flight.mp4) · [X11 虚拟桌面实录](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-X11.mp4) · [动作索引](docs/ACTIONS.md) · [造型与动作参考](docs/REFERENCES.md)
 
