@@ -12,6 +12,19 @@ from validate import check_animation
 from check_workshop_files import cross_check
 
 
+def option(page,group,value):
+    button=page.locator(f'#{group} input[value="{value}"]')
+    button.check()
+    expect(button).to_be_checked()
+
+
+def back_to_model(page):
+    page.locator('#return-view').click()
+    expect(page.locator('#viewer')).to_be_focused()
+    expect(page.locator('#maker')).to_be_visible()
+    assert page.evaluate('scrollY===0')
+
+
 def capture(page, folder, stamps, item, clip, fps, selected, sizing=None):
     files={}
     for section,ext,target in [('animated','ani','motion-file'),('static','cur','still-file')]:
@@ -61,9 +74,9 @@ def companion_export(page,folder,canvas,clip,tools,sizes,flat):
     expect(page.locator('#make-spec')).to_contain_text(clip['action'])
     expect(page.locator('#pick')).to_have_value('arrow')
     expect(page.locator('#pick option')).to_have_count(32)
-    page.locator('#speed').select_option('3')
-    expect(page.locator('#figure-scale')).to_have_value('1')
-    expect(page.locator('#glyph-scale')).to_have_value('1')
+    option(page,'speed','3')
+    expect(page.locator('#figure-scale :checked')).to_have_value('1')
+    expect(page.locator('#glyph-scale :checked')).to_have_value('1')
 
     def covered_area():
         page.evaluate('new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok())))')
@@ -82,17 +95,16 @@ def companion_export(page,folder,canvas,clip,tools,sizes,flat):
         expect(page.locator('#make-hot')).to_have_text(f'落点 ({x}, {y})')
         sizing=None
         if role=='text':
-            page.locator('#figure-scale').select_option('0.76')
+            option(page,'figure-scale','0.76')
             smaller=covered_area()
-            page.locator('#glyph-scale').select_option('0.8')
+            option(page,'glyph-scale','0.8')
             assert 0<covered_area()<smaller<original
             expect(page.locator('#make-hot')).to_have_text(f'落点 ({x}, {y})')
             sizing='76x80'
         capture(page,folder/'follow',sizes,tools[role],clip,20,pos,sizing)
         if role=='text':
             cross_check(page,role,folder/'follow/animated/text.ani',folder/'follow/static/text.cur')
-    page.locator('#close-maker').click()
-    expect(page.locator('#maker')).to_be_hidden()
+    back_to_model(page)
     expect(page.locator('#rate')).to_have_value('0.25')
     expect(canvas).to_have_attribute('data-frame',str(pos))
 
@@ -108,17 +120,22 @@ def run(page,dest,small,sweep=False,flat=False,straight=False):
     follow={s['id']:s for s in info['reactions']}
     assert len(names)==32 and len(follow)==16 and not names.keys() & follow.keys()
     size_list=info['sizes']
+    expect(page.locator('dialog,details,[aria-haspopup="dialog"]')).to_have_count(0)
+    expect(page.locator('#maker')).to_be_visible()
+    expect(page.locator('#install-tip')).to_contain_text('main.cpl')
     if small:
         page.locator('button[data-costume=daisy]').tap()
         expect(canvas).to_have_attribute('data-outfit','daisy',timeout=30000)
     else:
-        # An interrupted export should not write to the next preview.
-        page.locator('#make').click()
-        expect(page.locator('#maker')).to_be_visible()
-        page.keyboard.press('Escape')
-        expect(page.locator('#maker')).to_be_hidden()
+        # Scrolling into view alone should start a render. Returning and
+        # changing the pose mid-render must discard the earlier result.
+        page.locator('#maker').scroll_into_view_if_needed()
+        expect(page.locator('#make-progress')).to_be_visible()
+        back_to_model(page)
     clip=names['link' if small else 'grabbing']
     page.locator('.pose[data-clip="'+clip['id']+'"]').click()
+    expect(page.locator('#motion-file')).to_be_disabled()
+    expect(page.locator('#still-file')).to_be_disabled()
     expect(canvas).to_have_attribute('data-clip',clip['id'])
     pos=17 if small else 7
     page.locator('#seek').fill(str(pos))
@@ -130,8 +147,11 @@ def run(page,dest,small,sweep=False,flat=False,straight=False):
     page.screenshot(path=folder/'before.png')
     when=time.monotonic()
     page.locator('#make').click()
-    expect(page.locator('#maker')).to_be_visible()
+    expect(page.locator('#make-title')).to_be_focused()
+    expect(page.locator('#make-title')).to_be_in_viewport()
+    expect(page.locator('#make-spec')).to_contain_text(clip['action'])
     expect(page.locator('#motion-file')).to_be_enabled(timeout=180000)
+    expect(page.locator('#work-seek')).to_have_value(str(pos))
     elapsed=time.monotonic()-when
     print(label,'generated',clip['frames'],'frames in',round(elapsed,2),'s',flush=True)
     assert page.locator('#pick').input_value()==clip['id']
@@ -139,8 +159,20 @@ def run(page,dest,small,sweep=False,flat=False,straight=False):
     assert page.locator('#pick option').count()==32
     page.locator('#make-play').click()
     expect(page.locator('#make-play')).to_have_attribute('aria-label','暂停预览')
-    page.locator('#make-play').click()
-    page.locator('#speed').select_option('4')
+    expect(page.locator('#make-state')).to_contain_text('静态保存当前帧')
+    page.wait_for_function('start=>Number(document.querySelector("#work-seek").value)!==start',arg=pos)
+    with page.expect_download(timeout=25000) as frozen:
+        page.locator('#still-file').click()
+    current=int(page.locator('#work-seek').input_value())
+    assert frozen.value.suggested_filename.endswith(f'-{current+1}.cur')
+    frozen.value.delete()
+    expect(page.locator('#make-play')).to_have_attribute('aria-label','播放预览')
+    # The chosen workshop frame can cross the clip's last/first boundary.
+    # It should not move the frame selected on the 3D stage.
+    selected=pos-3
+    page.locator('#work-seek').fill(str(selected))
+    expect(page.locator('#make-state')).to_contain_text('静态取第 '+str(selected+1)+' 帧')
+    option(page,'speed','4')
     custom=[]
     options=list(names) if sweep and not small else ['arrow','wait'] if not small else ['text']
     for j,k in enumerate(options):
@@ -155,10 +187,9 @@ def run(page,dest,small,sweep=False,flat=False,straight=False):
         assert page.locator('#maker').evaluate('e=>e.scrollWidth<=e.clientWidth')
         if j<2:
             page.screenshot(path=folder/('custom-'+k+'.png'))
-        custom.append(capture(page,folder,size_list,purpose,clip,15,pos))
+        custom.append(capture(page,folder,size_list,purpose,clip,15,selected))
     (folder/'catalog.json').write_text(json.dumps(dict(sizes=size_list,states=custom,fps=15)),encoding='utf-8')
-    page.locator('#close-maker').click()
-    expect(page.locator('#maker')).to_be_hidden()
+    back_to_model(page)
     expect(canvas).to_have_attribute('data-frame',str(pos))
     assert page.locator('#seek').input_value()==str(pos)
     companion_export(page,folder,canvas,follow['land' if small else 'tug'],names,size_list,flat)
@@ -202,7 +233,7 @@ def main():
                 page.close()
         browser.close()
     assert not errors,errors
-    print('OK: custom ANI and CUR, native pixels, timing, downloads and dialog state.')
+    print('OK: inline workshop, interrupted render, downloads, native pixels and timing.')
 
 
 if __name__=='__main__': main()

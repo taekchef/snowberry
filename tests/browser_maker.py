@@ -85,6 +85,9 @@ def check(page,folder,small):
             path.write_bytes(resvg_py.svg_to_bytes(svg_string=berry(index/12),skip_system_fonts=True))
             files.append(path)
         def save(what,dest):
+            # Chromium drops the 11th blob download inside one second.
+            # Pace the test's nine size permutations, not real exports.
+            page.wait_for_timeout(120)
             with page.expect_download(timeout=18000) as event:
                 page.locator('#'+what+'-file').click()
             event.value.save_as(dest)

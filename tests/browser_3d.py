@@ -11,12 +11,28 @@ def exercise(page,shots,folder,small=False,sweep=False):
     canvas=page.locator('#doll')
     expect(canvas).to_have_attribute('data-outfit','berry',timeout=30000)
     expect(canvas).to_have_attribute('data-clip','arrow',timeout=15000)
+    expect(page.locator('.shadow')).to_be_visible()
+    spots=page.locator('.shadow i').evaluate_all('items=>items.map(i=>parseFloat(i.style.left))')
+    assert len(spots)==3 and 0<spots[1]<spots[0]<spots[2]<100,spots
     clips=page.evaluate('Snowberry.states.concat(Snowberry.reactions)')
     reactions=page.evaluate('Snowberry.reactions.map(clip=>clip.id)')
     assert len(clips)==page.locator('.pose').count()==48
     assert len(reactions)==16
     expect(page.locator('#total')).to_have_text('48 段')
     expect(page.locator('#count')).to_have_text('01 / 48')
+    # Keyboard users should be able to cross the action rail in one Tab
+    # stop and still reach all of its items with the arrow keys.
+    expect(page.locator('.pose[tabindex="0"]')).to_have_count(1)
+    page.locator('.pose[tabindex="0"]').press('End')
+    expect(canvas).to_have_attribute('data-clip',clips[-1]['id'])
+    expect(page.locator('.pose[aria-pressed="true"]')).to_be_focused()
+    assert page.evaluate("""() => {
+      const a=document.getElementById('actions').getBoundingClientRect();
+      const b=document.activeElement.getBoundingClientRect();
+      return b.left>=a.left && b.right<=a.right+1 && b.top>=a.top && b.bottom<=a.bottom+1;
+    }""")
+    page.keyboard.press('Home')
+    expect(canvas).to_have_attribute('data-clip','arrow')
     page.locator('#seek').fill('11')
     expect(canvas).to_have_attribute('data-frame','11')
     expect(page.locator('#frame')).to_have_text('12 / 60')
@@ -29,13 +45,33 @@ def exercise(page,shots,folder,small=False,sweep=False):
     page.screenshot(path=shots/(label+'-live.png'))
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     if small:
-        for width in (320,360,390,412,620,802,926,1024,1440):
+        for width in (320,360,379,380,390,412,620,621,795,802,925,926,1024,1440):
             page.set_viewport_size({'width':width,'height':840})
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
             assert page.evaluate("""() => document.querySelector('.camera-actions').getBoundingClientRect().left >
               document.querySelector('.wardrobe').getBoundingClientRect().right"""),width
             boxes=page.evaluate("""() => [...document.querySelectorAll('.pose span')].filter(x=>x.scrollWidth>x.clientWidth+1).map(e=>e.textContent)""")
             assert not boxes,(width,boxes)
+            # A fixed-width inner grid used to crop the camera and the
+            # timeline on 320px screens, with no overflow on <body>.
+            clipped=page.evaluate("""() => {
+              const stage=document.querySelector('.player').getBoundingClientRect();
+              const controls=document.querySelectorAll('.player button,.player input,.player select,#frame,#tip');
+              return [...controls].filter(e=>e.offsetWidth && (
+                e.getBoundingClientRect().left<stage.left-1 || e.getBoundingClientRect().right>stage.right+1
+              )).map(e=>e.id || e.className);
+            }""")
+            assert not clipped,(width,clipped)
+            assert page.evaluate("""() => ['#title','#total'].every(selector=>{
+              const el=document.querySelector(selector);
+              const range=document.createRange();
+              range.selectNodeContents(el);
+              return range.getClientRects().length<=1;
+            })"""),width
+            rail=page.locator('#actions').evaluate("""e=>({
+                horizontal:e.scrollWidth>e.clientWidth+1, vertical:e.scrollHeight>e.clientHeight+1
+            })""")
+            assert rail==dict(horizontal=width<=925,vertical=width>925),(width,rail)
         page.set_viewport_size({'width':390,'height':840})
         page.locator('[data-costume="daisy"]').tap()
         expect(canvas).to_have_attribute('data-outfit','daisy',timeout=25000)
@@ -44,8 +80,13 @@ def exercise(page,shots,folder,small=False,sweep=False):
         expect(canvas).to_have_attribute('data-clip','grabbing')
         page.locator('#closer').tap()
         full_photo(page,shots,'touch')
+        # Zooming in crops the floor. Return to a full-body view before
+        # comparing the two feet at opposite points in the stride.
+        page.locator('#reset-view').tap()
+        expect(page.locator('.shadow')).to_have_css('opacity','1')
         page.locator('#groups [data-group="跟随"]').tap()
         assert page.locator('.pose:visible').count()==len(reactions)
+        expect(page.locator('#total')).to_have_text('16 段')
         expect(canvas).to_have_attribute('data-clip','walk')
         page.locator('#prev-action').tap()
         expect(canvas).to_have_attribute('data-clip','land')
@@ -54,8 +95,10 @@ def exercise(page,shots,folder,small=False,sweep=False):
         expect(canvas).to_have_attribute('data-clip','walk')
         page.locator('.pose[data-clip="glide"]').tap()
         expect(canvas).to_have_attribute('data-clip','glide')
+        left=page.locator('.shadow i').evaluate_all('items=>items.map(i=>parseFloat(i.style.left))')
         page.locator('#seek').fill('8')
         expect(canvas).to_have_attribute('data-frame','8')
+        assert page.locator('.shadow i').evaluate_all('items=>items.map(i=>parseFloat(i.style.left))')!=left
         full_photo(page,shots,'touch-glide')
         return
     for part in ('berry','daisy'):
@@ -156,7 +199,7 @@ def main():
                     page.set_content(args.standalone.read_text('utf-8'),wait_until='load')
                     expect(page.locator('#back')).to_be_hidden()
                 else:
-                    page.goto(url+'/model.html')
+                    page.goto(url+'model.html')
                 exercise(page,args.dest,args.models,small,args.all)
             except Exception:
                 print('Page errors:',errors,flush=True)
@@ -165,6 +208,20 @@ def main():
             finally:
                 page.close()
         browser.close()
+        if args.standalone:
+            browser=p.chromium.launch(executable_path=args.chrome,headless=True,
+                args=['--disable-dev-shm-usage','--disable-webgl'])
+            page=browser.new_page(viewport={'width':320,'height':710},is_mobile=True,has_touch=True)
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.context.set_offline(True)
+            page.set_content(args.standalone.read_text('utf-8'),wait_until='load')
+            expect(page.locator('#fallback')).to_be_visible(timeout=25000)
+            expect(page.locator('#get')).to_be_enabled()
+            expect(page.locator('#make')).to_be_hidden()
+            expect(page.locator('#maker')).to_be_hidden()
+            page.locator('.pose[data-clip="link"]').tap()
+            expect(page.locator('#current')).to_have_text('比个爱心')
+            browser.close()
         assert not errors,errors
     print('OK: both outfits, playhead, camera, filters, downloads, desktop and touch.')
 

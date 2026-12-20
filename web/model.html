@@ -23,7 +23,7 @@
   <svg xmlns="http://www.w3.org/2000/svg" class="icons" aria-hidden="true">
     <symbol viewBox="0 0 24 24" id="download"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
     <symbol viewBox="0 0 24 24" id="pointer"><path d="M3 3l18 7-8 3-3 8zM13.1 13l7 7"/></symbol>
-    <symbol viewBox="0 0 24 24" id="times"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+    <symbol viewBox="0 0 24 24" id="up"><path d="M12 21V3m-7 7 7-7 7 7"/></symbol>
     <symbol viewBox="0 0 24 24" id="prev"><path d="m14 5-7 7 7 7"/></symbol>
     <symbol viewBox="0 0 24 24" id="next"><path d="m10 5 7 7-7 7"/></symbol>
     <symbol viewBox="0 0 24 24" id="home"><path d="M3 12 12 4l9 8M6 10v10h12V10m-8 9v-5h4v5"/></symbol>
@@ -43,142 +43,155 @@
       <div class="head-tools">
         <a id="back" href="index.html#collection" aria-label="指针图鉴"><svg><use href="#home"/></svg><span>指针图鉴</span></a>
         <button id="get" class="glb" aria-label="下载当前模型 .glb" disabled><svg><use href="#download"/></svg><span>下载模型</span> .glb</button>
-        <button id="make" class="save" disabled aria-haspopup="dialog"><svg><use href="#pointer"/></svg>做成指针</button>
+        <button id="make" class="save" disabled aria-controls="maker"><svg><use href="#pointer"/></svg>做成指针</button>
       </div>
     </div>
   </header>
   <main class="wrap">
-    <section class="player" aria-label="3D 动作预览">
-      <div class="stage" data-paper="mint">
-        <div class="decor" aria-hidden="true">
-          <i></i><i></i><i></i><i></i>
-          <svg><use href="#star"/></svg><svg><use href="#star"/></svg>
-          <svg><use href="#star"/></svg><svg><use href="#star"/></svg>
+    <div id="viewer" tabindex="-1">
+      <section class="player" aria-label="3D 动作预览">
+        <div class="stage" data-paper="mint">
+          <div class="decor" aria-hidden="true">
+            <i></i><i></i><i></i><i></i>
+            <svg><use href="#star"/></svg><svg><use href="#star"/></svg>
+            <svg><use href="#star"/></svg><svg><use href="#star"/></svg>
+          </div>
+          <div class="wardrobe" role="group" aria-label="选择造型">
+            <button data-costume="berry" aria-pressed="true"><img src="berry-hat.svg" alt="">草莓装</button>
+            <button data-costume="daisy" aria-pressed="false"><img src="daisy-coat.svg" alt="">雏菊毛衣</button>
+          </div>
+          <div class="camera-actions" role="group" aria-label="保存当前姿势">
+            <button id="full-snap" title="按当前角度保存完整造型，1600 × 1600 透明 PNG" disabled>全身照</button>
+            <button id="snap" class="round" title="按当前取景和缩放保存透明 PNG" aria-label="保存当前取景的透明 PNG" disabled><svg><use href="#camera"/></svg></button>
+          </div>
+          <div id="pad">
+            <div class="shadow" aria-hidden="true"><i></i><i></i><i></i></div>
+            <canvas id="doll" width="680" height="520" tabindex="0" aria-label="可拖动的雪美模型。用方向键旋转，用加减键缩放，按零回到正面"></canvas>
+            <canvas id="flat" width="240" height="240" hidden aria-label="正面动画预览"></canvas>
+            <div id="fallback" hidden></div>
+          </div>
+          <p id="loading" role="status">正在载入雪美…</p>
+          <div class="tools">
+            <button id="closer" class="round" title="放大" aria-label="放大"><svg><use href="#plus"/></svg></button>
+            <button id="further" class="round" title="缩小" aria-label="缩小"><svg><use href="#minus"/></svg></button>
+            <button id="reset-view" class="round" title="回到正面" aria-label="回到正面"><svg><use href="#reset"/></svg></button>
+          </div>
+          <div id="papers" role="group" aria-label="切换背景">
+            <button aria-label="薄荷绿" aria-pressed="true" data-paper="mint"></button>
+            <button aria-label="蜜桃粉" aria-pressed="false" data-paper="peach"></button>
+            <button aria-label="奶白色" aria-pressed="false" data-paper="milk"></button>
+            <button aria-label="夜空" aria-pressed="false" data-paper="night"></button>
+          </div>
+          <p id="tip"><svg><use href="#orbit"/></svg>拖动旋转 · 点击后滚轮缩放</p>
         </div>
-        <div class="wardrobe" role="group" aria-label="选择造型">
-          <button data-costume="berry" aria-pressed="true"><img src="berry-hat.svg" alt="">草莓装</button>
-          <button data-costume="daisy" aria-pressed="false"><img src="daisy-coat.svg" alt="">雏菊毛衣</button>
-        </div>
-        <div class="camera-actions" role="group" aria-label="保存当前姿势">
-          <button id="full-snap" title="按当前角度保存完整造型，1600 × 1600 透明 PNG" disabled>全身照</button>
-          <button id="snap" class="round" title="按当前取景和缩放保存透明 PNG" aria-label="保存当前取景的透明 PNG" disabled><svg><use href="#camera"/></svg></button>
-        </div>
-        <div id="pad">
-          <div class="shadow"></div>
-          <canvas id="doll" width="680" height="520" tabindex="0" aria-label="可拖动的雪美模型。用方向键旋转，用加减键缩放，按零回到正面"></canvas>
-          <canvas id="flat" width="240" height="240" hidden aria-label="正面动画预览"></canvas>
-          <div id="fallback" hidden></div>
-        </div>
-        <p id="loading" role="status">正在载入雪美…</p>
-        <div class="tools">
-          <button id="closer" class="round" title="放大" aria-label="放大"><svg><use href="#plus"/></svg></button>
-          <button id="further" class="round" title="缩小" aria-label="缩小"><svg><use href="#minus"/></svg></button>
-          <button id="reset-view" class="round" title="回到正面" aria-label="回到正面"><svg><use href="#reset"/></svg></button>
-        </div>
-        <div id="papers" role="group" aria-label="切换背景">
-          <button aria-label="薄荷绿" aria-pressed="true" data-paper="mint"></button>
-          <button aria-label="蜜桃粉" aria-pressed="false" data-paper="peach"></button>
-          <button aria-label="奶白色" aria-pressed="false" data-paper="milk"></button>
-          <button aria-label="夜空" aria-pressed="false" data-paper="night"></button>
-        </div>
-        <p id="tip"><svg><use href="#orbit"/></svg>拖动旋转 · 滚轮缩放</p>
-      </div>
-      <div class="controls">
-        <div class="headline">
-          <div><h2 id="current">招手问好</h2><span id="meaning">正常选择</span></div>
-          <div>
-            <button id="prev-action" aria-label="上一个动作"><svg><use href="#prev"/></svg></button>
-            <span id="count">01 / 48</span>
-            <button id="next-action" aria-label="下一个动作"><svg><use href="#next"/></svg></button>
+        <div class="controls">
+          <div class="headline">
+            <div><h2 id="current">招手问好</h2><span id="meaning">正常选择</span></div>
+            <div>
+              <button id="prev-action" aria-label="上一个动作"><svg><use href="#prev"/></svg></button>
+              <span id="count">01 / 48</span>
+              <button id="next-action" aria-label="下一个动作"><svg><use href="#next"/></svg></button>
+            </div>
+          </div>
+          <div class="timeline">
+            <button id="toggle" class="round" aria-label="暂停"><svg><use href="#pause"/></svg></button>
+            <input id="seek" type="range" min="0" max="59" value="0" step="1" aria-label="逐帧查看">
+            <output id="frame" for="seek" aria-live="off">01 / 60</output>
+            <select id="rate" aria-label="动作预览速度" title="调整预览速度。导出速度在「做成指针」里选择。">
+              <option value="0.25">0.25×</option>
+              <option value="0.5">0.5×</option>
+              <option value="1" selected>1× 原速</option>
+              <option value="1.5">1.5×</option>
+              <option value="2">2×</option>
+            </select>
           </div>
         </div>
+      </section>
+      <section class="index" aria-labelledby="title">
+        <div class="book-title">
+          <span><img src="mark.svg" alt=""><h1 id="title">雪美的动作图鉴</h1></span>
+          <small id="total">48 段</small>
+        </div>
+        <div id="groups" role="group" aria-label="按用途筛选"></div>
+          <div id="actions" role="group" aria-label="选择动作，可用方向键切换"></div>
+      </section>
+    </div>
+    <section id="maker" aria-labelledby="make-title">
+      <div class="maker-head">
+        <h2 id="make-title" tabindex="-1"><svg aria-hidden="true"><use href="#pointer"/></svg>做成指针</h2>
+        <p id="make-spec"></p>
+        <button id="return-view"><svg aria-hidden="true"><use href="#up"/></svg>调整动作与角度</button>
+      </div>
+      <div class="proof">
+        <div class="samples">
+          <div class="enlarged">
+            <canvas width="288" height="288" id="big" role="img" aria-label="放大的指针效果"></canvas>
+            <span id="draw-state">正在准备动作…</span>
+          </div>
+          <div class="at-size">
+            <span id="pixel-label">原尺寸 · 64 px</span>
+            <div><canvas id="tiny" width="64" height="64" role="img" aria-label="指针像素预览"></canvas></div>
+            <span id="make-hot"></span>
+          </div>
+          <div id="make-progress" role="progressbar" aria-label="绘制进度" hidden><i></i></div>
+        </div>
         <div class="timeline">
-          <button id="toggle" class="round" aria-label="暂停"><svg><use href="#pause"/></svg></button>
-          <input id="seek" type="range" min="0" max="59" value="0" step="1" aria-label="逐帧查看">
-          <output id="frame" for="seek" aria-live="off">01 / 60</output>
-          <select id="rate" aria-label="动作预览速度" title="调整预览速度。导出速度在「做成指针」里选择。">
-            <option value="0.25">0.25×</option>
-            <option value="0.5">0.5×</option>
-            <option value="1" selected>1× 原速</option>
-            <option value="1.5">1.5×</option>
-            <option value="2">2×</option>
-          </select>
+          <button id="make-play" class="round" disabled aria-label="暂停预览"><svg><use href="#pause"/></svg></button>
+          <input id="work-seek" type="range" min="0" max="59" value="0" step="1" aria-label="选择静态帧和动画起点" disabled>
+          <output id="work-frame" for="work-seek" aria-live="off">01 / 60</output>
+        </div>
+        <div id="pixel-tabs" aria-label="预览像素尺寸" role="group"></div>
+      </div>
+      <div class="maker-body">
+        <div class="parameters">
+          <label>指针用途<select id="pick"></select></label>
+          <label>导出到<select id="target-os">
+            <option value="win">Windows</option>
+            <option value="mac">macOS · 经典</option>
+            <option value="mac26">macOS · 26</option>
+            <option value="linux">Linux</option>
+          </select></label>
+          <label id="pt-label" hidden>指针尺寸<select id="pt-size">
+            <option value="32">32 pt</option>
+            <option value="48">48 pt</option>
+          </select></label>
+        </div>
+        <fieldset id="figure-scale">
+          <legend>雪美大小</legend>
+          <label><input type="radio" name="figure" value="0.76"><span>76%</span></label>
+          <label><input type="radio" name="figure" value="0.86"><span>86%</span></label>
+          <label><input type="radio" name="figure" value="1" checked><span>100%</span></label>
+        </fieldset>
+        <fieldset id="glyph-scale">
+          <legend>图标大小</legend>
+          <label><input type="radio" name="glyph" value="0.8"><span>80%</span></label>
+          <label><input type="radio" name="glyph" value="0.9"><span>90%</span></label>
+          <label><input type="radio" name="glyph" value="1" checked><span>100%</span></label>
+        </fieldset>
+        <fieldset id="speed">
+          <legend>每秒帧数</legend>
+          <label><input type="radio" name="speed" value="6"><span>10</span></label>
+          <label><input type="radio" name="speed" value="4"><span>15</span></label>
+          <label><input type="radio" name="speed" value="3" checked><span>20</span></label>
+          <label><input type="radio" name="speed" value="2"><span>30</span></label>
+        </fieldset>
+        <p id="target-warn" role="status" hidden></p>
+        <p id="make-state" role="status">暂停预览，选一帧作为静态图和动画起点。</p>
+        <div class="make-downloads">
+          <button id="motion-file" class="save" disabled><svg><use href="#download"/></svg>动态 .ani</button>
+          <button id="still-file" class="save plain" disabled><svg><use href="#download"/></svg>静态 .cur</button>
         </div>
       </div>
-    </section>
-    <section class="index" aria-labelledby="title">
-      <div class="book-title">
-        <span><img src="mark.svg" alt=""><h1 id="title">雪美的动作图鉴</h1></span>
-        <small id="total">48 段</small>
+      <div class="usage">
+        <h3 id="target-help">怎么在 Windows 里用？</h3>
+        <p id="install-tip"></p>
+        <p id="format-tip"></p>
       </div>
-      <div id="groups" role="group" aria-label="按用途筛选"></div>
-      <div id="actions"></div>
     </section>
   </main>
   <footer class="wrap">
     <p>《动物森友会》非官方同人作品，角色相关权利归原权利人。</p>
     <p>自定义指针按当前视角生成 · 预制指针包用 Blender 渲染</p>
   </footer>
-  <dialog id="maker" aria-labelledby="make-title" aria-describedby="make-spec">
-    <div class="maker-head">
-      <div><h2 id="make-title">做成指针</h2><p id="make-spec"></p></div>
-      <button id="close-maker" class="round" aria-label="关闭制作窗口" autofocus><svg><use href="#times"/></svg></button>
-    </div>
-    <div class="proof">
-      <div class="enlarged">
-        <canvas width="288" height="288" id="big" role="img" aria-label="放大的指针效果"></canvas>
-        <button id="make-play" class="round" disabled aria-label="暂停预览"><svg><use href="#pause"/></svg></button>
-      </div>
-      <div class="at-size">
-        <span id="pixel-label">原尺寸 · 64 px</span>
-        <div><canvas id="tiny" width="64" height="64" role="img" aria-label="指针像素预览"></canvas></div>
-        <span id="make-hot"></span>
-      </div>
-    </div>
-    <div class="maker-body">
-      <div id="pixel-tabs" aria-label="预览像素尺寸" role="group"></div>
-      <div class="parameters">
-        <label>指针用途<select id="pick"></select></label>
-        <label>播放速度<select id="speed">
-          <option value="6">慢速 · 10 帧/秒</option>
-          <option value="4">舒缓 · 15 帧/秒</option>
-          <option value="3" selected>原速 · 20 帧/秒</option>
-          <option value="2">快速 · 30 帧/秒</option>
-        </select></label>
-      </div>
-      <div class="parameters">
-        <label>雪美大小<select id="figure-scale">
-          <option value="0.76">迷你 · 76%</option><option value="0.86">轻巧 · 86%</option><option value="1" selected>标准 · 100%</option>
-        </select></label>
-        <label>指针图标大小<select id="glyph-scale">
-          <option value="0.8">迷你 · 80%</option><option value="0.9">轻巧 · 90%</option><option value="1" selected>标准 · 100%</option>
-        </select></label>
-      </div>
-      <div class="parameters">
-        <label>导出到<select id="target-os">
-          <option value="win">Windows</option>
-          <option value="mac">macOS · 经典</option>
-          <option value="mac26">macOS · 26</option>
-          <option value="linux">Linux</option>
-        </select></label>
-        <label id="pt-label" hidden>指针尺寸<select id="pt-size">
-          <option value="32">32 pt</option>
-          <option value="48">48 pt</option>
-        </select></label>
-      </div>
-      <p id="target-warn" role="status" hidden></p>
-      <div class="progress" id="make-progress"><i></i></div>
-      <p id="make-state" role="status">正在准备动作…</p>
-      <div class="make-downloads">
-        <button id="motion-file" class="save" disabled><svg><use href="#download"/></svg>动态 .ani</button>
-        <button id="still-file" class="save plain" disabled><svg><use href="#download"/></svg>静态 .cur</button>
-      </div>
-      <details>
-        <summary id="target-help">怎么在 Windows 里用？</summary>
-        <p id="install-tip"></p>
-        <p id="format-tip"></p>
-        </details>
-    </div>
-  </dialog>
 </body>
 </html>

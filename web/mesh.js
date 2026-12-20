@@ -14,6 +14,7 @@
       if (['curious','run','sing','dance','shy','joy','brake'].includes(id)) return 1.13;
       if (['progress','glide','tug','climb','rise','dive','land'].includes(id)) return 1.19;
       if (id==='location'||id==='zoom-in'||id==='zoom-out') return 1.22;
+      if (id==='nap'||id==='inspect') return 1.27;
       return 1.32;
     }
   });
@@ -162,11 +163,11 @@
     layout(location=2) in vec4 pigment;
     layout(location=3) in vec4 joints;
     layout(location=4) in vec4 weights;
-    uniform mat4 world, bones[3];
+    uniform mat4 world, bones[3], head;
     uniform mat3 camera;
     uniform vec3 lens;
-    uniform bool skin;
-    out vec3 normal, albedo, uvw;
+    uniform bool skin, garment;
+    out vec3 normal, albedo, uvw, jawSpace;
     out float height;
     void main() {
       mat4 transform = world;
@@ -175,6 +176,9 @@
                   + bones[int(joints.z)]*weights.z;
       }
       vec3 p=(transform*vec4(pos,1.)).xyz;
+      // The receiver is in the moving head's coordinates. This keeps the
+      // soft contact attached through turns and through non-uniform squashes.
+      jawSpace=garment ? (inverse(head)*vec4(p,1.)).xyz : vec3(0.);
       normal=normalize(camera*transpose(inverse(mat3(transform)))*nrm);
       albedo=pigment.rgb;
       uvw=pos;
@@ -185,7 +189,8 @@
   const fragment = `#version 300 es
     precision highp float;
     uniform int kind;
-    in vec3 albedo, normal, uvw;
+    uniform bool garment;
+    in vec3 albedo, normal, uvw, jawSpace;
     in float height;
     out vec4 color;
     float grain(vec3 p) {
@@ -196,6 +201,14 @@
     vec3 srgb(vec3 c) {
       c=max(vec3(0),c);
       return mix(12.92*c,1.055*pow(c,vec3(.416667))-.055,step(.0031308,c));
+    }
+    float collarLight(vec3 q) {
+      // Approximate the six lower rings of art/face.py in terms of r².
+      // The muzzle extends forward. The back of the head is shallower.
+      float y=(q.y+.074*exp(-4.*q.x*q.x)*smoothstep(0.,.4,-q.y))/(q.y<0.?.894:.856);
+      float r2=q.x*q.x+y*y;
+      float underside=-.974+r2*(.1923+r2*(.0394+.1157*r2));
+      return mix(.84,1.,smoothstep(-.006,.091,underside-q.z));
     }
     void main() {
       vec3 n=normalize(normal);
@@ -221,6 +234,7 @@
           c+=vec3(.33,.27,.22)*spec;
         }
       }
+      if (garment) c*=collarLight(jawSpace);
       color=vec4(srgb(c),1.);
     }`;
 
@@ -242,22 +256,24 @@
     gl.useProgram(program);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind']
+    const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind','head','garment']
         .map(k=>[k,gl.getUniformLocation(program,k)]));
     const kinds=['Cotton','Ink','Velvet','Knit','Polish'];
     const channels=['POSITION','NORMAL','COLOR_0','JOINTS_0','WEIGHTS_0'];
-    let model=null, vbo=null, ebo=null, commands=[];
+    let model=null, head=null, vbo=null, ebo=null, commands=[];
     function release() {
       for (const c of commands) gl.deleteVertexArray(c.vao);
       if (vbo) gl.deleteBuffer(vbo);
       if (ebo) gl.deleteBuffer(ebo);
       model=null;
+      head=null;
       commands=[];
     }
     function upload(data) {
       if (model===data) return;
       release();
       model=data;
+      head=data.order.find(node=>node.name==='CTRL · head');
       vbo=gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
       gl.bufferData(gl.ARRAY_BUFFER,data.binary,gl.STATIC_DRAW);
@@ -277,7 +293,8 @@
             gl.vertexAttribPointer(loc,r.size,r.type,r.normalized,0,r.start);
           }
           const kind=kinds.indexOf(model.doc.materials[primitive.material].name);
-          commands.push({vao,node,kind,index:model.records[primitive.indices]});
+          const garment=!!head && (node.name==='CTRL · hem' || node.name==='CTRL · collar');
+          commands.push({vao,node,kind,garment,index:model.records[primitive.indices]});
         }
       }
       gl.bindVertexArray(null);
@@ -295,8 +312,14 @@
       const k=zoom*2/framing.edge;
       gl.uniform3f(uni.lens,k*h/w,k,framing.center+.49*Math.max(0,Math.min(1,zoom-1)));
       gl.uniformMatrix4fv(uni['bones[0]'],false,model.palette);
+      if (head) gl.uniformMatrix4fv(uni.head,false,head.world);
+      let garment=null;
       for (const c of commands) {
         if (c.node.hidden) continue;
+        if (garment!==c.garment) {
+          garment=c.garment;
+          gl.uniform1i(uni.garment,garment?1:0);
+        }
         gl.uniformMatrix4fv(uni.world,false,c.node.world);
         gl.uniform1i(uni.skin,c.node.skin===undefined?0:1);
         gl.uniform1i(uni.kind,c.kind);
