@@ -51,6 +51,36 @@ class PoseTests(unittest.TestCase):
                 self.assertTrue(.85<p.squash<1.1)
                 self.assertTrue(0<=p.blink_l<=1 and 0<=p.blink_r<=1)
 
+    def test_smell_then_smile(self):
+        n=next(s['frames'] for s in states if s['id']=='inspect')
+        frames=[pose('inspect',i/n) for i in range(n)]
+        shut=[i for i,p in enumerate(frames)
+              if p.sleep and min(p.blink_l,p.blink_r)>=.785]
+        dips=[i for i in shut if frames[i-1].pitch<frames[i].pitch>frames[i+1].pitch]
+        self.assertEqual(len(dips),2)
+        self.assertEqual(shut,list(range(shut[0],shut[-1]+1)))
+        self.assertLess(frames[shut[0]-3].look_z,-.65)
+        self.assertTrue(any(p.happy>.8 and not p.sleep and p.blink_l>.8
+                            for p in frames[shut[-1]+1:]))
+
+    def test_protest_then_look_down(self):
+        # Pin the poses that can be shared as frames 13, 22, and 37.
+        poses = [pose('unavailable', i/40) for i in range(40)]
+        arms, call, quiet = [poses[i] for i in (12, 21, 36)]
+        self.assertGreater(arms.left[2], 1.25)
+        self.assertGreater(arms.worry, .52)
+        self.assertTrue(call.gasp and call.squeeze)
+        self.assertGreater(min(call.blink_l, call.blink_r), .785)
+        self.assertLess(call.pitch, -.18)
+        self.assertGreater(quiet.pitch, .15)
+        self.assertLess(quiet.left[2], .8)
+        self.assertLess(quiet.right[2], .8)
+        # Hold the worried eyes over a closed W for at least a half-second.
+        for p in poses[-9:]+poses[:1]:
+            self.assertGreater(p.worry, .52)
+            self.assertLess(max(p.blink_l, p.blink_r, p.oh, p.happy), .34)
+            self.assertFalse(p.pout or p.startled or p.gasp)
+
     def test_distinct_gaits_and_ground_contact(self):
         for i in range(14):
             p=pose('run',i/14)

@@ -347,7 +347,11 @@ def act(p, name, t):
         p.look = -.945*bend
         p.look_z = -1.*bend
         p.squash = 1.-.058*bend-.017*sniff+.027*found
-        p.blink_l = p.blink_r = max(.517*sniff, sat(1.87*found))
+        # Two short inhales. Keep the eyelids down through the pause
+        # between sniffs, then open on the lift before the smiling blink.
+        rest = ease(t, .239, .329)-ease(t, .546, .642)
+        p.sleep = .238 <= t < .647
+        p.blink_l = p.blink_r = max(rest, sat(1.87*found))
         p.happy = .947*found
         p.brow = -.024*sniff+.048*found
         p.flutter += .137*sniff

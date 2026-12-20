@@ -6,7 +6,7 @@ Eye poses include open, worried, lowered, closed and sleeping expressions.
 """
 from bisect import bisect_right
 from math import cos, exp, pi, sin, sqrt, tau
-from functools import lru_cache
+from functools import lru_cache, partial
 
 from forms import ZERO, grid, lathe, mix, pivot, rgb, surface
 
@@ -67,10 +67,19 @@ def face_depth(x, z, raw):
                  - .047*smooth((-z-.26)/.48)
                  - .028*smooth((z-.34)/.41))
         return raw*(1+crown*smooth(raw/.643))
-    snout = .162*exp(-((x/.488)**2+((z+.417)/.346)**2))
-    # Continue the snout down under the chin, rounding the edge over the bib.
-    chin = .047*exp(-(x/.535)**2)*smooth((-z-.58)/.295)
-    return raw - (snout+chin)*smooth(-raw/.33)
+    # The plane from the brow to the cheek dips under each eye. Its
+    # central ridge is left fuller so the two sockets never form a trench.
+    def pad(cx, cz, w, h):
+        return exp(-(((x-cx)/w)**2+((z-cz)/h)**2))
+
+    socket = .022*(pad(.415, -.055, .224, .19)+pad(-.415, -.055, .224, .19))
+    bridge = .027*pad(0, -.089, .223, .17)
+    cheeks = .028*(pad(.603, -.409, .242, .243)+pad(-.603, -.409, .242, .243))
+    snout = .096*pad(0, -.431, .535, .353)
+    # A second, low and broad crest rounds over the mouth into the chin.
+    tip = .098*exp(-((x/.416)**2+((z+.394)/.271)**2)**1.27)
+    chin = .096*exp(-(x/.518)**2)*smooth((-z-.498)/.366)
+    return raw - (bridge+snout+tip+cheeks+chin-socket)*smooth(-raw/.33)
 
 
 def depth(z):
@@ -90,22 +99,21 @@ def front(x, z):
 
 
 def fur_color(x, y, z):
-    white = rgb('fff3ef')
+    white = rgb('fff5f1')
     # A diffuse under-chin bounce, graduated in local coordinates so it
     # travels with the fleece. Leave a warm contact shadow at the collar.
-    bounce = .198*smooth((-z-.57)/.356)
+    bounce = .192*smooth((-z-.585)/.366)
     white = tuple(channel*(1+bounce) for channel in white[:3])+(1.,)
     if y > -.001:
         return white
-    # Irregular pear-shaped peach marking. The vertical fade is softer
-    # against the eyes, where the pale edge merges into the white fur.
-    v = (z+.42)/.354
-    u = x/(.451*(1-.153*max(-1, min(1, v))))
+    # Rose at the mouth, a little apricot on the upward-facing roll.
+    # Let the white and peach fibres overlap along the outer edge.
+    v = (z+.434)/.367
+    u = x/(.452*(1-.128*max(-1, min(1, v))))
     rad = sqrt(u*u+v*v)
-    pink = mix(rgb('ffc0b7'), rgb('ffbcb3'), smooth((v+.75)*.86))
-    fade = .243+.133*smooth(v+.09)
-    pink=tuple(c*(1+.11*smooth(.42-v)) if k<3 else c for k,c in enumerate(pink))
-    return mix(white,pink,smooth((1.11-rad)/fade))
+    pink = mix(rgb('ffafa3'), rgb('ffc5b6'), smooth((v+.47)/1.09))
+    fade = .312+.129*smooth(v+.11)
+    return mix(white,pink,smooth((1.146-rad)/fade))
 
 
 def ear_color(x, y, z):
@@ -159,17 +167,23 @@ def outline(start, *segments, steps=12):
 
 
 def ink(label, parent, anchor, m, edge, *, side=1, gap=.005, color=None,
-        rings=10, center=(0, 0)):
+        rings=10, center=(0, 0), tuck=False):
     """Project a star-shaped painted region onto the curved snout or forehead."""
     x0, y0, z0 = anchor
     cx, cz = center
     def point(u, v):
+        # Fold the outer contour of the mouth onto the skin. At a
+        # grazing angle even the thickness of a line of ink is visible.
+        if tuck:
+            v *= (rings+1)/rings
+        lift = -.002 if v > 1.000001 else gap
+        v = min(1., v)
         x, z = edge[round(u*len(edge)) % len(edge)]
         px = side*(cx+(x-cx)*max(v, 1e-5))
         pz = cz+(z-cz)*max(v, 1e-5)
-        return px, front(x0+px, z0+pz)-y0-gap, pz
+        return px, front(x0+px, z0+pz)-y0-lift, pz
     order = sum(a*d-b*c for (a, b), (c, d) in zip(edge, edge[1:]+edge[:1]))
-    obj = grid(label, len(edge), rings, point, m, parent, flip=side*order>0,
+    obj = grid(label, len(edge), rings+int(tuck), point, m, parent, flip=side*order>0,
                color=color)
     obj.visible_shadow = False
     return obj
@@ -179,20 +193,36 @@ def ellipse(rx, rz, dx=0, dz=0, n=48):
     return [(dx+rx*sin(tau*i/n), dz+rz*cos(tau*i/n)) for i in range(n)]
 
 
-def paint_line(name, parent, anchor, mat, points, width, gap=.009):
+def paint_line(name, parent, anchor, mat, points, width, gap=.009, *, tuck=False):
     """Continuous ribbon with variable width laid flush with the painted face."""
     q = []
     x0, y0, z0 = anchor
+    # The wide smile bends appreciably across its stroke, especially in
+    # the optical-size model. Sample its width on the actual muzzle.
+    cols = 5 if tuck else 2
     for i, (x, z) in enumerate(points):
         a, b = points[max(0, i-1)], points[min(len(points)-1, i+1)]
         dx, dz = b[0]-a[0], b[1]-a[1]
         dist = max(1e-7, sqrt(dx*dx+dz*dz))
         r = width(i/(len(points)-1))
-        for side in (-1, 1):
-            X, Z = x+side*r*dz/dist, z-side*r*dx/dist
+        for j in range(cols):
+            offset = r*(2*j/(cols-1)-1)/dist
+            X, Z = x+offset*dz, z-offset*dx
             q.append((X, front(x0+X, z0+Z)-y0-gap, Z))
-    obj = surface(name, q, [(i, i+1, i+3, i+2) for i in range(0, len(q)-2, 2)],
-                  mat, parent)
+    n = len(q)
+    faces = [(i, i+1, i+1+cols, i+cols)
+             for i in range(n-cols) if (i+1)%cols]
+    if tuck:
+        # Fold the entire perimeter, including both end caps.
+        edge = [*range(cols-1), *range(cols-1, n-cols, cols),
+                *range(n-1, n-cols, -1), *range(n-cols, 0, -cols)]
+        for a in edge:
+            x, y, z = q[a]
+            q.append((x, y+gap+.002, z))
+        for k, a in enumerate(edge):
+            j = (k+1)%len(edge)
+            faces.append((edge[j], a, n+k, n+j))
+    obj = surface(name, q, faces, mat, parent)
     obj.visible_shadow = False
     return obj
 
@@ -331,6 +361,8 @@ def eye(head, m, side, small=False):
 
 def expression(head, m, small=False):
     origin = (0, front(0, MOUTH_Z), MOUTH_Z)
+    dot = partial(ink, tuck=True)
+    line_ink = partial(paint_line, tuck=True)
     smile = pivot('CTRL · smile', head, origin)
     # Trace two smooth U curves, with a round junction instead of a sharp cusp.
     weight=1.385 if small else 1.
@@ -339,42 +371,42 @@ def expression(head, m, small=False):
                       (.032, -.016, .098, -.072, .177, -.068),
                       (.257, -.066, .288, -.02, .283, .026), steps=22)
         pts.append((.283, .026))
-        paint_line('Mouth · smile', smile, origin, m['lip'],
+        line_ink('Mouth · smile', smile, origin, m['lip'],
                    [(s*x, z) for x, z in pts],
-                   lambda t: weight*(.0283+.002*cos(t*pi)), gap=.014)
-        ink('Mouth · tip', smile, origin, m['lip'], ellipse(.0284*weight, .0284*weight, .283, .026),
-            center=(.283, .026), side=s, gap=.0145, rings=3)
-    ink('Mouth · join', smile, origin, m['lip'], ellipse(.032*weight, .032*weight, 0, .049),
-        center=(0, .049), gap=.0145, rings=4)
+                   lambda t: weight*(.0283+.002*cos(t*pi)), gap=.0045)
+        dot('Mouth · tip', smile, origin, m['lip'], ellipse(.0284*weight, .0284*weight, .283, .026),
+            center=(.283, .026), side=s, gap=.0054, rings=3)
+    dot('Mouth · join', smile, origin, m['lip'], ellipse(.032*weight, .032*weight, 0, .049),
+        center=(0, .049), gap=.0054, rings=4)
     mouth = pivot('CTRL · delight', head, origin)
     form = outline((-.204, -.062),
                    (-.086, -.069, -.026, .048, 0, .047),
                    (.026, .048, .086, -.069, .204, -.062),
                    (.131, -.246, -.131, -.246, -.204, -.062))
-    ink('Mouth · open', mouth, origin, m['mouth'], form,
-        center=(0, -.094), gap=.008)
-    ink('Mouth · tongue', mouth, origin, m['tongue'],
-        ellipse(.105, .03, 0, -.152), center=(0, -.152), gap=.011)
+    dot('Mouth · open', mouth, origin, m['mouth'], form,
+        center=(0, -.094), gap=.0025)
+    dot('Mouth · tongue', mouth, origin, m['tongue'],
+        ellipse(.105, .03, 0, -.152), center=(0, -.152), gap=.004)
     oh = pivot('CTRL · surprised', head, origin)
-    ink('Mouth · o', oh, origin, m['mouth'], ellipse(.087, .097),
-        gap=.009)
-    ink('Mouth · little tongue', oh, origin, m['tongue'],
-        ellipse(.048, .018, 0, -.057), center=(0, -.057), gap=.012)
+    dot('Mouth · o', oh, origin, m['mouth'], ellipse(.087, .097),
+        gap=.0025)
+    dot('Mouth · little tongue', oh, origin, m['tongue'],
+        ellipse(.048, .018, 0, -.057), center=(0, -.057), gap=.004)
     # A quiet, peaked mouth separates puzzlement from fright. A wider
     # variation opens on the accented notes of the singing animation.
     pout = pivot('CTRL · puzzled', head, origin)
     line = [(-.129+.258*i/48, .057-.102*abs(1-i/24)**1.18) for i in range(49)]
-    paint_line('Mouth · pursed', pout, origin, m['lip'], line,
-               lambda t: weight*(.019+.011*sin(t*pi)**.64), gap=.014)
+    line_ink('Mouth · pursed', pout, origin, m['lip'], line,
+               lambda t: weight*(.019+.011*sin(t*pi)**.64), gap=.0045)
     gasp = pivot('CTRL · gasp', head, origin)
     peak = outline((0, .098),
                    (-.029, .098, -.103, .033, -.149, .015),
                    (-.197, -.06, -.113, -.114, 0, -.097),
                    (.113, -.114, .197, -.06, .149, .015),
                    (.103, .033, .029, .098, 0, .098))
-    ink('Mouth · gasp', gasp, origin, m['mouth'], peak, gap=.013)
-    ink('Mouth · gasp tongue', gasp, origin, m['tongue'],
-        ellipse(.073, .02, 0, -.068), center=(0, -.068), gap=.016)
+    dot('Mouth · gasp', gasp, origin, m['mouth'], peak, gap=.0025)
+    dot('Mouth · gasp tongue', gasp, origin, m['tongue'],
+        ellipse(.073, .02, 0, -.068), center=(0, -.068), gap=.004)
     blush = pivot('CTRL · blush', head)
     for side in (-1, 1):
         anchor = (.685*side, front(.685, -.244), -.244)

@@ -186,10 +186,29 @@ def pose(name, t):
         p.oh, p.worry = .73*stop, .68
         p.blink_l = p.blink_r = sat(1.65*pulse(t, .547, .129))
         p.squeeze = True
-        p.pout = True
-        p.brow -= .042*stop
-        p.left, p.right = (-.58, -.836, .953+.391*stop), (.58, -.836, .953+.396*stop)
-        p.squash -= .031*stop
+        # A sharp protest on the second shake. Her paws come up
+        # first, then her head tips back and her ears settle last.
+        huff = pulse(t, .519, .144)
+        p.gasp = .453 <= t <= .582
+        p.pitch -= .23*huff
+        p.forward -= .061*huff
+        p.flutter += .179*pulse(t, .562, .114)
+        # Lower the paws after saying no. The eyes stay downcast while
+        # the mouth softens back to a W and the chin follows the glance.
+        lower = pulse(t, .887, .291)
+        nod = pulse(t, .91, .267)
+        p.pout = lower < .32
+        p.brow -= .042*stop+.064*lower
+        p.worry += .32*lower
+        p.look, p.look_z = .627*lower, -.762*lower
+        p.turn += .203*nod
+        p.pitch += .172*nod
+        p.yaw += .272*lower
+        p.tilt += .086*nod
+        reach, depth = .58+.466*lower, -.836+.619*lower
+        p.left = (-reach, depth, .953+.391*stop-.22*lower)
+        p.right = (reach, depth, .953+.396*stop-.257*lower)
+        p.squash += .059*huff-.031*stop-.019*nod
     elif name == 'help':
         think = pulse(t, .457, .389)
         p.tilt = -.127+.395*think

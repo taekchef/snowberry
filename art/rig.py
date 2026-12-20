@@ -18,7 +18,10 @@ def place_brow(brow, x, z, angle):
     tilt = Quaternion((0., 1., 0.), angle)
     normal = tilt @ surface_normal(x, BROW_Z)
     align = normal.rotation_difference(surface_normal(x, z))
-    brow.location = (x, front(x, z)-.0015, z)
+    # The wider optical brow spans two curvatures. When the tips slope
+    # down steeply, give the fading rim a little more room to turn.
+    lift = .022*max(0., abs(angle)-.306)
+    brow.location = (x, front(x, z)-.0015-lift, z)
     brow.rotation_euler = (align @ tilt).to_euler()
 
 
@@ -72,7 +75,7 @@ class Rig:
             show(tight, shut >= .785 and p.squeeze)
             bx = BROW_X*s
             bz = BROW_Z+.68*p.brow+.014*shut+.018*p.worry*s
-            place_brow(brow, bx, bz, s*(.262*p.worry-.412*p.brow))
+            place_brow(brow, bx, bz, s*(.262*p.worry+.239*max(0., p.worry)-.412*p.brow))
             x = .027*p.look
             z = .024*p.look_z
             glance.location = (x, front(s*IRIS_X+x, IRIS_Z+z)-front(s*IRIS_X, IRIS_Z), z)

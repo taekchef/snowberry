@@ -15,7 +15,7 @@ from textiles import fleece, jersey, painted, threadwork, eyebrows
 def palette(small=False):
     return dict(
         cream=fleece("Snow · fur", "fff7f4", vertex=False),
-        face=fleece("Snow · peach", "fff8f4", glow=.259, density=44, spread=.281),
+        face=fleece("Snow · peach", "fff8f4", glow=.213, density=46, spread=.346),
         inner=fleece("Ear · velvet", "ff61a3", glow=.254, density=46, spread=.248),
         dark=painted("Plum ink", "55152e"),
         glass=painted("Eye · painted gradient", "411631", vertex=True),
