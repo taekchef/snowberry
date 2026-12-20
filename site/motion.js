@@ -435,8 +435,10 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
       // Sensor jitter after a real movement must not make the feet keep
       // walking on the spot. The first event after a pause still wakes her
       // immediately, even a tiny nudge within a hovered link.
+      // Measure actual travel so a slow diagonal counts as much as a
+      // horizontal stroke. A pen wavering from -2 px to +2 px can rest.
       if (context!==previousContext || now-lastMove>=86 ||
-          Math.max(Math.abs(x-anchorX),Math.abs(y-anchorY))>4) {
+          Math.hypot(x-anchorX,y-anchorY)>4) {
         anchorX=x;
         anchorY=y;
         activity=now;

@@ -76,6 +76,10 @@ python companion/macos/check.py --pointers dist/Snowberry-Pointers-macOS.zip
 
 可用 `python make.py pointers companions` 一次生成三种配套工具和跟随程序。Windows 编译器和资源编译器可分别用环境变量 `MINGW_CC` 和 `MINGW_WINDRES` 指定。要运行单独的 Windows 本机测试程序，请使用上面的 `--smoke`。
 
+复查跟随时，可以先斜着快速移动，再放慢到每 50 毫秒横、竖各走 1 像素。继续朝同一方向走，雪美应保持步态。停下后只在相邻像素间抖动，她应收步，过一会儿进入休息动作。若一直按住主键悬拖，仍应保持悬空，松手才落地。
+
+Windows 的 `companion-smoke.exe` 会在悬拖时让显示器缓存失效，检查重新查询工作区后仍能接着拖。实机还需在两块缩放不同的屏幕间往返，确认跨屏时不会提前松手。Linux 的位置测试覆盖靠近底边才开始悬拖的路径。macOS 可以在有 Swift 编译器的其他系统测试动作逻辑，窗口行为仍需在 Mac 上验证。
+
 ## 官网与离线试用
 
 完成 `glb`、`reactions`、`render`、`windows` 后执行以下命令。

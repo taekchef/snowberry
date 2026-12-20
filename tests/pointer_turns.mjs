@@ -108,6 +108,22 @@ for(const fps of [30,60,90,120,144]){
   assert.equal((await tick(x,y)).id,'land');
   close();
 }
+// A deliberate diagonal can slow to one pixel on each axis every 50 ms.
+// Its length is enough for a stride even when neither axis alone is.
+for (const fps of [60,120]) for (const round of [Math.floor, x=>x]) {
+  const {input,tick,close}=simulate(1024,768,fps,64);
+  try {
+    for (let n=0;n<=2.25*fps;n++) {
+      const t=n/fps;
+      const d=round(120*Math.min(.25,t)+20*Math.max(t-.25,0));
+      input('move',200+d,200+d);
+      const cell=await tick(200+d,200+d);
+      if(t>.25) assert.equal(cell.id,'glide',fps+' Hz after '+t+' seconds');
+    }
+  } finally {
+    close();
+  }
+}
 console.log('turns',results);
 if(intro.length)console.log('first wrong headings',intro);
 if(!process.argv.includes('--report')){
