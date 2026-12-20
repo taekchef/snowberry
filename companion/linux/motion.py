@@ -290,6 +290,7 @@ class Position:
         self.hanging = False
         self.slide_until = 0.
         self.arc = None
+        self.paused_arc = False
 
     def _detour(self, start, end, size, side):
         # Offsets are relative to the pointer, so a drag can keep moving and
@@ -335,6 +336,7 @@ class Position:
                           and hypot(x-old_x, y-old_y) <= size/2)
         if not continuous:
             self.arc = None
+            self.paused_arc = False
         hanging = pose == 'tug' or (pose == 'land' and self.hanging)
         changed = self.hanging != hanging
         if changed:
@@ -344,9 +346,19 @@ class Position:
         # Keep the landing exactly where the last suspended frame appeared,
         # unless a monitor change or a moving pointer needs the space.
         if self.last and hanging and pose == 'land':
+            if continuous and px-gap < x < px+size+gap and py-gap < y < py+size+gap:
+                # A release can freeze the middle of a turn. If a small
+                # reversal closes the gap, move just enough to restore it.
+                edges = ((x+gap, py), (x-size-gap, py), (px, y+gap), (px, y-size-gap))
+                clear = [(u, v) for u, v in edges if sx <= u <= right and sy <= v <= bottom]
+                if clear:
+                    px, py = min(clear, key=lambda p: hypot(p[0]-px, p[1]-py))
             if (sx <= px <= right and sy <= py <= bottom
                     and (py >= y+gap or py+size <= y-gap
                          or px >= x+gap or px+size <= x-gap)):
+                # Remember an interrupted turn so we can restart it from
+                # the point where the landing animation finishes.
+                self.paused_arc = self.paused_arc or self.arc is not None
                 self.arc = None
                 self.last = now, px, py, pointer
                 return round(px), round(py)
@@ -395,7 +407,8 @@ class Position:
             tx = max(tx, ideal_x) if self.on_right else min(tx, ideal_x)
         ty = max(ty, ideal_y) if self.below else min(ty, ideal_y)
         switching = old_below != self.below or (not hanging and old_side != self.on_right)
-        if continuous and (switching or (changed and (near_bottom > 0 or self.arc))):
+        handoff = changed and (near_bottom > 0 or self.arc)
+        if continuous and (switching or self.paused_arc or handoff):
             # Pick the roomier lane for the whole swing, never reselect it
             # while a diagonal drag crosses the ordinary side threshold.
             via = side-x
@@ -403,6 +416,7 @@ class Position:
                 via = gap if x <= sx+width/2 else -size-gap
             path = self._detour((px-old_x, py-old_y), (ideal_x-x, ideal_y-y), size, via)
             self.arc = stamp, path
+            self.paused_arc = False
         if self.arc:
             # Keep the planned side if a fast flick consumes the reserve.
             _, path = self.arc

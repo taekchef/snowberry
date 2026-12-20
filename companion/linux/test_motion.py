@@ -362,6 +362,34 @@ class GeometryTests(unittest.TestCase):
                 points += points[-2::-1]
                 self.trace(points, (-1366, -768, 1366, 768), 96, 16)
 
+    def test_release_while_crossing_then_reverse_or_stop(self):
+        # Use the same button, motion and placement sequence as the X11 timer.
+        # The last two paths return from the corner and stop during landing.
+        bounds = 0, 0, 1366, 768
+        for size, gap, release, reverse in ((64, 8, 86, True), (96, 16, 130, True),
+                                             (40, 4, 102, False), (40, 16, 128, False)):
+            with self.subTest(size=size, gap=gap):
+                sample = Motion(FRAMES).sample
+                place = Position(gap).place
+                drag = range(300, release, -2) if reverse else range(0, release, 2)
+                after = [release+2*j if reverse else release for j in range(72)]
+                x, y = 1365-drag[0], 767-drag[0]
+                sample(0., x, y)
+                last = place(0., x, y, size, bounds)
+                for i, d in enumerate([*drag, *after]):
+                    t, x, y = (i+1)/60, 1365-d, 767-d
+                    pose = sample(t, x, y, held=i < len(drag))
+                    px, py = place(t, x, y, size, bounds, pose=pose.name)
+                    if i == len(drag):
+                        self.assertEqual(pose.name, 'land')
+                    if i >= len(drag):
+                        limit = 2 if pose.name == 'land' else 16
+                        self.assertLessEqual(max(abs(px-last[0]), abs(py-last[1])), limit)
+                        self.assertTrue(px >= x+gap or px+size <= x-gap
+                                        or py >= y+gap or py+size <= y-gap)
+                    last = px, py
+                self.assertNotEqual(pose.name, 'land')
+
     def test_suspension_landing_and_return(self):
         p = Position()
         bounds = 0, 0, 800, 600
