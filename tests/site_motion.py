@@ -436,6 +436,28 @@ RUN = r"""async ({counts, reduce}) => {
   deferred.destroy(); visibility(true); hidden();
   check(disconnected, 'stage observer survived cleanup');
   window.IntersectionObserver = Observe;
+  // A cold follower can reuse a loaded cover while the real atlas is
+  // delayed. Its poster is not a clip and must not advance the mirror.
+  const coldSheets={berry:slow(134,16),daisy:slow(101,16)};
+  const cover=new Image();
+  cover.src=sheet(39,16,1);
+  await cover.decode();
+  const firstFrames=[];
+  const cold=make(pet,{
+    ...config,follow:zone,enabled:true,autoIdle:false,mirror:{canvas:large},
+    source:(look,id)=>({...coldSheets[look],frames:counts[id]}),
+    poster:look=>look==='berry'?cover:null,
+    onFrame:i=>firstFrames.push(i),
+  });
+  input('move',100); await tick(0); await coldSheets.berry.ready();
+  check(pet.style.visibility==='visible' && pixels(pet)[0]===39 &&
+    large.style.visibility==='hidden' && !firstFrames.length, 'missing cold-start cover');
+  cold.setOutfit('daisy'); await tick(0); await coldSheets.daisy.ready();
+  await coldSheets.berry.release();
+  check(pet.style.visibility==='hidden' && !firstFrames.length, 'old cover or atlas after a switch');
+  await coldSheets.daisy.release(); pair(101);
+  check(firstFrames.join()==='0','cover skipped the actual first frame');
+  cold.destroy(); hidden();
   HTMLImageElement.prototype.decode = originalDecode;
 
   for (const mode of ['absent', 'same', 'shared-url', 'save-data']) {

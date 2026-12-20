@@ -16,7 +16,7 @@ SOURCE=ROOT/'web'
 SCRIPT_NAMES=('mesh.js','model.js','model.css','cursor-encode.js','cape-encode.js','xcursor-encode.js','compositor.js','workshop.js')
 
 
-def code(dest):
+def code(dest,pet_clips=()):
     text=(SOURCE/'model.html').read_text(encoding='utf-8')
     home=Path(__file__).with_name('index.html').read_text(encoding='utf-8')
     public_url=re.search(r'<link rel="canonical" href="(https://[^"]+/)">',home)[1]
@@ -41,11 +41,20 @@ def code(dest):
         shutil.copyfile(SOURCE/name,dest/name)
     shutil.copyfile(Path(__file__).with_name('front.js'),dest/'front.js')
     # Clipboard links always point to the public site, even in an offline ZIP.
-    data=dict(catalog(),columns=8,homepage=True,publicURL=public_url)
+    data=dict(catalog(),columns=8,homepage=True,publicURL=public_url,petClips=sorted(pet_clips))
     for name,variable,value in [('data','window.Snowberry',data),
                                 ('reactions','window.Snowberry.reactions',REACTIONS)]:
         encoded=json.dumps(value,ensure_ascii=False,separators=(',',':'))
         (dest/'media'/(name+'.js')).write_text(variable+' = '+encoded+';\n',encoding='utf-8')
+
+
+def defer_tools(dest):
+    """Keep the offline script order. Only the public viewer loads icons on demand."""
+    page=dest/'studio.html'
+    text=page.read_text('utf-8')
+    text=text.replace('  <script src="media/tools.js" defer></script>\n','')
+    text=text.replace('src="model.js"', 'src="model.js" data-tools="media/tools.js"')
+    page.write_text(text,encoding='utf-8',newline='\n')
 
 
 def assets(build,dest):

@@ -185,7 +185,7 @@ def assets(cache, build, out, resume, native_only=False):
 def pages(out):
     for name in ('style.css','app.js','index.html','motion.js'):
         shutil.copyfile(SITE/name,out/name)
-    studio.code(out)
+    studio.code(out,PET)
 
 
 def offline(out, target):
@@ -193,6 +193,8 @@ def offline(out, target):
     with TemporaryDirectory() as work:
         folder=Path(work)
         html=(out/'index.html').read_text('utf-8')
+        # The portable copy embeds both modules in one classic script.
+        html=''.join(line for line in html.splitlines(keepends=True) if 'rel="modulepreload"' not in line)
         tag='<script src="app.js" type="module"></script>'
         assert html.count(tag)==1
         html=html.replace(tag,'<script defer src="snowberry.js"></script>')
@@ -265,6 +267,7 @@ def main():
     pages(out)
     if opt.offline:
         offline(out,opt.offline.resolve())
+    studio.defer_tools(out)
     asset_urls.stamp(out)
     print('Static site size',round(sum(p.stat().st_size for p in out.rglob('*') if p.is_file())/1048576,2),'MiB')
 

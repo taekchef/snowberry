@@ -96,7 +96,11 @@ main {margin-bottom:24px}
 #papers [data-paper=milk] {--swatch:#fff9e8}
 #papers [data-paper=night] {--swatch:#524860}
 #papers [aria-pressed=true]::before {outline:2px solid var(--text)}
-#loading {left:50%;bottom:12%;transform:translateX(-50%);background:#fffdf6ee;border-radius:25px;padding:10px 18px;font-weight:600;font-size:14px;text-align:center;box-shadow:0 2px 10px #8362471c}
+#loading {left:50%;bottom:13px;max-width:calc(100% - 28px);margin:0;transform:translateX(-50%);font-size:13px;color:var(--text);font-weight:650;white-space:nowrap;pointer-events:none}
+.stage:has(#loading:not([hidden])) :is(.tools,#hint,.camera-actions) {visibility:hidden}
+#fallback:has(canvas:not([hidden])) {background-image:none}
+#fallback canvas {display:block;width:100%;height:100%;object-fit:contain}
+@media (max-width:540px) {#loading {bottom:10px;font-size:11px}}
 .controls {padding:19px 29px 24px}
 .headline {margin-bottom:16px}
 .controls:has(.timeline[hidden]) .headline {margin-bottom:0}
@@ -277,11 +281,13 @@ footer {padding:2px 0 21px;gap:10px;color:#8d675c;font-size:12px}
 #make-progress {position:absolute;inset:auto 0 0;height:5px;background:#f2e7df}
 #make-progress i {width:0;height:100%;display:block;background:#359776;transition:width .1s linear}
 .proof .timeline {margin:16px 0}
-#pixel-tabs {gap:10px}
-#pixel-tabs button,.maker-body fieldset span {flex:1;display:grid;place-items:center;min-height:40px;
-  background:white;border:1px solid #e9d1c3;border-radius:24px;color:#785042;font-weight:650;font-size:15px;white-space:nowrap}
-#pixel-tabs button:hover,.maker-body fieldset label:hover span {border-color:#f38998}
-#pixel-tabs button[aria-pressed=true],.maker-body input:checked+span {color:var(--berry);background:#ffefec;border-color:#e55768;box-shadow:inset 0 0 0 1px #e55768}
+#pixel-tabs,.maker-body fieldset::before {background:#f6ebe0;border-radius:24px}
+#pixel-tabs {gap:2px;padding:3px}
+.maker-body fieldset::before {content:"";position:absolute;inset:0 0 0 var(--label);z-index:-1}
+#pixel-tabs button,.maker-body fieldset span {flex:1;display:grid;place-items:center;min-height:36px;
+  background:transparent;border:0;border-radius:24px;color:#785042;font-weight:650;font-size:15px;white-space:nowrap}
+#pixel-tabs button:hover,.maker-body fieldset label:hover span {background:#fff9f1;color:var(--berry)}
+#pixel-tabs button[aria-pressed=true],.maker-body input:checked+span {color:var(--berry);background:white;box-shadow:0 2px 5px #a66a5421}
 .maker-body {font-size:15px;font-weight:650}
 .parameters {gap:16px;margin-bottom:22px}
 .parameters label {display:grid;gap:7px;flex:1;min-width:0}
@@ -289,8 +295,8 @@ footer {padding:2px 0 21px;gap:10px;color:#8d675c;font-size:12px}
   min-height:45px;border:1px solid #e9d1c3;cursor:pointer;color:#62453a}
 .parameters select:hover {border-color:#f38998}
 #pt-label {flex:.64}
-.maker-body fieldset {display:flex;gap:8px;min-width:0;border:0;margin:0 0 14px;padding:0;align-items:center}
-.maker-body legend {float:left;padding:0;min-width:5.4em}
+.maker-body fieldset {--label:5.4em;position:relative;isolation:isolate;display:flex;gap:2px;min-width:0;border:0;margin:0 0 12px;padding:3px 3px 3px 0;align-items:center}
+.maker-body legend {float:left;padding:0;min-width:var(--label)}
 .maker-body fieldset label {position:relative;cursor:pointer;min-width:0;flex:1}
 .maker-body input {position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
 .maker-body input:focus-visible+span {outline:3px solid var(--mint);outline-offset:2px}
@@ -300,9 +306,10 @@ footer {padding:2px 0 21px;gap:10px;color:#8d675c;font-size:12px}
 .make-downloads .save {font-size:17px;justify-content:center;flex:1;white-space:nowrap;height:48px}
 .make-downloads .plain {color:var(--berry);background:white;border:2px solid #f7afa4;box-shadow:0 3px 0 #edb4a8}
 .make-downloads .plain:hover {background:#ffefea}
-.usage {display:grid;grid-template-columns:auto 1fr;gap:4px 22px;font-size:14px;line-height:1.85;color:var(--soft);border-block:1px solid var(--line);padding:22px 0}
+.usage {display:grid;grid-template-columns:auto 1fr;gap:2px 22px;font-size:14px;line-height:1.7;color:var(--soft);border-block:1px solid var(--line);padding:22px 0}
 .usage h3 {margin:0;grid-row:span 2;font-size:15px;color:var(--ink)}
 .usage p {overflow-wrap:anywhere}
+#install-tip {color:var(--ink)}
 @media(max-width:980px) {
   #maker {grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px 26px}
   #make-title {font-size:23px}
@@ -334,11 +341,10 @@ footer {padding:2px 0 21px;gap:10px;color:#8d675c;font-size:12px}
   #draw-state {font-size:11px;padding:4px 6px}
   .samples {grid-template-columns:minmax(0,1fr) minmax(108px,38%)}
   .at-size {font-size:12px}
-  #pixel-tabs,.maker-body fieldset {gap:5px}
+  .maker-body fieldset {--label:4.9em}
   #pixel-tabs button,.maker-body fieldset span {font-size:13px;min-height:36px}
   .maker-body {font-size:14px}
-  .maker-body fieldset {margin-bottom:10px}
-  .maker-body legend {min-width:4.9em}
+  .maker-body fieldset {margin-bottom:8px}
   .parameters {margin-bottom:14px;gap:8px;flex-wrap:wrap}
   .parameters label {gap:5px}
   .parameters select {min-height:40px;padding:7px 4px}

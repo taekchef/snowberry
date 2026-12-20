@@ -48,7 +48,7 @@ function trimSheets() {
   }
 }
 
-function imageFor(src, secondary = false, cols = 8) {
+function imageFor(src, secondary = false, cols = 8, urgent = false) {
   const cached = sheets.get(src);
   if (cached) {
     sheets.delete(src);
@@ -57,7 +57,8 @@ function imageFor(src, secondary = false, cols = 8) {
   }
   const image = new Image();
   image.decoding = 'async';
-  if (secondary) image.fetchPriority = 'low';
+  if (urgent) image.fetchPriority = 'high';
+  else if (secondary) image.fetchPriority = 'low';
   const entry = { pixels: 0 };
   entry.ready = new Promise((resolve, reject) => {
     image.onload = async () => {
@@ -79,7 +80,7 @@ function imageFor(src, secondary = false, cols = 8) {
   return entry.ready;
 }
 
-async function readSheet(source, outfit, id, base) {
+async function readSheet(source, outfit, id, base, urgent) {
   const {src, frames, cols = 8, fps = 20, still} = source(outfit, id) || {};
   if (base && base.src === src) return base;
   if (!src || !Number.isInteger(frames) || frames < 1 ||
@@ -87,7 +88,7 @@ async function readSheet(source, outfit, id, base) {
       (still != null && !Number.isInteger(still))) {
     throw new Error('Invalid sprite descriptor for ' + id);
   }
-  const image = await imageFor(src, !!base, cols);
+  const image = await imageFor(src, !!base, cols, urgent);
   const side = image.naturalWidth / cols;
   if (!side || !Number.isInteger(side) || image.naturalHeight < Math.ceil(frames / cols) * side) {
     throw new Error('Unexpected sprite dimensions for ' + id);
@@ -644,7 +645,7 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
  */
 export function createMascot(canvas, {
   source, outfit = 'berry', follow, interaction, autoIdle = true, initial = 'arrow',
-  touch = false, exclude = [], mirror, tuning = {}, onHide = () => {},
+  touch = false, exclude = [], mirror, poster, tuning = {}, onHide = () => {},
   enabled, onChange = () => {}, onFrame, onError = () => {},
 } = {}) {
   const ctx = canvas.getContext('2d');
@@ -663,7 +664,20 @@ export function createMascot(canvas, {
   enabled ??= !reduced.matches;
 
   function draw(upgrade = false) {
-    if (!playing || playing.outfit !== outfit || (pointer && (!pointer.active || request !== playing))) return;
+    if (pointer && !pointer.active) return;
+    if (!playing || playing.outfit !== outfit) {
+      // A visible pointer should not have to wait for an entire atlas.
+      // Reuse the cover but never count it as the start of a gesture.
+      if (pointer && poster && canvas.style.visibility !== 'visible') {
+        const image = poster(outfit);
+        if (image?.complete && image.naturalWidth) {
+          paint(ctx, {image, side:image.naturalWidth, cols:1}, 0, false);
+          canvas.style.visibility = 'visible';
+        }
+      }
+      return;
+    }
+    if (pointer && request !== playing) return;
     const {sheet, id} = playing;
     let frame = Math.min(sheet.frames - 1, Math.floor(phase * sheet.frames / sheet.duration));
     const right = mirrored.has(id) && pointer?.right;
@@ -712,7 +726,7 @@ export function createMascot(canvas, {
     const gesture = manual ? null : pointer?.reaction;
     if (!restart && request?.id === id && request.outfit === outfit && request.gesture === gesture) return;
     const next = request = {id, outfit, gesture};
-    readSheet(source, outfit, id).then(sheet => {
+    readSheet(source, outfit, id, null, !!pointer).then(sheet => {
       if (dead || request !== next) return;
       // Walk and run use the same footfall cycle at different clip lengths.
       const related = playing?.id === id || (stride(playing?.id) && stride(id));
@@ -740,7 +754,7 @@ export function createMascot(canvas, {
       pointer?.finish(id);
       if (manual?.id === id) manual = null;
       if (id !== 'arrow') select('arrow');
-      else if (playing) pointer?.hide(); // avoid retaining the wrong outfit if fallback fails
+      else if (playing || poster) pointer?.hide(); // avoid retaining the wrong outfit if fallback fails
       onError(id, error);
     });
   }
@@ -887,6 +901,11 @@ export function createMascot(canvas, {
       outfit = next;
       hinted = null;
       failures.clear();
+      if (pointer?.active && poster) {
+        canvas.style.visibility = 'hidden';
+        if (large) large.canvas.style.visibility = 'hidden';
+        onHide();
+      }
       if (!pointer || pointer.active) {
         const pending=request!==playing ? request?.frame : null;
         select(request?.id ?? 'arrow');

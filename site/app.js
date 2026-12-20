@@ -10,29 +10,25 @@ const touch = matchMedia('(hover: none) and (pointer: coarse)');
 const byId = Object.fromEntries(clips.map((clip, i) => [clip.id, {...clip,index:i}]));
 const repo = 'https://github.com/taekchef/snowberry';
 const dl = 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/';
+// The two rows are for choosing a download. Keep the per-platform
+// installation and removal instructions together in the linked guides.
 const data = {
   Windows: {
     extension:'zip',
-    pet:'跟着鼠标跑，点击会回应。Windows 10 / 11，x64 免安装。',
-    cursor:'17 个系统位置，另有 15 款可选。含动态和静态版。',
-    first:'解压后打开 Snowberry-Companion.exe。从任务栏通知区域的雪美头像换装或退出。程序未签名，请核对版本和校验值。',
-    second:'打开 Berry 或 Daisy，双击 Install.cmd，按 Y 添加方案。在「鼠标属性 → 指针」里选 Snowberry 并应用。切回原方案后，运行 Uninstall.cmd 可移除。',
+    pet:'Windows 10 / 11 · x64 · 未签名',
+    cursor:'17 个系统位置 · ANI / CUR',
     guide:'docs/INSTALL.txt',
   },
   macOS: {
     extension:'zip',
-    pet:'实验版，macOS 12 及以上。需要 Apple 命令行工具在本机编译。',
-    cursor:'用 Mousecape 导入。24 组动作，支持 Retina。',
-    first:'需要 Xcode 或 Command Line Tools。解压后双击 Snowberry.command，阅读提示并按 Y，在本机生成 Snowberry.app。可从菜单栏退出。尚未在 Mac 桌面实测。',
-    second:'按系统版本选择一个 .cape 文件，在 <a href="https://github.com/alexzielenski/Mousecape/releases" target="_blank" rel="noopener">Mousecape</a> 中按 ⌘O 导入，再选 Apply Cape。按 ⌘R 可恢复默认指针。新版系统需确认 Mousecape 兼容性。',
+    pet:'macOS 12+ · 实验版，需本机编译',
+    cursor:'Mousecape · 24 种动作',
     guide:'docs/MACOS.md',
   },
   Linux: {
     extension:'tar.gz',
-    pet:'仅限 X11 桌面。需要 Python 3、GTK 3 和 PyGObject。',
-    cursor:'32 种图案，4 档尺寸。支持使用 Xcursor 的 X11 / Wayland 桌面。',
-    first:'在解压出的文件夹里运行 sh ./Snowberry.sh，关闭控制窗口即可退出。Wayland 桌面请选择系统指针包。',
-    second:'进入解压后的 Snowberry-Linux，运行 python3 install.py，在桌面设置中选择主题。建议从 48 像素开始。先切回原主题，再按说明卸载。',
+    pet:'仅 X11 · Python 3 + GTK 3',
+    cursor:'Xcursor · X11 / Wayland',
     guide:'docs/LINUX.md',
   },
 };
@@ -54,6 +50,12 @@ const tuning = {...defaults};
 let detailsPlaying = animated;
 let rate = readRate(deepLink.get('rate')), noticeTimer;
 const lastChoice = {follow:'run',cursor:'arrow'};
+const gestures = {
+  walk:'慢移', run:'快移', brake:'快移后停住', joy:'单击', shy:'双击', dance:'三击',
+  rise:'↑ 上移', dive:'↓ 下移', climb:'↗ 斜上移', glide:'↘ 斜下移',
+  tug:'按住拖动', land:'松开', curious:'静置 6 秒', inspect:'静置 8 秒',
+  sing:'静置 11 秒', nap:'静置 20 秒',
+};
 const heldPoses = new Map();
 function readRate(value) {
   return ['0.25','0.5','1','1.5','2'].includes(value) ? Number(value) : 1;
@@ -119,6 +121,10 @@ function restHint(){
 }
 const pet = createMascot($('follower'),{
   source:petSrc, outfit, follow:document, enabled:false, touch:true, tuning,
+  poster:look=>{
+    const image=$('pet').querySelector('img');
+    return look===outfit && image.currentSrc===image.src ? image : null;
+  },
   mirror:{canvas:$('mirror'),source:src},
   onFrame:(frame,_,id,flip)=>projectFloor(floor,byId[id].ground?.[frame],flip),
   onChange:id=>{
@@ -155,9 +161,14 @@ function coordinate() {
   pet.enable(animated && following);
   playback();
 }
-function warmFollower() {
-  if (following && !navigator.connection?.saveData) {
-    pet.warm(['arrow','walk','run','brake','joy','tug','land','rise','dive','climb','glide']);
+let warmSequence=0;
+async function warmFollower() {
+  const token=++warmSequence;
+  // A cold link competes with the gallery. Always leave bandwidth for a
+  // live gesture and stop queueing sheets the moment the user switches.
+  for (const pair of [['arrow','walk'],['run','brake'],['joy','tug'],['land','rise'],['dive','climb'],['glide']]) {
+    if (!following || token!==warmSequence || navigator.connection?.saveData) return;
+    await pet.warm(pair);
   }
 }
 function follow(flag) {
@@ -176,7 +187,7 @@ function follow(flag) {
   coordinate();
   if (flag){
     warmFollower();
-    $('tune').nextElementSibling.textContent=touch.matches?'在舞台上滑动':'拖动后松手 · Esc 退出';
+    $('tune').nextElementSibling.textContent=touch.matches?'拖动雪美':'按住拖动 · Esc 退出';
   } else {
     hero.idle();
     if (deepLink.has('follow')) remember();
@@ -294,7 +305,7 @@ function positionPair(){
 function updateFit() {
   if (current) studioLink();
   $('fit-url').hidden=true;
-  $('fit-share').querySelector('span').textContent='复制试用链接';
+  shareStatus(false);
   root.style.setProperty('--pet-edge',tuning.size+'px');
   positionPair();
   $('current-size').textContent=$('fit-size').textContent=tuning.size+' px';
@@ -303,8 +314,6 @@ function updateFit() {
       button.setAttribute('aria-pressed',String(Number(button.dataset[key])===tuning[key]));
     }
   }
-  $('fit-hint').textContent=tuning.threshold===1?'滑得快时，她会从碎步变成小跑。':
-    tuning.threshold>1?'她会多走几步，用力甩动时才跑。':'轻轻一滑，她就会跑起来。';
 }
 for(const key of Object.keys(defaults)){
   for(const button of all('#fit [data-'+key+']')){
@@ -337,8 +346,17 @@ function trialLink(){
   for (const key of Object.keys(defaults)) url.searchParams.set(key,String(tuning[key]));
   return url.href;
 }
+let shareTimer;
+function shareStatus(copied,manual=false) {
+  clearTimeout(shareTimer);
+  const button=$('fit-share');
+  button.querySelector('use').setAttribute('href',copied?'#check':'#chain');
+  button.classList.toggle('copied',copied);
+  button.querySelector('span').textContent=copied?'链接已复制':manual?'手动复制链接':'复制跟随链接';
+  if (copied) shareTimer=setTimeout(()=>shareStatus(false),1800);
+}
 $('fit-share').onclick=async()=>{
-  const link=trialLink(), label=$('fit-share').querySelector('span');
+  const link=trialLink();
   let copied=false;
   try {
     await navigator.clipboard.writeText(link);
@@ -347,7 +365,7 @@ $('fit-share').onclick=async()=>{
   if ($('fit').hidden || trialLink()!==link)return;
   const field=$('fit-url');
   field.hidden=copied;
-  label.textContent=copied?'链接已复制':'手动复制链接';
+  shareStatus(copied,!copied);
   if (!copied) {
     field.value=link;
     field.focus();
@@ -358,8 +376,8 @@ const recording=$('recording');
 const video=recording.querySelector('video');
 const reels={
   flight:[1080,1350,$('video-caption').textContent],
-  wine:[960,540,'Windows 跟随版在 Wine 虚拟桌面运行。模拟鼠标输入，试试斜向移动、提起和松手。'],
-  x11:[1460,1120,'Linux X11 虚拟桌面录屏，使用模拟鼠标输入。还有单击送心、双击害羞和三击跳舞。']
+  wine:[960,540,'Wine 虚拟桌面 · 模拟输入'],
+  x11:[1460,1120,'X11 虚拟桌面 · 模拟输入']
 };
 for(const button of all('[data-video]')){
   button.onclick=()=>{
@@ -387,14 +405,14 @@ function download(name) {
   os=name;
   if (current) studioLink();
   for (const b of all('[data-os]')) b.setAttribute('aria-pressed',String(b.dataset.os===name));
-  const {extension,pet:about,cursor,first,second,guide}=data[name];
+  const {extension,pet:about,cursor,guide}=data[name];
   $('install-doc').href=repo+'/blob/main/'+guide;
-  $('choices').innerHTML=[['Companion-','桌面跟随版',about,'run',first],['','系统指针包',cursor,'arrow',second]].map(
-    ([part,label,blurb,id,steps])=>'<article class="choice"><div class="art">'+thumb(id)+'</div>'+
+  $('choices').innerHTML=[['Companion-','桌面跟随',about,'run'],['','系统指针',cursor,'arrow']].map(
+    ([part,label,blurb,id])=>'<article class="choice"><div class="art">'+
+    (part?'':'<img alt="" width="28" height="28" src="media/tools/arrow.svg">')+thumb(id)+'</div>'+
     '<h3>'+label+'</h3><p class="blurb">'+blurb+'</p>'+
     '<a class="fetch" href="'+dl+'Snowberry-'+part+name+'.'+extension+
-    '" aria-label="下载 '+name+' '+label+'">'+icon('download')+'下载</a>'+
-    '<p class="steps">'+steps+'</p></article>').join('');
+    '" aria-label="下载 '+name+' '+label+'">'+icon('download')+'下载</a></article>').join('');
 }
 for (const b of all('[data-platform]')) b.onclick=e=>{
   // Keep real links for copy, long press and opening on another device.
@@ -478,7 +496,6 @@ function choose(id, keepAddress=false, startFrame=null) {
   $('resolution').hidden=reaction;
   $('fit').hidden=!reaction;
   if(reaction) positionPair();
-  $('position').textContent=pad(subset.indexOf(id)+1)+' / '+subset.length;
   $('now').textContent=item.action;
   present(startFrame);
   if (!keepAddress) remember(true);
@@ -529,6 +546,7 @@ function present(startFrame=null) {
   if (!$('tool').hidden) $('tool').src='media/tools/'+current+'.svg';
   $('stage').classList.toggle('combined',cursor);
   $('stage').classList.toggle('native',!!px);
+  $('gesture').textContent=px?'点按试用':gestures[current] || item.name;
   $('cue').textContent=px?'在双色背景上移动，点一下看实际落点。':item.cue;
   for (const b of all('[data-edge]')) b.setAttribute('aria-pressed',String(Number(b.dataset.edge)===px));
   if (px) {

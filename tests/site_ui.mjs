@@ -158,7 +158,7 @@ click('#fit-try');
 assert(!document.documentElement.classList.contains('following'));
 click('#fit-try');
 assert(document.documentElement.classList.contains('following'));
-for (const [selector, action] of [['.lead','text'], ['[data-install]','help'], ['.github','link'], ['[data-download]','link']]){
+for (const [selector, action] of [['#headline','text'], ['[data-install]','help'], ['.github','link'], ['[data-download]','link']]){
   assert.equal(query(selector).dataset.snowberry,action);
   for(const name of ['berry','daisy'])assert(existsSync(join(dir,'media',name,action+'-pet.webp')));
 }
@@ -186,7 +186,11 @@ for(const [platform,ext,guide] of [
     assert.deepEqual(all('#choices .fetch').map(el=>el.href),
        ['Companion-',''].map(part=>base+'Snowberry-'+part+platform+ext));
     assert($('install-doc').href.endsWith('/docs/'+guide));
-    assert.equal(all('.steps').length,2);
+    assert.equal(all('.choice .blurb').length,2);
+    assert(!query('.steps,.single'));
+    const facts=$('choices').textContent;
+    for (const fact of {Windows:['x64','未签名','ANI'],macOS:['实验版','编译','Mousecape'],Linux:['仅 X11','Wayland']}[platform])
+      assert(facts.includes(fact),fact);
     assert(!query('[data-close]'));
   }
 }

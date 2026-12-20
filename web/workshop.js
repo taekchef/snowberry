@@ -39,15 +39,15 @@
       oldBrowser?'浏览器不支持本地压缩。请换用新版 Chrome、Edge、Firefox 或 Safari。':'';
     $('pt-label').hidden=!mac;
     const title=mac?'macOS':linux?'Linux':'Windows';
-    $('target-help').textContent='怎么在 '+title+' 里用？';
+    $('target-help').textContent=title+' 安装';
     $('install-tip').textContent=mac?
-      '在 Mousecape 按 ⌘O 导入下载的 .cape，再选 Apply Cape。按 ⌘R 恢复系统指针。macOS 26 选 26 版，较早系统选经典版。':
-      linux?'用 tar -xzf 解压，保留符号链接。将 Snowberry-Workshop 文件夹放进 ~/.icons/ 或 ~/.local/share/icons/，在桌面设置里选 Snowberry Workshop。':
-      '把文件留在固定位置。按 Win + R，输入 main.cpl，在「指针」页选中要替换的位置，再点「浏览」，选择下载的文件并应用。';
+      'Mousecape → ⌘O 导入 → Apply Cape　·　⌘R 还原':
+      linux?'tar -xzf 解压到 ~/.local/share/icons/ → 选择 Snowberry Workshop':
+      'Win + R → main.cpl → 指针 → 选中用途 → 浏览 → 应用';
     $('format-tip').textContent=mac?
-      '单项方案只替换所选用途。每个尺寸包含 1× 和 2× 图像。超过 24 帧时均匀抽取，保留整段时长。使用前请确认 Mousecape 的系统兼容性。':
-      linux?'每个主题只定制一种用途，包含四档尺寸。其他指针沿用 Adwaita。同一用途再次解压到这个目录前，请保留旧文件的备份。':
-      '每个文件都含 32、48、64、96 像素四档图像。底色只影响预览。';
+      '先确认兼容性。仅替换所选用途，含 1× / 2×，最多 24 帧。':
+      linux?'保留符号链接，覆盖前请备份。其余指针沿用 Adwaita。':
+      '请把文件放在固定目录，应用后勿移动。';
     for(const [index,button] of output.entries()){
       const label=(index?'静态':'动态')+(mac?' .cape':linux?'主题':index?' .cur':' .ani');
       button.lastChild.textContent=label;
@@ -62,7 +62,7 @@
       const frame=absolute(offset());
       const count=active.clip.frames;
       const summary=mac?points.value+' pt · '+Math.min(24,count)+' 帧'+(count>24?'（保留时长）':''):
-        '含四档尺寸 · 动态共 '+count+' 帧';
+        '四档尺寸 · 动态 '+count+' 帧';
       tell(summary+(active.captureLive && playing?' · 静态保存当前帧':' · 静态取第 '+(frame+1)+' 帧'));
     }
   }

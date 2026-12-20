@@ -55,6 +55,10 @@
   const timeline=document.querySelector('.player .timeline');
   let supports=[];
   const loading=$('loading');
+  const loadingText=loading.textContent, thumbnail=$('fallback');
+  let preview=null, previewTimer=0, previewRevision=0;
+  const toolsURL=document.currentScript?.dataset.tools;
+  let toolsPending=!!toolsURL,toolsRequested=false;
   let outfit=params.get('outfit')==='daisy'?'daisy':'berry';
   let current=clips.find(s=>s.id===params.get('clip'))||clips[0];
   let group='全部', list=clips, model=null, renderer=null;
@@ -225,7 +229,11 @@
     clock();
     updateLinks();
     if (useFlat) frontView();
-    else refreshProof();
+    else {
+      clearPreview();
+      schedulePreview();
+      refreshProof();
+    }
   }
   function cycle(dir) {
     choose(list[(list.indexOf(current)+dir+list.length)%list.length]);
@@ -272,6 +280,54 @@
     $('actions').querySelector('[aria-pressed=true]').focus({preventScroll:true});
   };
 
+  // Use the existing thumbnail until a slow scene merits an animated
+  // preview. Its clock and controls belong to the 3D stage, while #flat
+  // is reserved for a browser that cannot display the model at all.
+  function clearPreview() {
+    ++previewRevision;
+    clearTimeout(previewTimer);
+    previewTimer=0;
+    if (!preview) return;
+    preview.ctx.canvas.remove();
+    preview=null;
+    loading.textContent=loadingText;
+  }
+  function paintPreview() {
+    const {book,ctx}=preview;
+    book.draw(ctx,frame);
+    ctx.canvas.dataset.frame=frame;
+  }
+  function schedulePreview(delay=300) {
+    if (!app.front?.preview || previewTimer || preview || !renderer || model || useFlat ||
+        !stageVisible || document.hidden || navigator.connection?.saveData ||
+        matchMedia('(prefers-reduced-data: reduce)').matches) return;
+    const revision=previewRevision;
+    previewTimer=setTimeout(async()=>{
+      if (!stageVisible || document.hidden) { previewTimer=0; return; }
+      try {
+        const book=await app.front.preview(outfit,current);
+        if (revision!==previewRevision) return;
+        const sheet=document.createElement('canvas');
+        sheet.width=sheet.height=book.side;
+        sheet.dataset.clip=current.id;
+        sheet.dataset.outfit=outfit;
+        const ctx=sheet.getContext('2d');
+        if (!ctx) return;
+        preview={book,ctx};
+        paintPreview();
+        thumbnail.append(sheet);
+        loading.textContent='正面预览 · 3D 加载中';
+        $('toggle').disabled=rate.disabled=seek.disabled=false;
+        timeline.hidden=false;
+        clock();
+      } catch {
+        // The scene request continues independently of the optional sheet.
+        if (revision===previewRevision) clearPreview();
+      } finally {
+        loadTools();
+      }
+    },delay);
+  }
   function staticView(message) {
     $('fallback').hidden=false;
     flat.hidden=true;
@@ -320,6 +376,8 @@
     }
   }
   function fallback(message) {
+    clearPreview();
+    loadTools();
     staticView(message);
     useFlat=!!app.front;
     if (useFlat) frontView();
@@ -338,6 +396,8 @@
     button.setAttribute('aria-busy',String(busy));
   }
   async function wear(next) {
+    const started=performance.now();
+    clearPreview();
     outfit=next;
     useFlat=false;
     frontRevision++;
@@ -356,6 +416,7 @@
     document.documentElement.style.setProperty('--thumbnails','url("'+thumb+'")');
     updateLinks();
     refreshProof();
+    if (location.hash==='#maker') loadTools();
     // If the browser cannot create a 3D context, fetch the small front atlas
     // immediately. The full scene is still available on explicit download.
     if (!renderer) {
@@ -370,14 +431,15 @@
     // The same-origin gallery already has the exact front frames. A link
     // to the maker can start drawing before either GLB has finished loading.
     if (location.hash==='#maker') prepareProof();
+    schedulePreview(Math.max(0,300-(performance.now()-started)));
     try {
       const data=await loadModel(next);
       if (seq!==request) return;
       model=data;
+      loadTools();
       $('get').disabled=false;
       renderer.upload(model);
       canvas.hidden=false;
-      $('fallback').hidden=true;
       $('full-snap').disabled=$('snap').disabled=false;
       document.querySelector('.camera-actions').hidden=false;
       $('full-snap').hidden=false;
@@ -391,6 +453,11 @@
       supports=['hips','foot L','foot R'].map(part=>model.order.find(node=>node.name==='CTRL · '+part));
       shadow.hidden=supports.some(node=>!node);
       resize();
+      // Paint the last numbered pose with the requested camera before
+      // removing its placeholder, even if uploading the rig took a while.
+      if (preview) draw();
+      clearPreview();
+      thumbnail.hidden=true;
       canvas.style.visibility='visible';
       loading.hidden=true;
       canvas.dataset.outfit=outfit;
@@ -453,14 +520,15 @@
   }
   let lastPaint=-Infinity;
   function animate(now) {
-    if ((stageVisible||changed) && ((renderer && model && !canvas.hidden) || (useFlat && front)) && !document.hidden) {
+    if ((stageVisible||changed) && (preview || (renderer && model && !canvas.hidden) || (useFlat && front)) && !document.hidden) {
       const sample=play?Math.max(0,now-origin)*previewFps/1000%current.frames:frame;
       const next=Math.floor(sample);
       if (next!==frame) seekTo(next);
       // Animate the rig between keys even at quarter speed. Atlas playback,
       // paused poses, snapshots and cursor exports use the original frames.
-      if (changed || (!useFlat && play && now-lastPaint>=1000/60-1)) {
-        if (useFlat) {
+      if (changed || (!preview && !useFlat && play && now-lastPaint>=1000/60-1)) {
+        if (preview) paintPreview();
+        else if (useFlat) {
           front.draw(flatCtx,frame);
           flat.dataset.clip=current.id;
           flat.dataset.frame=frame;
@@ -531,7 +599,7 @@
   // angle immediately invalidates exports, even if the next job is deferred.
   function refreshProof(rotating=false) {
     clearTimeout(pending);
-    const backLabel=useFlat?'调整动作':'调整动作与角度';
+    const backLabel=useFlat?'调整动作':'调整视角';
     const back=$('return-view').querySelector('span');
     if (back.textContent!==backLabel) back.textContent=backLabel;
     const name=outfit==='berry'?'草莓装':'雏菊毛衣';
@@ -543,7 +611,7 @@
     // live status once, then defer the new render until the camera rests.
     if (!rotating || job) {
       job=null;
-      const unavailable=$('make').disabled && loading.hidden;
+      const unavailable=$('make').disabled && loading.hidden && !toolsPending;
       // A standalone file on a machine without WebGL has no front sheets.
       // Keep its pose browser and GLB download, without an empty editor.
       $('make').hidden=$('maker').hidden=unavailable;
@@ -555,8 +623,25 @@
     return !!(app.front && app.workshop && app.toolAtlas && renderer && !model &&
       !useFlat && yaw===0 && Math.abs(pitch-.069)<1e-7);
   }
+  // Keep the tool atlas off the critical path for the gallery and the
+  // first pose. Direct maker links and scrolling into the editor request
+  // it immediately, independently of the scene.
+  function loadTools() {
+    if (!toolsPending || toolsRequested) return;
+    toolsRequested=true;
+    const source=document.createElement('script');
+    source.src=toolsURL;
+    source.onload=source.onerror=()=>{
+      toolsPending=false;
+      if (front || (renderer && model)) $('make').disabled=!app.workshop || !app.toolAtlas;
+      if (!job) refreshProof();
+      if (location.hash==='#maker') prepareProof();
+    };
+    document.head.append(source);
+  }
   function prepareProof() {
     clearTimeout(pending);
+    if (toolsPending) { loadTools(); return; }
     const early=earlyProof();
     if (job || (!early && ($('make').disabled || (!(model && renderer) && !front)))) return;
     const clip=current,data=model||{outfit},flatOnly=useFlat || early;
@@ -603,7 +688,7 @@
         app.workshop.setVisible(proofVisible);
       } else if (entry.target===stage) {
         stageVisible=entry.isIntersecting;
-        if (stageVisible) clock();
+        if (stageVisible) { clock(); schedulePreview(); }
       } else controlsVisible=entry.isIntersecting;
     }
     // A jump to the very end on a short screen can skip the proof entirely.
@@ -706,7 +791,7 @@
     fallback('3D 视图暂停，请刷新页面重新载入');
   });
   canvas.addEventListener('webglcontextrestored',()=>wear(outfit));
-  document.addEventListener('visibilitychange',clock);
+  document.addEventListener('visibilitychange',()=>{clock();schedulePreview();});
   new ResizeObserver(resize).observe($('pad'));
   resize();
   choose(current,true,restore?requestedFrame-1:0);

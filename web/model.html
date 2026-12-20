@@ -101,13 +101,13 @@
           </div>
           <div class="timeline">
             <button id="toggle" class="round" aria-label="暂停"><svg><use href="#pause"/></svg></button>
-            <label for="seek">模型<span>预览</span></label>
+            <label for="seek">模型</label>
             <input id="seek" type="range" min="0" max="59" value="0" step="1" aria-label="逐帧查看">
             <output id="frame" for="seek" aria-live="off">01 / 60</output>
             <select id="rate" aria-label="动作预览速度" title="调整预览速度。导出速度在「做成指针」里选择。">
               <option value="0.25">0.25×</option>
               <option value="0.5">0.5×</option>
-              <option value="1" selected>1× 原速</option>
+              <option value="1" selected>1×</option>
               <option value="1.5">1.5×</option>
               <option value="2">2×</option>
             </select>
@@ -116,7 +116,7 @@
       </section>
       <section class="index" aria-labelledby="title">
         <div class="book-title">
-          <span><img src="mark.svg" alt=""><h1 id="title">雪美的动作图鉴</h1></span>
+          <span><img src="mark.svg" alt=""><h1 id="title">动作图鉴</h1></span>
           <small id="total">48 段</small>
         </div>
         <div id="groups" role="group" aria-label="按用途筛选"></div>
@@ -127,7 +127,7 @@
       <div class="maker-head">
         <h2 id="make-title" tabindex="-1"><svg aria-hidden="true"><use href="#pointer"/></svg>做成指针</h2>
         <p id="make-spec"></p>
-        <button id="return-view"><svg aria-hidden="true"><use href="#up"/></svg><span>调整动作与角度</span></button>
+        <button id="return-view"><svg aria-hidden="true"><use href="#up"/></svg><span>调整视角</span></button>
       </div>
       <div class="proof">
         <div class="samples">
@@ -144,7 +144,7 @@
         </div>
         <div class="timeline">
           <button id="make-play" class="round" disabled aria-label="暂停预览"><svg><use href="#pause"/></svg></button>
-          <label for="work-seek">导出<span>预览</span></label>
+          <label for="work-seek">导出</label>
           <input id="work-seek" type="range" min="0" max="59" value="0" step="1" aria-label="选择静态帧和动画起点" disabled>
           <output id="work-frame" for="work-seek" aria-live="off">01 / 60</output>
         </div>
@@ -191,15 +191,15 @@
         </div>
       </div>
       <div class="usage">
-        <h3 id="target-help">怎么在 Windows 里用？</h3>
+        <h3 id="target-help">Windows 安装</h3>
         <p id="install-tip"></p>
         <p id="format-tip"></p>
       </div>
     </section>
   </main>
   <footer class="wrap">
-    <p>《动物森友会》非官方同人作品，角色相关权利归原权利人。</p>
-    <p>自定义指针按当前视角生成 · 预制指针包用 Blender 渲染</p>
+    <p>非官方同人作品 · 角色权利归原权利人</p>
+    <p>自定义指针采用当前视角</p>
   </footer>
 </body>
 </html>
