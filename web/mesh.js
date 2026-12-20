@@ -213,11 +213,13 @@
     layout(location=2) in vec4 pigment;
     layout(location=3) in vec4 joints;
     layout(location=4) in vec4 weights;
-    uniform mat4 world, bones[3], head;
+    uniform mat4 world, bones[3], head, coat, hat;
+    uniform bool hasHat;
+    uniform int kind;
     uniform mat3 camera;
     uniform vec3 lens;
     uniform bool skin, garment;
-    out vec3 normal, albedo, uvw, jawSpace;
+    out vec3 normal, albedo, uvw, jawSpace, coatSpace, hatSpace;
     out float height;
     void main() {
       mat4 transform = world;
@@ -226,28 +228,26 @@
                   + bones[int(joints.z)]*weights.z;
       }
       vec3 p=(transform*vec4(pos,1.)).xyz;
-      // The receiver is in the moving head's coordinates. This keeps the
-      // soft contact attached through turns and through non-uniform squashes.
+      // Local coordinates keep soft contact attached to the head, collar
+      // and hat through turns and non-uniform squashes.
       jawSpace=garment ? (inverse(head)*vec4(p,1.)).xyz : vec3(0.);
+      coatSpace=kind==2 ? (inverse(coat)*vec4(p,1.)).xyz : vec3(0.);
+      hatSpace=hasHat && kind==2 ? (inverse(hat)*vec4(p,1.)).xyz : vec3(0.,0.,2.);
       normal=normalize(camera*transpose(inverse(mat3(transform)))*nrm);
       albedo=pigment.rgb;
-      uvw=pos;
+      uvw=kind==5 ? (inverse(head)*vec4(p,1.)).xyz : pos;
       height=p.y;
       vec3 pt=camera*(p-vec3(0.,lens.z,0.));
       gl_Position=vec4(pt.x*lens.x,pt.y*lens.y,-pt.z*.156,1.);
     }`;
   const fragment = `#version 300 es
     precision highp float;
-    uniform int kind;
+    uniform highp int kind;
+    uniform highp sampler3D fleece;
     uniform bool garment;
-    in vec3 albedo, normal, uvw, jawSpace;
+    in vec3 albedo, normal, uvw, jawSpace, coatSpace, hatSpace;
     in float height;
     out vec4 color;
-    float grain(vec3 p) {
-      p=fract(p*vec3(.1031,.1099,.1423));
-      p+=dot(p,p.yxz+33.33);
-      return fract((p.x+p.y)*p.z)-.5;
-    }
     vec3 srgb(vec3 c) {
       c=max(vec3(0),c);
       return mix(12.92*c,1.055*pow(c,vec3(.416667))-.055,step(.0031308,c));
@@ -255,10 +255,20 @@
     float collarLight(vec3 q) {
       // Approximate the six lower rings of art/face.py in terms of r².
       // The muzzle extends forward. The back of the head is shallower.
-      float y=(q.y+.074*exp(-4.*q.x*q.x)*smoothstep(0.,.4,-q.y))/(q.y<0.?.894:.856);
+      float y=(q.y+.118*exp(-4.7*q.x*q.x)*smoothstep(0.,.4,-q.y))/(q.y<0.?.894:.856);
       float r2=q.x*q.x+y*y;
       float underside=-.974+r2*(.1923+r2*(.0394+.1157*r2));
-      return mix(.84,1.,smoothstep(-.006,.091,underside-q.z));
+      return mix(.64,1.,smoothstep(-.025,.18,underside-q.z));
+    }
+    // A matching soft shadow on the lower jaw, paws and belly.
+    // The hem is a rounded truncated cone with an elliptical section.
+    float coatLight(vec3 p) {
+      float r=length(p.xy*vec2(1.,1./.846));
+      float z=clamp((p.z+.56)/.79,0.,1.);
+      float side=r-(.917-.169*z*z);
+      float cap=max(p.z-.223,-.557-p.z);
+      float d=length(max(vec2(side,cap),vec2(0.)));
+      return mix(.83,1.,smoothstep(-.02,.135,d));
     }
     void main() {
       vec3 n=normalize(normal);
@@ -270,14 +280,43 @@
         vec3 bounce=vec3(.154,.099,.094)*max(0.,-n.y);
         vec3 rim=vec3(.235,.206,.195)*max(0.,dot(n,normalize(vec3(.2,1.,-.7))));
         c*=vec3(.644,.62,.63)+key+fill+bounce+rim;
-        if (kind==2) {
-          c*=1.+.084*grain(floor(uvw*160.));
+        if (kind==2 || kind==5) {
+          // Let the white fleece turn away from the light before lifting
+          // just the tips along the silhouette.
+          c=albedo*(vec3(.493,.463,.49)+key*1.46+fill*1.01+1.25*bounce+1.22*rim);
           c*=.93+.07*smoothstep(.1,1.7,height);
-          c+=.014*vec3(1.,.94,.899)*pow(1.-abs(n.z),2.);
+          float edge=1.-abs(n.z);
+          c+=.078*vec3(1.,.924,.84)*edge*edge;
+          // Two scales of local, filtered nap. They travel with the fur
+          // and average to a solid tone at cursor scale.
+          float down=texture(fleece,uvw*vec3(1.86,1.86,1.59)).r-.5;
+          float tip=texture(fleece,uvw.zxy*vec3(3.34,3.88,3.88)).r-.5;
+          c*=1.+.168*down+.201*tip;
+          if (kind==2) {
+            // Let the cast shadow move with the cap.
+            float cap=max(length(hatSpace.xy)-.557,abs(hatSpace.z-.196)-.234);
+            c*=coatLight(coatSpace)*mix(.78,1.,smoothstep(-.02,.145,cap));
+          }
+          vec3 high=max(vec3(0.),c-.85);
+          c-=.70*high*high/(high+.18);
+          // Preserve the plum eyelashes. Shade the peach or mint paint
+          // around them, including the feathered white borders.
+          if (kind==5) {
+            float coverage=.68*smoothstep(.18,.54,albedo.r)+.32*smoothstep(.1,.26,albedo.g);
+            c=mix(albedo,c,coverage);
+          }
+        }
+        if (kind==0 || kind==3) {
+          float cotton=texture(fleece,uvw*2.62).r-.5;
+          c*=.98+.16*cotton;
+          c*=.88+.12*smoothstep(-.62,.46,n.y+.22*n.x);
+          c+=.028*vec3(1.,.814,.756)*pow(max(0.,dot(n,normalize(light+vec3(0.,0.,1.)))),12.);
         }
         if (kind==3) {
-          float col=cos(atan(uvw.x,uvw.y)*47.);
-          c*=1.+.035*cos(130.*uvw.z+1.3*col)+.02*col;
+          float wale=atan(uvw.x,uvw.y)*47.;
+          float col=cos(wale);
+          float row=130.*uvw.z+1.3*col;
+          c*=1.+(.053*cos(row)+.031*col)*(1.-smoothstep(1.,3.2,fwidth(row)+fwidth(wale)));
         }
         if (kind==4) {
           float spec=pow(max(0.,dot(n,normalize(light+vec3(0,0,1)))),38.);
@@ -288,6 +327,20 @@
       color=vec4(srgb(c),1.);
     }`;
 
+  // A tile of short, soft fibres. Trilinear filtering in 3D avoids
+  // texture seams and the mip levels suppress shimmer when turning.
+  function createFleece(gl) {
+    const size=32, data=new Uint8Array(size**3);
+    let state=0x76ac5321;
+    for (let i=0;i<data.length;i++) {
+      state^=state<<13; state^=state>>>17; state^=state<<5;
+      data[i]=state>>>24;
+    }
+    gl.bindTexture(gl.TEXTURE_3D,gl.createTexture());
+    gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,size,size,size,0,gl.RED,gl.UNSIGNED_BYTE,data);
+    gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    gl.generateMipmap(gl.TEXTURE_3D);
+  }
   function viewer(canvas) {
     const gl=canvas.getContext('webgl2',{antialias:true,alpha:true,preserveDrawingBuffer:true});
     if (!gl) throw new Error('WebGL 2');
@@ -304,19 +357,21 @@
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
+    createFleece(gl);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind','head','garment']
+    const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind','head','coat','garment','hasHat','hat']
         .map(k=>[k,gl.getUniformLocation(program,k)]));
+    // Five GLB materials and a sixth pass for paint on the fur.
     const kinds=['Cotton','Ink','Velvet','Knit','Polish'];
     const channels=['POSITION','NORMAL','COLOR_0','JOINTS_0','WEIGHTS_0'];
-    let model=null, head=null, vbo=null, ebo=null, commands=[];
+    let model=null, head=null, coat=null, hat=null, vbo=null, ebo=null, commands=[];
     function release() {
       for (const c of commands) gl.deleteVertexArray(c.vao);
       if (vbo) gl.deleteBuffer(vbo);
       if (ebo) gl.deleteBuffer(ebo);
       model=null;
-      head=null;
+      head=coat=hat=null;
       commands=[];
     }
     function upload(data) {
@@ -324,6 +379,9 @@
       release();
       model=data;
       head=data.order.find(node=>node.name==='CTRL · head');
+      coat=data.order.find(node=>node.name==='CTRL · hem');
+      hat=data.order.find(node=>node.name==='CTRL · strawberry hat');
+      gl.uniform1i(uni.hasHat,hat?1:0);
       vbo=gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
       gl.bufferData(gl.ARRAY_BUFFER,data.binary,gl.STATIC_DRAW);
@@ -342,8 +400,10 @@
             gl.enableVertexAttribArray(loc);
             gl.vertexAttribPointer(loc,r.size,r.type,r.normalized,0,r.start);
           }
-          const kind=kinds.indexOf(model.doc.materials[primitive.material].name);
-          const garment=!!head && (node.name==='CTRL · hem' || node.name==='CTRL · collar');
+          let kind=kinds.indexOf(model.doc.materials[primitive.material].name);
+          // Paint that feathers into the fleece should share its texture space.
+          if (kind===1 && /^CTRL · (brow|blush|sleeping eye)/.test(node.name)) kind=5;
+          const garment=!!head && /^CTRL · (hem|collar|shoulder)/.test(node.name);
           commands.push({vao,node,kind,garment,index:model.records[primitive.indices]});
         }
       }
@@ -363,6 +423,8 @@
       gl.uniform3f(uni.lens,k*h/w,k,framing.center+.49*Math.max(0,Math.min(1,zoom-1)));
       gl.uniformMatrix4fv(uni['bones[0]'],false,model.palette);
       if (head) gl.uniformMatrix4fv(uni.head,false,head.world);
+      if (coat) gl.uniformMatrix4fv(uni.coat,false,coat.world);
+      if (hat) gl.uniformMatrix4fv(uni.hat,false,hat.world);
       let garment=null;
       for (const c of commands) {
         if (c.node.hidden) continue;
