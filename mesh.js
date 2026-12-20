@@ -3,6 +3,8 @@
 (() => {
   'use strict';
   const app = window.Snowberry;
+  const revision=document.documentElement?.dataset?.media;
+  app.mediaQuery=revision?'?v='+revision:'';
   const jobs = new Map();
   const ready = new Map();
   const identity = () => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
@@ -14,6 +16,7 @@
       if (['curious','run','sing','dance','shy','joy','brake'].includes(id)) return 1.13;
       if (['progress','glide','tug','climb','rise','dive','land'].includes(id)) return 1.19;
       if (id==='location'||id==='zoom-in'||id==='zoom-out') return 1.22;
+      if (id==='nap'||id==='inspect') return 1.27;
       return 1.32;
     }
   });
@@ -51,7 +54,7 @@
     if (app.scenes && app.scenes[name]) {
       app.modelData(name,app.scenes[name]);
     } else {
-      source.src='media/'+name+'/scene.js';
+      source.src='media/'+name+'/scene.js'+app.mediaQuery;
       source.onerror=() => job.reject(new Error('Missing GLB'));
       source.onload=() => { if (!job.received) job.reject(new Error('Empty GLB')); };
       document.head.appendChild(source);
@@ -62,13 +65,29 @@
   function parse(bytes, outfit) {
     const view=new DataView(bytes);
     const get=pos => view.getUint32(pos,true);
-    if (get(0)!==0x46546c67 || get(4)!==2 || get(8)!==bytes.byteLength || get(16)!==0x4e4f534a)
+    const packed=get(0)===0x32314253; // SB12, see src/scene_packet.py
+    if ((!packed && get(0)!==0x46546c67) || get(4)!==2 || get(8)!==bytes.byteLength || get(16)!==0x4e4f534a)
       throw new Error('Invalid scene');
     const len=get(12);
     const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,len)));
-    if (doc.extras.outfit!==outfit || get(24+len)!==0x004e4942 || doc.animations.length!==48)
+    if (doc.extras.outfit!==outfit || len%4 || get(20+len)!==bytes.byteLength-28-len ||
+        get(24+len)!==0x004e4942 || doc.animations.length!==48)
       throw new Error('Unexpected clip set');
     const binary=new Uint8Array(bytes,28+len);
+    if (packed) {
+      // Restore the original bytes, including the GLB used by the download
+      // button. The last incomplete row was stored verbatim.
+      const count=binary.length-binary.length%12, planes=binary.slice(0,count);
+      let k=0;
+      for (let lane=0; lane<12; lane++) {
+        let value=0;
+        for (let j=lane; j<count; j+=12) {
+          value=(value+planes[k++])&255;
+          binary[j]=value;
+        }
+      }
+      view.setUint32(0,0x46546c67,true);
+    }
     const arrays={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array};
     const counts={SCALAR:1,VEC3:3,VEC4:4,MAT4:16};
     const records=doc.accessors.map(a => {
@@ -100,11 +119,14 @@
         const count=anim.extras.frames;
         const frames=[];
         let k=0;
-        for (let j=0; j<count; j++) {
+        // The extra terminal sample closes loops, or holds the last pose of
+        // a one-shot. The exporter only prunes keys in constant intervals.
+        for (let j=0; j<=count; j++) {
           while (k+1<input.length && input[k+1]<=j/20+.00001) k++;
           frames.push(out.data.subarray(k*out.size,(k+1)*out.size));
         }
-        return { node:nodes[c.target.node], key:c.target.path, frames };
+        return { node:nodes[c.target.node], key:c.target.path, frames,
+          step:sampler.interpolation==='STEP', sample:new Float32Array(out.size) };
       });
       clips.set(anim.name,{tracks,count:anim.extras.frames});
     }
@@ -127,8 +149,12 @@
         last=clip;
       }
       if (clip) {
-        const t=frame%clip.count;
-        for (const track of clip.tracks) track.node[track.key]=track.frames[t];
+        const t=frame%clip.count, i=Math.floor(t), u=t-i;
+        for (const track of clip.tracks) {
+          const a=track.frames[i], b=track.frames[i+1];
+          track.node[track.key]=!u || track.step || a.byteOffset===b.byteOffset
+            ? a : between(track.sample,a,b,u);
+        }
       }
       for (const n of order) {
         compose(n.local,n.translation,n.rotation,n.scale);
@@ -139,6 +165,31 @@
       for (const p of skinParts) multiply(p.dest,p.node.world,p.bind);
     }
     return { bytes, outfit, doc, binary, records, order, clips, update, palette };
+  }
+
+  // glTF LINEAR means straight translation / scale and shortest-arc
+  // quaternion interpolation. Keep the original key arrays immutable.
+  function between(out,a,b,u) {
+    if (out.length===3) {
+      for (let i=0;i<3;i++) out[i]=a[i]+(b[i]-a[i])*u;
+      return out;
+    }
+    const dot=a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3];
+    const sign=dot<0?-1:1;
+    let x=1-u, y=u;
+    if (Math.abs(dot)<.9995) {
+      const arc=Math.acos(Math.abs(dot)), k=1/Math.sin(arc);
+      x=Math.sin(x*arc)*k;
+      y=Math.sin(y*arc)*k;
+    }
+    let norm=0;
+    for (let i=0;i<4;i++) {
+      out[i]=x*a[i]+y*sign*b[i];
+      norm+=out[i]*out[i];
+    }
+    const inv=1/Math.sqrt(norm);
+    for (let i=0;i<4;i++) out[i]*=inv;
+    return out;
   }
 
   function multiply(out,a,b) {
@@ -162,11 +213,13 @@
     layout(location=2) in vec4 pigment;
     layout(location=3) in vec4 joints;
     layout(location=4) in vec4 weights;
-    uniform mat4 world, bones[3];
+    uniform mat4 world, bones[3], head, coat, hat;
+    uniform bool hasHat;
+    uniform int kind;
     uniform mat3 camera;
     uniform vec3 lens;
-    uniform bool skin;
-    out vec3 normal, albedo, uvw;
+    uniform bool skin, garment;
+    out vec3 normal, albedo, uvw, jawSpace, coatSpace, hatSpace;
     out float height;
     void main() {
       mat4 transform = world;
@@ -175,57 +228,153 @@
                   + bones[int(joints.z)]*weights.z;
       }
       vec3 p=(transform*vec4(pos,1.)).xyz;
+      // Local coordinates keep soft contact attached to the head, collar
+      // and hat through turns and non-uniform squashes.
+      jawSpace=garment ? (inverse(head)*vec4(p,1.)).xyz : vec3(0.);
+      bool velvet=kind==2 || kind>=6;
+      coatSpace=velvet ? (inverse(coat)*vec4(p,1.)).xyz : vec3(0.);
+      hatSpace=hasHat && velvet ? (inverse(hat)*vec4(p,1.)).xyz : vec3(0.,0.,2.);
       normal=normalize(camera*transpose(inverse(mat3(transform)))*nrm);
       albedo=pigment.rgb;
-      uvw=pos;
+      uvw=kind==5 ? (inverse(head)*vec4(p,1.)).xyz : pos;
       height=p.y;
       vec3 pt=camera*(p-vec3(0.,lens.z,0.));
       gl_Position=vec4(pt.x*lens.x,pt.y*lens.y,-pt.z*.156,1.);
     }`;
   const fragment = `#version 300 es
     precision highp float;
-    uniform int kind;
-    in vec3 albedo, normal, uvw;
+    uniform highp int kind;
+    uniform highp sampler3D fleece;
+    uniform bool garment, clay;
+    in vec3 albedo, normal, uvw, jawSpace, coatSpace, hatSpace;
     in float height;
     out vec4 color;
-    float grain(vec3 p) {
-      p=fract(p*vec3(.1031,.1099,.1423));
-      p+=dot(p,p.yxz+33.33);
-      return fract((p.x+p.y)*p.z)-.5;
-    }
     vec3 srgb(vec3 c) {
       c=max(vec3(0),c);
       return mix(12.92*c,1.055*pow(c,vec3(.416667))-.055,step(.0031308,c));
     }
+    float collarLight(vec3 q) {
+      // Approximate the six lower rings of art/face.py in terms of r².
+      // The muzzle extends forward. The back of the head is shallower.
+      float y=(q.y+.118*exp(-4.7*q.x*q.x)*smoothstep(0.,.4,-q.y))/(q.y<0.?.894:.856);
+      float r2=q.x*q.x+y*y;
+      float underside=-.974+r2*(.1923+r2*(.0394+.1157*r2));
+      return mix(.64,1.,smoothstep(-.025,.18,underside-q.z));
+    }
+    // A matching soft shadow on the lower jaw, paws and belly.
+    // The hem is a rounded truncated cone with an elliptical section.
+    float coatLight(vec3 p) {
+      float r=length(p.xy*vec2(1.,1./.846));
+      float z=clamp((p.z+.56)/.79,0.,1.);
+      float side=r-(.917-.169*z*z);
+      float cap=max(p.z-.223,-.557-p.z);
+      float d=length(max(vec2(side,cap),vec2(0.)));
+      return mix(.83,1.,smoothstep(-.02,.135,d));
+    }
     void main() {
       vec3 n=normalize(normal);
       vec3 c=albedo;
-      if (kind!=1) {
+      if (clay) {
+        // Raking light reveals the contours independently of the paint.
+        float key=max(0.,dot(n,normalize(vec3(-.61,.68,.40))));
+        float rim=1.-max(0.,n.z);
+        c=vec3(.985,.936,.875)*(.147+.52*key+.114*max(0.,n.z)+.064*rim*rim);
+        if (kind==2 || kind>=6) {
+          float cap=max(length(hatSpace.xy)-.557,abs(hatSpace.z-.196)-.234);
+          c*=coatLight(coatSpace)*mix(.78,1.,smoothstep(-.02,.145,cap));
+        }
+      } else if (kind!=1) {
         vec3 light=normalize(vec3(.64,.56,.63));
         vec3 key=vec3(.352,.371,.404)*max(0.,dot(n,light));
         vec3 fill=vec3(.246,.19,.149)*max(0.,dot(n,normalize(vec3(-.7,.54,.8))));
         vec3 bounce=vec3(.154,.099,.094)*max(0.,-n.y);
         vec3 rim=vec3(.235,.206,.195)*max(0.,dot(n,normalize(vec3(.2,1.,-.7))));
         c*=vec3(.644,.62,.63)+key+fill+bounce+rim;
-        if (kind==2) {
-          c*=1.+.084*grain(floor(uvw*160.));
+        if (kind==2 || kind>=5) {
+          // Let the white fleece turn away from the light before lifting
+          // just the tips along the silhouette.
+          c=albedo*(vec3(.493,.463,.49)+key*1.46+fill*1.01+1.25*bounce+1.22*rim);
           c*=.93+.07*smoothstep(.1,1.7,height);
-          c+=.014*vec3(1.,.94,.899)*pow(1.-abs(n.z),2.);
+          float edge=1.-abs(n.z);
+          c+=.078*vec3(1.,.924,.84)*edge*edge;
+          // Two scales of local, filtered nap. They travel with the fur
+          // and average to a solid tone at cursor scale.
+          float down=texture(fleece,uvw*vec3(1.86,1.86,1.59)).r-.5;
+          float tip=texture(fleece,uvw.zxy*vec3(3.34,3.88,3.88)).r-.5;
+          c*=1.+(.168*down+.201*tip)*(kind==2 ? 1. : .58);
+          if (kind==2 || kind>=6) {
+            // Let the cast shadow move with the cap.
+            float cap=max(length(hatSpace.xy)-.557,abs(hatSpace.z-.196)-.234);
+            c*=coatLight(coatSpace)*mix(.78,1.,smoothstep(-.02,.145,cap));
+          }
+          if (kind==5 || kind==6) {
+            // Soften the overhead key. Restore warm bounce lost where
+            // art/face.py paints beyond the normalized GLB colour range.
+            float sky=smoothstep(.08,.81,n.y)*(1.-.9*smoothstep(.02,.48,n.x));
+            c*=1.-sky*vec3(.086,.168,.204);
+            float cheek=smoothstep(.06,.69,-uvw.z), chin=smoothstep(.69,.94,-uvw.z);
+            float side=smoothstep(.35,.94,abs(uvw.x));
+            float peach=smoothstep(.15,.4,albedo.r-albedo.g);
+            vec3 warm=cheek*vec3(.114,.092,.067)+chin*vec3(.142,-.047,-.074);
+            warm.r+=.036+.105*side+.183*cheek*peach;
+            warm.gb*=1.-.52*peach;
+            c+=albedo*warm*smoothstep(.63,.96,albedo.r);
+          }
+          if (kind==7) {
+            // Warm the lining without tinting the cream rim.
+            float pink=smoothstep(.15,.50,albedo.r-albedo.g);
+            c.r=mix(c.r,1.13,.39*pink);
+            c.gb*=1.+pink*(.045-.24*smoothstep(-.03,.17,-uvw.y));
+          }
+          vec3 high=max(vec3(0.),c-.85);
+          c-=.70*high*high/(high+.18);
+          // Preserve the plum eyelashes. Shade the peach or mint paint
+          // around them, including the feathered white borders.
+          if (kind==5) {
+            float coverage=.68*smoothstep(.18,.54,albedo.r)+.32*smoothstep(.1,.26,albedo.g);
+            c=mix(albedo,c,coverage);
+            // Tint the mint centres only after feathering into the fleece.
+            float mint=smoothstep(.32,.5,albedo.g-albedo.r);
+            c*=1.+mint*mix(-.13,.025,smoothstep(-.24,.24,n.x));
+          }
+        }
+        if (kind==0 || kind==3) {
+          float cotton=texture(fleece,uvw*2.62).r-.5;
+          c*=.98+.16*cotton;
+          c*=.88+.12*smoothstep(-.62,.46,n.y+.22*n.x);
+          c+=.028*vec3(1.,.814,.756)*pow(max(0.,dot(n,normalize(light+vec3(0.,0.,1.)))),12.);
         }
         if (kind==3) {
-          float col=cos(atan(uvw.x,uvw.y)*47.);
-          c*=1.+.035*cos(130.*uvw.z+1.3*col)+.02*col;
+          float wale=atan(uvw.x,uvw.y)*47.;
+          float col=cos(wale);
+          float row=130.*uvw.z+1.3*col;
+          c*=1.+(.053*cos(row)+.031*col)*(1.-smoothstep(1.,3.2,fwidth(row)+fwidth(wale)));
         }
         if (kind==4) {
           float spec=pow(max(0.,dot(n,normalize(light+vec3(0,0,1)))),38.);
           c+=vec3(.33,.27,.22)*spec;
         }
       }
+      if (garment) c*=collarLight(jawSpace);
       color=vec4(srgb(c),1.);
     }`;
 
+  // A tile of short, soft fibres. Trilinear filtering in 3D avoids
+  // texture seams and the mip levels suppress shimmer when turning.
+  function createFleece(gl) {
+    const size=32, data=new Uint8Array(size**3);
+    let state=0x76ac5321;
+    for (let i=0;i<data.length;i++) {
+      state^=state<<13; state^=state>>>17; state^=state<<5;
+      data[i]=state>>>24;
+    }
+    gl.bindTexture(gl.TEXTURE_3D,gl.createTexture());
+    gl.texImage3D(gl.TEXTURE_3D,0,gl.R8,size,size,size,0,gl.RED,gl.UNSIGNED_BYTE,data);
+    gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    gl.generateMipmap(gl.TEXTURE_3D);
+  }
   function viewer(canvas) {
-    const gl=canvas.getContext('webgl2',{antialias:true,alpha:true,preserveDrawingBuffer:true});
+    const gl=canvas.getContext('webgl2',{antialias:true,alpha:true,stencil:true,preserveDrawingBuffer:true});
     if (!gl) throw new Error('WebGL 2');
     function compile(type,text) {
       const handle=gl.createShader(type);
@@ -234,30 +383,38 @@
       if (!gl.getShaderParameter(handle,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(handle));
       return handle;
     }
+    const mask=gl.getContextAttributes()?.stencil;
     const program=gl.createProgram();
     gl.attachShader(program,compile(gl.VERTEX_SHADER,vertex));
     gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fragment));
     gl.linkProgram(program);
     if (!gl.getProgramParameter(program,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
     gl.useProgram(program);
+    createFleece(gl);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind']
+    const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind','head','coat','garment','hasHat','hat','clay']
         .map(k=>[k,gl.getUniformLocation(program,k)]));
+    // Five GLB materials with separate shading for the face, paint and ears.
     const kinds=['Cotton','Ink','Velvet','Knit','Polish'];
     const channels=['POSITION','NORMAL','COLOR_0','JOINTS_0','WEIGHTS_0'];
-    let model=null, vbo=null, ebo=null, commands=[];
+    let model=null, head=null, coat=null, hat=null, vbo=null, ebo=null, commands=[];
     function release() {
       for (const c of commands) gl.deleteVertexArray(c.vao);
       if (vbo) gl.deleteBuffer(vbo);
       if (ebo) gl.deleteBuffer(ebo);
       model=null;
+      head=coat=hat=null;
       commands=[];
     }
     function upload(data) {
       if (model===data) return;
       release();
       model=data;
+      head=data.order.find(node=>node.name==='CTRL · head');
+      coat=data.order.find(node=>node.name==='CTRL · hem');
+      hat=data.order.find(node=>node.name==='CTRL · strawberry hat');
+      gl.uniform1i(uni.hasHat,hat?1:0);
       vbo=gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
       gl.bufferData(gl.ARRAY_BUFFER,data.binary,gl.STATIC_DRAW);
@@ -276,33 +433,64 @@
             gl.enableVertexAttribArray(loc);
             gl.vertexAttribPointer(loc,r.size,r.type,r.normalized,0,r.start);
           }
-          const kind=kinds.indexOf(model.doc.materials[primitive.material].name);
-          commands.push({vao,node,kind,index:model.records[primitive.indices]});
+          let kind=kinds.indexOf(model.doc.materials[primitive.material].name);
+          // Paint that feathers into the fleece should share its texture space.
+          if (kind===1 && /^CTRL · (brow|blush|sleeping eye)/.test(node.name)) kind=5;
+          // Keep the face and ear lining separate from the body fleece.
+          if (kind===2 && node===head) kind=6;
+          if (kind===2 && node.name.startsWith('CTRL · ear ')) kind=7;
+          const garment=!!head && /^CTRL · (hem|collar|shoulder)/.test(node.name);
+          // The head precedes its painted children in scene order. At a
+          // grazing angle, ink raised above the fleece can project past it.
+          // Blush includes both the feathered patch and three fine strokes.
+          const paint=(kind===1 || kind===5 || node.name==='CTRL · blush') && head &&
+            (node.parent===head || node.parent?.parent===head);
+          const stencil=node===head?1:paint?2:0;
+          commands.push({vao,node,kind,garment,stencil,index:model.records[primitive.indices]});
         }
       }
       gl.bindVertexArray(null);
     }
-    function draw(id,frame,yaw=0,pitch=.069,zoom=1) {
+    function draw(id,frame,yaw=0,pitch=.069,zoom=1,clay=false) {
       if (!model) return;
       model.update(id,frame);
       const w=canvas.width, h=canvas.height;
       const cw=Math.cos(yaw), sw=Math.sin(yaw), cu=Math.cos(pitch), su=Math.sin(pitch);
       gl.viewport(0,0,w,h);
       gl.clearColor(0,0,0,0);
-      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
       const mat=new Float32Array([cw,su*sw,-cu*sw,0,cu,su,sw,-su*cw,cu*cw]);
       gl.uniformMatrix3fv(uni.camera,false,mat);
+      gl.uniform1i(uni.clay,clay?1:0);
       const k=zoom*2/framing.edge;
       gl.uniform3f(uni.lens,k*h/w,k,framing.center+.49*Math.max(0,Math.min(1,zoom-1)));
       gl.uniformMatrix4fv(uni['bones[0]'],false,model.palette);
+      if (head) gl.uniformMatrix4fv(uni.head,false,head.world);
+      if (coat) gl.uniformMatrix4fv(uni.coat,false,coat.world);
+      if (hat) gl.uniformMatrix4fv(uni.hat,false,hat.world);
+      let garment=null, stencil=0;
       for (const c of commands) {
-        if (c.node.hidden) continue;
+        if (c.node.hidden || (clay && c.stencil===2)) continue;
+        if (mask && stencil!==c.stencil) {
+          stencil=c.stencil;
+          if (stencil) {
+            gl.enable(gl.STENCIL_TEST);
+            // Write only visible head samples. Keep antialiasing at the rim.
+            gl.stencilFunc(stencil===1?gl.ALWAYS:gl.EQUAL,1,0xff);
+            gl.stencilOp(gl.KEEP,gl.KEEP,stencil===1?gl.REPLACE:gl.KEEP);
+          } else gl.disable(gl.STENCIL_TEST);
+        }
+        if (garment!==c.garment) {
+          garment=c.garment;
+          gl.uniform1i(uni.garment,garment?1:0);
+        }
         gl.uniformMatrix4fv(uni.world,false,c.node.world);
         gl.uniform1i(uni.skin,c.node.skin===undefined?0:1);
         gl.uniform1i(uni.kind,c.kind);
         gl.bindVertexArray(c.vao);
         gl.drawElements(gl.TRIANGLES,c.index.count,c.index.type,c.index.start);
       }
+      if (stencil) gl.disable(gl.STENCIL_TEST);
       gl.bindVertexArray(null);
     }
     return {upload,draw,release};

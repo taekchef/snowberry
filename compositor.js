@@ -197,11 +197,13 @@
       }
       return cancelled()?null:frames;
     }
-    function sizesFor(base,tool,scale=layout(base,tool)) {
+    function sizesFor(base,tool,scale=layout(base,tool),first=0) {
       const planes=[];
       const count=base.length;
       for (let i=0;i<count;i++) {
-        compose(combo,base[i],tool,i/count,scale);
+        // Hourglass and progress icons keep their phase when a camera change
+        // makes another source frame the first element of the render buffer.
+        compose(combo,base[i],tool,((first+i)%count)/count,scale);
         planes.push(surfaces.map(dst=>{
           const n=dst.canvas.width;
           dst.clearRect(0,0,n,n);

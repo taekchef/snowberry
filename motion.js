@@ -24,9 +24,31 @@ function tapAt(last, x, y, touch, count = 1) {
   return {id: ['joy', 'shy', 'dance'][count - 1], x, y, time, touch, count};
 }
 
-// Share image loads across canvases. A 448 px idle sheet alone can occupy
-// nearly 50 MiB when decoded. Bound memory by pixels as well as sheet count.
-function imageFor(src, secondary = false) {
+// The enlarged idle loop alone costs nearly 50 MiB decoded. In the shared
+// 24 MP cache give recent <=128 px clips first claim on 6 MP, enough for
+// the eight-way warmup plus a few context gestures. A big mirror upgrade
+// must not displace the very next step, landing or reversal at the pointer.
+function trimSheets() {
+  let pixels = 24 * 1024 * 1024, small = 6 * 1024 * 1024, slots = 24;
+  const regular = [];
+  for (const [key, item] of [...sheets].reverse()) {
+    if (!item.pixels) continue;
+    if (slots === 24 || (item.compact && item.pixels <= small && slots > 6)) {
+      if (item.compact) small -= item.pixels;
+      pixels -= item.pixels;
+      slots--;
+    } else regular.push([key, item]);
+  }
+  for (const [key, item] of regular) {
+    if (!slots || item.pixels > pixels) sheets.delete(key);
+    else {
+      pixels -= item.pixels;
+      slots--;
+    }
+  }
+}
+
+function imageFor(src, secondary = false, cols = 8, urgent = false) {
   const cached = sheets.get(src);
   if (cached) {
     sheets.delete(src);
@@ -35,7 +57,8 @@ function imageFor(src, secondary = false) {
   }
   const image = new Image();
   image.decoding = 'async';
-  if (secondary) image.fetchPriority = 'low';
+  if (urgent) image.fetchPriority = 'high';
+  else if (secondary) image.fetchPriority = 'low';
   const entry = { pixels: 0 };
   entry.ready = new Promise((resolve, reject) => {
     image.onload = async () => {
@@ -43,16 +66,8 @@ function imageFor(src, secondary = false) {
       // decode() for a valid, already available image, so retain onload.
       if (image.decode) await image.decode().catch(() => {});
       entry.pixels = image.naturalWidth * image.naturalHeight;
-      let pixels = 0, count = 0;
-      for (const [key, item] of [...sheets].reverse()) {
-        if (!item.pixels) continue;
-        if (count >= 12 || (count && pixels + item.pixels > 24 * 1024 * 1024)) {
-          sheets.delete(key);
-          continue;
-        }
-        pixels += item.pixels;
-        count++;
-      }
+      entry.compact = image.naturalWidth <= cols * 128;
+      trimSheets();
       resolve(image);
     };
     image.onerror = () => {
@@ -65,7 +80,7 @@ function imageFor(src, secondary = false) {
   return entry.ready;
 }
 
-async function readSheet(source, outfit, id, base) {
+async function readSheet(source, outfit, id, base, urgent) {
   const {src, frames, cols = 8, fps = 20, still} = source(outfit, id) || {};
   if (base && base.src === src) return base;
   if (!src || !Number.isInteger(frames) || frames < 1 ||
@@ -73,7 +88,7 @@ async function readSheet(source, outfit, id, base) {
       (still != null && !Number.isInteger(still))) {
     throw new Error('Invalid sprite descriptor for ' + id);
   }
-  const image = await imageFor(src, !!base);
+  const image = await imageFor(src, !!base, cols, urgent);
   const side = image.naturalWidth / cols;
   if (!side || !Number.isInteger(side) || image.naturalHeight < Math.ceil(frames / cols) * side) {
     throw new Error('Unexpected sprite dimensions for ' + id);
@@ -99,7 +114,7 @@ function paint(ctx, sheet, frame, right) {
 // A separate 360° render lets the visitor actually turn the model. A horizontal
 // drag has priority over a tap, but never consumes vertical page scrolling.
 export function turntable(button, canvas, spinButton, {
-  source, outfit, available, animated, onChange, onError,
+  source, outfit, available, animated, onChange, onFrame, onError,
 }) {
   const context=canvas.getContext('2d');
   let pointer, sequence, spinning, hideTimer, suppressUntil=0;
@@ -124,7 +139,9 @@ export function turntable(button, canvas, spinButton, {
     const sheet=sequence?.sheet;
     if(!sheet)return;
     const step=Math.round(turns*sheet.frames);
-    paint(context,sheet,(step%sheet.frames+sheet.frames)%sheet.frames,false);
+    const frame=(step%sheet.frames+sheet.frames)%sheet.frames;
+    paint(context,sheet,frame,false);
+    onFrame?.(frame);
     if(!visible){
       visible=true;
       button.classList.add('turning');
@@ -256,50 +273,91 @@ function anchor() {
   };
 }
 
+// Offsets from the real hotspot, also used by the desktop-size sample.
+// The arrow extends 21 px to the right. A larger transparent canvas already
+// gives the shoulder some space. On touch leave room for a fingertip.
+const clearance=(touch,pull)=>touch?26:9+12*pull;
+export function followerOffsets(edge, gap, hanging, touch = false) {
+  const side=gap+Math.max(0,21-edge*.20);
+  return {side, crown:-edge/2, drop:gap+clearance(touch,hanging?1:0)};
+}
+
 // Apply inertia only to the mascot. Keep its entire canvas clear of the
 // hotspot, including halfway through a flip near the lower screen edge.
 function followerPosition() {
   const springX=axis(), springY=axis(), anchorX=anchor(), anchorY=anchor();
-  let turn, held=0;
-  const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+  const ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v);};
+  let turn, sideways, held=0, crossRight, lastX, velocity=0;
   return (x,y,edge,gap,hanging,touch,dt,jump) => {
-    const maxX=Math.max(0,window.innerWidth-edge), maxY=Math.max(0,window.innerHeight-edge);
-    // At 32 px the arrow extends 21 px to the right of its hotspot.
-    const side=anchorX(x,edge,window.innerWidth,gap+Math.max(0,21-edge*.20));
-    const center=clamp(x-edge/2,0,maxX);
-    const drop=gap+(touch?26:hanging?21:9);
-    const ty=anchorY(y,edge,window.innerHeight,drop,touch,hanging?edge*.48:0);
-    let top=clamp(springY(ty,dt,jump),0,maxY);
-    let left=clamp(springX(hanging?center:side,dt,jump),0,maxX);
-    if(hanging){
-      // Three stages: swing out, cross beside the cursor, swing back.
-      // Use time rather than distance to avoid a snap when dragged fast.
-      const below=Number(ty>=y);
-      if(jump || !held)turn=below;
-      held=jump?1:clamp(held+dt/.15,0,1);
-      const pull=ease(held), swing=.26, travel=.52;
-      turn+=clamp(below-turn,-dt/travel,dt/travel);
-      // A very fast drag can use up the free margin before the swing has
-      // finished. Move aside early enough to keep the hotspot clear.
-      if(!below)turn=Math.min(turn,1-swing+swing*clamp((maxY-y-gap)/(edge*.48),0,1));
-      else turn=Math.max(turn,swing*clamp((edge+drop-y)/(drop-gap),0,1));
-      const limit=.28*edge;
-      left+=pull*(clamp(left,center-limit,center+limit)-left);
-      const outside=ease(Math.min(turn,1-turn)/swing);
-      left+=(side-left)*outside;
-      const offset=clamp(top-ty,-edge*.09,edge*.09)*(1-outside);
-      const yArc=y-edge-drop+(edge+2*drop)*ease((turn-swing)/(1-2*swing));
-      top=clamp(top+(yArc+offset-top)*pull,0,maxY);
-    } else held=0;
-    if(left<x+gap && left+edge>x-gap && top<y+gap && top+edge>y-gap){
-      // Prefer a small correction along the current trajectory. A fast
-      // diagonal should never send the mascot through the pointer.
-      const clearX=side>=x?x+gap:x-edge-gap;
-      const clearY=ty>=y?y+gap:y-edge-gap;
-      const fitsX=clearX>=0 && clearX<=maxX;
-      const fitsY=clearY>=0 && clearY<=maxY;
-      if(fitsX && (!fitsY || Math.abs(left-clearX)<Math.abs(top-clearY)))left=clearX;
-      else if(fitsY)return [left,clearY];
+    const w=window.innerWidth, h=window.innerHeight;
+    const maxX=Math.max(0,w-edge), maxY=Math.max(0,h-edge);
+    const {side:reach,crown,drop}=followerOffsets(edge,gap,hanging,touch);
+    const side=anchorX(x,edge,w,reach,false,edge*.3);
+    const right=Number(side>=x);
+    const center=clamp(x+crown,0,maxX);
+    // Allow enough space to swing aside while approaching the edge.
+    const reserve=Math.max(40,edge*.56);
+    const below=Number(anchorY(y,edge,h,drop,touch,reserve)>=y);
+    jump ||= turn===undefined;
+    if(jump){
+      sideways=right;
+      turn=below;
+      held=hanging?1:0;
+      velocity=0;
+      lastX=x;
+    }
+    velocity+=((x-lastX)/Math.max(dt,.004)-velocity)*(1-Math.exp(-dt/.045));
+    lastX=x;
+    held=clamp(held+(hanging?1:-1)*dt/.15,0,1);
+    sideways+=clamp(right-sideways,-dt/.146,dt/.146);
+    const pull=ease(held), swing=.29, travel=.585;
+    // Choose one side for the crossing, including a short look ahead.
+    // An independent left/right anchor could flip right under the cursor.
+    if((turn===1 || turn===0) && turn!==below){
+      const forecast=x+velocity*travel*.56;
+      const room=right?w-Math.max(x,forecast):Math.min(x,forecast);
+      crossRight=!hanging && room>=edge+reach+.5*reserve ? !!right :
+        x+clamp(forecast-x,-.42*edge,.42*edge)<w/2;
+    }
+    // 'turn' is always 0 above and 1 below. Reversing or releasing a
+    // drag partway through the arc must continue from the visible pose.
+    let phase=below?turn:1-turn;
+    if(phase<1){
+      phase=Math.min(1,phase+dt/travel);
+      // Advance a rapidly approaching boundary, first passing to the
+      // side of the pointer, then finishing before the corner closes.
+      const vertical=below?y-edge-gap:maxY-gap-y;
+      const horizontal=crossRight?maxX-gap-x:x-edge-gap;
+      const approach=clamp((crossRight?1:-1)*velocity*.21,1,reserve);
+      phase=Math.max(phase,swing*clamp(1-vertical/reserve,0,1),
+                     (1-swing)*clamp(1-horizontal/approach,0,1));
+    }
+    turn=below?phase:1-phase;
+    const outside=ease(Math.min(turn,1-turn)/swing);
+    const pass=ease((turn-swing)/(1-2*swing));
+    const rest=x-edge-reach+(edge+2*reach)*ease(sideways);
+    let left=clamp(springX(hanging?center:rest,dt,jump),0,maxX);
+    const limit=edge*.28;
+    left+=pull*(clamp(left,center-limit,center+limit)-left);
+    const across=clamp(crossRight?x+reach:x-edge-reach,0,maxX);
+    left+=(across-left)*outside;
+    const slack=clearance(touch,pull);
+    const drift=springY(y,dt,jump)-y;
+    const lag=(drift+pull*(clamp(drift,-edge*.09,edge*.09)-drift))*(1-outside);
+    const high=y-edge-gap-slack+Math.min(lag,slack);
+    const low=y+gap+slack+Math.max(lag,-slack);
+    const top=clamp(high+pass*(low-high),0,maxY);
+    // Small viewports, configuration changes and flings can consume a
+    // margin in one tick. Correct to the closest available side.
+    if(Math.max(left-x,x-left-edge,top-y,y-top-edge)<gap-1e-6){
+      const closest=(p,v,max)=>{
+        const near=p-edge-gap, far=p+gap;
+        if(near>=0 && (far>max || v+edge/2<=p))return near;
+        return far<=max?far:Infinity;
+      };
+      const clearX=closest(x,left,maxX), clearY=closest(y,top,maxY);
+      if(Math.abs(clearX-left)<Math.abs(clearY-top))left=clearX;
+      else if(Number.isFinite(clearY))return [left,clearY];
     }
     return [left,top];
   };
@@ -317,6 +375,7 @@ function travelBand(x,y,previous) {
 function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
   const follow=followerPosition();
   let x, y, px, py, jump, active = false, touch, pressed, tap, context;
+  let activePointerId = null, trackButtons = false;
   let speed = 0, turn = 0, right = false, lastMove, activity;
   let lastRun = -Infinity, distanceRun = 0;
   let vx=0, vy=0, band, sprint=false, pace=1, downward=false;
@@ -335,6 +394,8 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
   function hide() {
     if (!active) return;
     active = false;
+    activePointerId = null;
+    trackButtons = false;
     pressed = motion = reaction = tap = null;
     hideAt = Infinity;
     clearMotion();
@@ -345,10 +406,19 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
 
   function position(e) {
     if (!e.isPrimary || !canMove(e)) return;
+    // Mouse, pen and touch each have their own primary pointer. A hover or
+    // second device must not move the anchor of a held tap or drag.
+    if ((pressed || trackButtons) && activePointerId !== e.pointerId) return;
     const previousContext=context;
     context = e.target.closest?.('[data-snowberry]')?.dataset.snowberry;
-    if (context === 'off') return hide();
+    if (context === 'off') {
+      // A control owns gestures that begin on it. Moving a held character
+      // across that control must not drop her in the middle of a drag.
+      if (!pressed || e.type === 'pointerdown') return hide();
+      context = undefined;
+    }
     const now = performance.now();
+    activePointerId = e.pointerId;
     touch = e.pointerType === 'touch';
     const changed = x !== e.clientX || y !== e.clientY;
     x = e.clientX;
@@ -365,8 +435,10 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
       // Sensor jitter after a real movement must not make the feet keep
       // walking on the spot. The first event after a pause still wakes her
       // immediately, even a tiny nudge within a hovered link.
+      // Measure actual travel so a slow diagonal counts as much as a
+      // horizontal stroke. A pen wavering from -2 px to +2 px can rest.
       if (context!==previousContext || now-lastMove>=86 ||
-          Math.max(Math.abs(x-anchorX),Math.abs(y-anchorY))>4) {
+          Math.hypot(x-anchorX,y-anchorY)>4) {
         anchorX=x;
         anchorY=y;
         activity=now;
@@ -382,21 +454,18 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     return true;
   }
 
-  listen(zone, 'pointerover', position);
-  listen(zone, 'pointermove', position);
-  listen(zone, 'pointerdown', e => {
-    if ((e.button !== 0 && e.button !== 2) || !position(e)) return;
+  function press(secondary = false) {
     reaction = null;
     clearMotion();
     hideAt = Infinity;
     activity = performance.now();
-    if (e.button === 2) {
+    if (secondary) {
       pressed = tap = null;
       reaction = {id: 'context', x, y};
-    } else pressed = {x, y, time: activity, id: e.pointerId};
-  });
-  listen(zone, 'pointerup', e => {
-    if (e.button !== 0 || !pressed || pressed.id !== e.pointerId || !position(e)) return;
+    } else pressed = {x, y, time: activity};
+  }
+
+  function release() {
     const now = activity = performance.now();
     if (pressed.drag) {
       tap = null;
@@ -407,10 +476,43 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     if (touch) hideAt = now + (reaction ? 3200 : 350);
     pressed = null;
     clearMotion();
+  }
+
+  const hasButtonMask = e => (e.pointerType === 'mouse' || e.pointerType === 'pen')
+    && Number.isInteger(e.buttons);
+
+  listen(zone, 'pointerover', position);
+  listen(zone, 'pointerdown', e => {
+    if (!position(e)) return;
+    trackButtons = hasButtonMask(e) && e.buttons !== 0;
+    if (e.button === 0) press();
+    else if (e.button === 2 && !pressed) press(true);
   });
-  listen(zone, 'pointercancel', e => { if (e.isPrimary && canMove(e)) hide(); });
+  listen(zone, 'pointermove', e => {
+    if (!position(e) || !hasButtonMask(e)) return;
+    // Only the first button generates pointerdown and the last generates
+    // pointerup. Follow bit 0 in between, once a nonzero mask is observed
+    // for a press begun here. Synthetic events may omit buttons or keep it 0.
+    if (!trackButtons && !(pressed && e.buttons)) return;
+    trackButtons = e.buttons !== 0;
+    if (e.buttons & 1) {
+      if (!pressed) press();
+    } else if (pressed) release();
+  });
+  listen(zone, 'pointerup', e => {
+    if (!e.isPrimary || activePointerId !== e.pointerId) return;
+    trackButtons = false;
+    if (!pressed || (e.button !== 0 && !(hasButtonMask(e) && e.buttons === 0))) return;
+    if (position(e)) release();
+  });
+  listen(zone, 'pointercancel', e => {
+    if (e.isPrimary && activePointerId === e.pointerId && canMove(e)) hide();
+  });
   listen(zone, 'pointerout', e => {
-    if (e.isPrimary && e.pointerType !== 'touch' && !zone.contains(e.relatedTarget)) hide();
+    if (!e.isPrimary || activePointerId !== e.pointerId || zone.contains(e.relatedTarget)) return;
+    // Touch synthesizes pointerout immediately after pointerup. Let the tap
+    // or landing finish, but discard a press if the owner leaves mid-drag.
+    if (e.pointerType !== 'touch' || pressed) hide();
   });
   listen(window, 'blur', hide);
   listen(window, 'keydown', e => { if (e.key === 'Escape' || e.key === 'Tab') hide(); });
@@ -545,8 +647,8 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
  */
 export function createMascot(canvas, {
   source, outfit = 'berry', follow, interaction, autoIdle = true, initial = 'arrow',
-  touch = false, exclude = [], mirror, tuning = {}, onHide = () => {},
-  enabled, onChange = () => {}, onError = () => {},
+  touch = false, exclude = [], mirror, poster, tuning = {}, onHide = () => {},
+  enabled, onChange = () => {}, onFrame, onError = () => {},
 } = {}) {
   const ctx = canvas.getContext('2d');
   const large = follow && mirror?.canvas && mirror.canvas !== canvas
@@ -559,12 +661,25 @@ export function createMascot(canvas, {
   const excluded = new Set(exclude);
   excluded.delete('arrow');
   let previous, playing, request, manual, pointer, observer, frameRequest, hinted;
-  let shown = true, dead = false, index = 0, phase = 0, firstPaint = 0, stamp;
-  let paused = enabled === false;
+  let shown = true, mirrorVisible = true, dead = false, index = 0, phase = 0, firstPaint = 0, stamp;
+  let paused = enabled === false, speed = 1;
   enabled ??= !reduced.matches;
 
   function draw(upgrade = false) {
-    if (!playing || (pointer && (!pointer.active || request !== playing))) return;
+    if (pointer && !pointer.active) return;
+    if (!playing || playing.outfit !== outfit) {
+      // A visible pointer should not have to wait for an entire atlas.
+      // Reuse the cover but never count it as the start of a gesture.
+      if (pointer && poster && canvas.style.visibility !== 'visible') {
+        const image = poster(outfit);
+        if (image?.complete && image.naturalWidth) {
+          paint(ctx, {image, side:image.naturalWidth, cols:1}, 0, false);
+          canvas.style.visibility = 'visible';
+        }
+      }
+      return;
+    }
+    if (pointer && request !== playing) return;
     const {sheet, id} = playing;
     let frame = Math.min(sheet.frames - 1, Math.floor(phase * sheet.frames / sheet.duration));
     const right = mirrored.has(id) && pointer?.right;
@@ -576,21 +691,26 @@ export function createMascot(canvas, {
     const key = frame * 2 + (right ? 1 : 0);
     if (stamp === key && !upgrade) return;
     if (stamp !== key) paint(ctx, sheet, frame, right);
-    if (large) paint(large, playing.detail || sheet, frame, right);
+    if (large && mirrorVisible) paint(large, playing.detail || sheet, frame, right);
     if (pointer && canvas.style.visibility !== 'visible') canvas.style.visibility = 'visible';
     if (large && large.canvas.style.visibility !== 'visible') large.canvas.style.visibility = 'visible';
+    if (stamp !== key) onFrame?.(frame, sheet.frames, id, !!right);
     stamp = key;
   }
 
   // The small sheet owns the clock. Upgrade only the enlarged image, in place,
   // after its matching low-resolution frame has already been presented.
   async function sharpen(take) {
-    if (!mirror.source || mirror.source === source || navigator.connection?.saveData) return;
+    if (!mirrorVisible || take.upgrading || take.detail || !mirror.source ||
+        mirror.source === source || navigator.connection?.saveData) return;
+    take.upgrading = true;
     let detail;
     try {
       detail = await readSheet(mirror.source, take.outfit, take.id, take.sheet);
     } catch {
       return; // The enlarged view can keep playing from the original sheet.
+    } finally {
+      take.upgrading = false;
     }
     if (request !== take || detail === take.sheet || detail.frames !== take.sheet.frames) return;
     take.detail = detail;
@@ -608,12 +728,14 @@ export function createMascot(canvas, {
     const gesture = manual ? null : pointer?.reaction;
     if (!restart && request?.id === id && request.outfit === outfit && request.gesture === gesture) return;
     const next = request = {id, outfit, gesture};
-    readSheet(source, outfit, id).then(sheet => {
+    readSheet(source, outfit, id, null, !!pointer).then(sheet => {
       if (dead || request !== next) return;
       // Walk and run use the same footfall cycle at different clip lengths.
       const related = playing?.id === id || (stride(playing?.id) && stride(id));
       next.firstRight = pointer?.right;
-      if (related && !restart && playing.gesture === gesture) {
+      if (next.frame != null) {
+        phase = Math.min(sheet.frames-1,next.frame) * sheet.duration / sheet.frames;
+      } else if (related && !restart && playing.gesture === gesture) {
         phase = phase / playing.sheet.duration * sheet.duration;
         if (id==='tug') next.firstRight=playing.firstRight;
       } else if (manual && !enabled) {
@@ -634,7 +756,7 @@ export function createMascot(canvas, {
       pointer?.finish(id);
       if (manual?.id === id) manual = null;
       if (id !== 'arrow') select('arrow');
-      else if (playing) pointer?.hide(); // avoid retaining the wrong outfit if fallback fails
+      else if (playing || poster) pointer?.hide(); // avoid retaining the wrong outfit if fallback fails
       onError(id, error);
     });
   }
@@ -647,7 +769,7 @@ export function createMascot(canvas, {
     // A cold decode can take longer than one tick. Do not spend the first
     // beats of a new gesture while its sheet is still being prepared.
     const tempo = pointer && !manual && stride(playing?.id) ? pointer.pace : 1;
-    phase += Math.min(delta, now - firstPaint) * tempo;
+    phase += Math.min(delta, now - firstPaint) * tempo * speed;
     if (playing && phase >= playing.sheet.duration) {
       phase %= playing.sheet.duration;
       if (request === playing) {
@@ -710,6 +832,19 @@ export function createMascot(canvas, {
       if (large) large.canvas.style.visibility = 'hidden';
       onHide();
     }, tuning);
+    if (large && 'IntersectionObserver' in window) {
+      // Keep the small canvas and its clock running below the fold. On
+      // re-entry show this exact frame, even if its large sheet is still cold.
+      observer = new IntersectionObserver(([entry]) => {
+        const wasVisible = mirrorVisible;
+        mirrorVisible = entry.isIntersecting;
+        if (dead || wasVisible || !mirrorVisible || !pointer.active ||
+            !playing || request !== playing) return;
+        draw(true);
+        sharpen(playing);
+      });
+      observer.observe(large.canvas);
+    }
   } else {
     if ('IntersectionObserver' in window) {
       observer = new IntersectionObserver(([entry]) => {
@@ -743,6 +878,21 @@ export function createMascot(canvas, {
     get current() { return playing?.id ?? null; },
     get enabled() { return enabled; },
     enable, play,
+    setRate(rate) {
+      if (!pointer && Number.isFinite(rate)) speed = clamp(rate, .25, 2);
+    },
+    seek(frame) {
+      // Pause the stationary preview. While decoding, attach a seek to the
+      // matching request only so rapid outfit/clip switches cannot replay it.
+      if (pointer || !request || dead || !Number.isInteger(frame)) return;
+      enable(false);
+      request.frame = Math.max(0,frame);
+      if (request === playing) {
+        const {duration,frames} = playing.sheet;
+        phase = Math.min(frames-1,request.frame) * duration / frames;
+        draw();
+      }
+    },
     idle() {
       manual = null;
       index = 0;
@@ -753,7 +903,18 @@ export function createMascot(canvas, {
       outfit = next;
       hinted = null;
       failures.clear();
-      if (!pointer || pointer.active) select(request?.id ?? 'arrow');
+      if (pointer?.active && poster) {
+        canvas.style.visibility = 'hidden';
+        if (large) large.canvas.style.visibility = 'hidden';
+        onHide();
+      }
+      if (!pointer || pointer.active) {
+        const pending=request!==playing ? request?.frame : null;
+        select(request?.id ?? 'arrow');
+        // A seek issued before the old outfit decoded has no playing phase
+        // to inherit. Carry that seek across to the same clip on the new sheet.
+        if (pending!=null && request) request.frame=pending;
+      }
     },
     warm(ids) {
       return Promise.all(ids.map(id => readSheet(source, outfit, id).then(() => true,
