@@ -1,6 +1,7 @@
 """Bundle reviewed deliverables. Only explicit source paths enter the ZIPs."""
 import argparse
 from hashlib import sha256
+import os
 from pathlib import Path
 import shutil
 import json
@@ -25,6 +26,24 @@ def digest(path):
 def copy_tree(src,dst):
     shutil.copytree(src,dst,ignore=shutil.ignore_patterns('__pycache__','*.pyc','*.pyo',
                                                          '*.blend1','.*'),dirs_exist_ok=True)
+
+
+def stage_immutable(source, dest):
+    """Stage a finished file for read-only ZIP input without another full copy.
+
+    Only used in a fresh private staging directory, never for generated notes
+    or checksums. The directory is discarded once the ZIP has been verified.
+    """
+    if source.is_symlink() or not source.is_file():
+        raise ValueError(f'Expected a regular release file: {source}')
+    try:
+        os.link(source, dest)
+    except FileExistsError:
+        raise
+    except OSError:
+        # Different volumes, or a filesystem without hard-link support.
+        with source.open('rb') as stream, dest.open('xb') as target:
+            shutil.copyfileobj(stream, target, length=1024*1024)
 
 
 def zip_checked(folder,dest,prefix):
@@ -82,10 +101,10 @@ def bundle_cache(tmp,cache,dist):
                 dest.mkdir(parents=True)
                 for i in range(n):
                     filename=f'{i:03}.png'
-                    shutil.copyfile(cache/key/section/name/filename,dest/filename)
+                    stage_immutable(cache/key/section/name/filename,dest/filename)
     (stash/'set').mkdir()
     for k in ['stage','berry','flower']:
-        shutil.copyfile(cache/'set'/(k+'.png'),stash/'set'/(k+'.png'))
+        stage_immutable(cache/'set'/(k+'.png'),stash/'set'/(k+'.png'))
     shutil.copyfile(ROOT/'art/NOTICE.txt',stash/'NOTICE.txt')
     zip_checked(stash,dist/'Snowberry-Renders.zip','Snowberry-Renders')
 
@@ -151,7 +170,7 @@ def bundle_all(tmp,build,dist):
                      'Snowberry-Showcase.mp4','Snowberry-Actions.gif','Snowberry-Spin.gif','Snowberry.glb',
                      'Snowberry-Daisy.glb','Snowberry-3D.html','Snowberry-Views.png',
                      'Snowberry-Turntable.gif']:
-        shutil.copyfile(dist/filename,folder/filename)
+        stage_immutable(dist/filename,folder/filename)
     copy_tree(dist/'Snowberry-Album',folder/'Snowberry-Album')
     for name in ('Snowberry-Grid.gif','Snowberry-Grid.mp4','Snowberry-Motion.mp4',
                  'Snowberry-Preview.zip','Snowberry-X11.mp4','Snowberry-Wine.mp4',
@@ -167,7 +186,7 @@ def bundle_all(tmp,build,dist):
                  'Snowberry-Reading.png','Snowberry-Daisy-Reading.png','Snowberry-Daisy-Hug.png',
                  'Snowberry-Tug.png','Snowberry-Daisy-Tug.png'):
         if (dist/name).is_file():
-            shutil.copyfile(dist/name,folder/name)
+            stage_immutable(dist/name,folder/name)
     (folder/'先读我.txt').write_bytes((ROOT/'docs/START.txt').read_text(
         encoding='utf-8').replace('\n','\r\n').encode('utf-8-sig'))
     checksums(folder)
