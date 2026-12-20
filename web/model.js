@@ -90,6 +90,8 @@
   }
   function playback(enabled, syncProof=true) {
     play=enabled;
+    // Pausing always lands on the exact numbered pose used by the maker.
+    changed=true;
     $('toggle').querySelector('use').setAttribute('href',play?'#pause':'#resume');
     $('toggle').setAttribute('aria-label',play?'暂停':'播放');
     clock();
@@ -372,9 +374,9 @@
     canvas.height=Math.round(canvas.clientHeight*k);
     changed=true;
   }
-  function draw() {
+  function draw(sample=frame) {
     const fit=Math.min(1,geometry.framing.width(current.id)*canvas.width/canvas.height);
-    renderer.draw(current.id,frame,yaw,pitch,zoom*fit);
+    renderer.draw(current.id,sample,yaw,pitch,zoom*fit);
     if (!shadow.hidden) ground(zoom*fit);
     canvas.dataset.clip=current.id;
     canvas.dataset.frame=frame;
@@ -400,16 +402,21 @@
       spot.opacity=clamp(1-lift*(i?5:1.8),0,1);
     });
   }
+  let lastPaint=-Infinity;
   function animate(now) {
     if ((stageVisible||changed) && ((renderer && model && !canvas.hidden) || (useFlat && front)) && !document.hidden) {
-      const next=play?Math.floor(Math.max(0,now-origin)*previewFps/1000)%current.frames:frame;
+      const sample=play?Math.max(0,now-origin)*previewFps/1000%current.frames:frame;
+      const next=Math.floor(sample);
       if (next!==frame) seekTo(next);
-      if (changed) {
+      // Animate the rig between keys even at quarter speed. Atlas playback,
+      // paused poses, snapshots and cursor exports use the original frames.
+      if (changed || (!useFlat && play && now-lastPaint>=1000/60-1)) {
         if (useFlat) {
           front.draw(flatCtx,frame);
           flat.dataset.clip=current.id;
           flat.dataset.frame=frame;
-        } else draw();
+        } else draw(sample);
+        lastPaint=now;
         changed=false;
       }
     }

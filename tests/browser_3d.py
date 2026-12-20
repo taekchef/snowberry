@@ -149,11 +149,21 @@ def exercise(page,shots,folder,small=False,sweep=False):
         page.locator('#groups [data-group="调整"]').click()
         assert 0<page.locator('.pose:visible').count()<len(clips)
         page.locator('#groups button').first.click()
-    page.locator('#rate').select_option('0.5')
+    # Sample the actual model, without relying on a machine-specific frame
+    # rate. The playback cursor can be fractional, saved poses must be exact.
+    page.evaluate("""async () => {
+      const model=await window.Snowberry.geometry.load('daisy');
+      const update=model.update;
+      window.samples=[];
+      model.update=(id,t)=>{window.samples.push(t);update(id,t);};
+    }""")
+    page.locator('#rate').select_option('0.25')
     page.locator('#toggle').click()
-    page.wait_for_function('document.getElementById("seek").value!=="0"',timeout=6000)
+    page.wait_for_function('window.samples.filter(t=>!Number.isInteger(t)).length>=3',timeout=15000)
     page.locator('#toggle').click()
     expect(page.locator('#toggle')).to_have_attribute('aria-label','播放')
+    page.wait_for_function('window.samples.at(-1)===Number(document.getElementById("seek").value)',timeout=12000)
+    assert canvas.get_attribute('data-frame')==page.locator('#seek').input_value()
 
 
 def full_photo(page,shots,label):

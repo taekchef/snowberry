@@ -19,7 +19,8 @@ import numpy as np
 class Scene:
     """Read the subset of glTF written by art/gltf.py, at every authored tick."""
 
-    def __init__(self, path):
+    def __init__(self, path, samples=1):
+        self.samples = samples
         data = path.read_bytes()
         magic, version, size, n, chunk = unpack_from('<4sIII4s', data)
         assert (magic, version, size, chunk) == (b'glTF', 2, len(data), b'JSON')
@@ -34,7 +35,7 @@ class Scene:
         for clip in doc['animations']:
             start = len(self.frames)
             count = clip['extras']['frames']
-            self.frames.extend(f"{clip['name']}[{i}]" for i in range(count))
+            self.frames.extend(f"{clip['name']}[{i/samples:g}]" for i in range(count*samples))
             for channel in clip['channels']:
                 target = channel['target']
                 sampler = clip['samplers'][channel['sampler']]
@@ -62,7 +63,27 @@ class Scene:
                     # Only constant spans omit intermediate samples in this exporter.
                     spans = np.diff(ticks)
                     assert np.all(q[:-1][spans > 1] == q[1:][spans > 1])
-                    values[start:start+count] = np.repeat(q[:-1], spans, axis=0)
+                    samples = self.samples
+                    block = values[start:start+count*samples]
+                    block[:] = np.repeat(q[:-1], spans*samples, axis=0)
+                    if samples == 1 or sampler['interpolation'] == 'STEP':
+                        continue
+                    # The last GLB key is explicit: a held pose for a one-shot
+                    # or the closing key of a cycle. Interpolate local controls
+                    # first and multiply down the parent hierarchy afterwards.
+                    assert sampler['interpolation'] == 'LINEAR'
+                    for j in np.flatnonzero(np.any(q[:-1] != q[1:], axis=1)):
+                        assert spans[j] == 1
+                        a, b = q[j], q[j+1]
+                        at = ticks[j]*samples
+                        if key == 'rotation':
+                            qa = Quaternion(a[[3, 0, 1, 2]])
+                            qb = Quaternion(b[[3, 0, 1, 2]])
+                            for k in range(1, samples):
+                                block[at+k] = np.asarray(qa.slerp(qb, k/samples))[[1, 2, 3, 0]]
+                        else:
+                            for k in range(1, samples):
+                                block[at+k] = a + (b-a)*(k/samples)
                 return values
             rotations = sample('rotation')[:, [3, 0, 1, 2]]
             rows = zip(sample('translation'), rotations, sample('scale'))
@@ -143,8 +164,8 @@ def boundary(test, shape):
     return hi
 
 
-def check(path):
-    scene = Scene(path)
+def check(path, samples=1):
+    scene = Scene(path, samples=samples)
     outfit = scene.doc['extras']['outfit']
     head = scene.surface('CTRL · head', 'Velvet')
     body = scene.surface('Feet and belly', 'Velvet')
@@ -219,6 +240,8 @@ def check(path):
 
 if __name__ == '__main__':
     paths = sys.argv[sys.argv.index('--')+1:]
+    samples = 4 if '--smooth' in paths else 1
+    paths = [name for name in paths if name != '--smooth']
     assert paths, 'Pass one or more Snowberry GLBs after --'
     for path in paths:
-        check(Path(path))
+        check(Path(path), samples)

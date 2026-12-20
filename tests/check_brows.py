@@ -13,7 +13,6 @@ from pathlib import Path
 import sys
 
 import bpy
-from mathutils import Matrix
 from mathutils.bvhtree import BVHTree
 import numpy as np
 
@@ -119,7 +118,7 @@ def inspect(small, frames):
 
 
 def inspect_glb(path):
-    scene = Scene(path)
+    scene = Scene(path, samples=4)
     tree, _, _ = scene.surface('CTRL · head', 'Velvet')
     minimum, maximum, count = float('inf'), float('-inf'), 0
     for node in ('CTRL · brow', 'CTRL · brow.001'):
@@ -130,29 +129,16 @@ def inspect_glb(path):
         points = xyz.astype(float)
         alpha = np.ones(len(points))
         cache = {}
-        begin = 1    # index 0 is the unanimated rest pose
-        for clip in scene.doc['animations']:
-            end = begin + clip['extras']['frames']
-            for frame in range(begin, end):
-                after = frame+1 if frame+1 < end else (begin if clip['extras']['loop'] else frame)
-                a, q, s = Matrix(matrices[frame]).decompose()
-                b, r, t = Matrix(matrices[after]).decompose()
-                for fraction in (0., .25, .5, .75):
-                    if not fraction or np.array_equal(matrices[frame], matrices[after]):
-                        mat = matrices[frame]
-                    else:
-                        mat = np.asarray(Matrix.LocRotScale(a.lerp(b, fraction),
-                                         q.slerp(r, fraction), s.lerp(t, fraction)))
-                    key = mat.tobytes()
-                    if key not in cache:
-                        cache[key] = measure(tree.ray_cast, mat, points, alpha)
-                    low, high = cache[key][:2]
-                    if low < 0:
-                        raise AssertionError((path.name, node, scene.frames[frame], fraction, low))
-                    minimum, maximum = min(minimum, low), max(maximum, high)
-                    count += 1
-            begin = end
-        assert begin == len(matrices) and len(cache) > 1
+        for frame, mat in enumerate(matrices[1:], 1):  # skip the rest pose
+            key = mat.tobytes()
+            if key not in cache:
+                cache[key] = measure(tree.ray_cast, mat, points, alpha)
+            low, high = cache[key][:2]
+            if low < 0:
+                raise AssertionError((path.name, node, scene.frames[frame], low))
+            minimum, maximum = min(minimum, low), max(maximum, high)
+            count += 1
+        assert len(matrices) == len(scene.frames) and len(cache) > 1
     print(f'{path.name} {count} brow poses including interpolation, '
           f'gap [{minimum:+.6f}, {maximum:+.6f}]', flush=True)
 

@@ -3,8 +3,10 @@
 'use strict';
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
-const root=path.resolve(process.argv[2]||'build/model');
-const home=process.argv[3];
+const args=process.argv.slice(2).filter(a=>a!=='--smooth');
+const samples=process.argv.includes('--smooth')?4:1;
+const root=path.resolve(args[0]||'build/model');
+const home=args[1];
 const gallery=home && JSON.parse(fs.readFileSync(path.join(home,'media','actions.js'),'utf8')
   .replace(/^export default /,'').replace(/;\s*$/,''));
 const catalog=[...require('../art/states.json'),...require('../art/reactions.json')];
@@ -13,6 +15,40 @@ global.window={Snowberry:{scenes:{}}};
 require('../web/mesh.js');
 const app=window.Snowberry;
 const {center,edge,exportZoom,width}=app.geometry.framing;
+// Independently read the GLB sampler key times, including pruned holds and
+// the extra endpoint. Check the local values used for skinning and visibility.
+function checkSample(scene,state,t) {
+  const animation=scene.doc.animations.find(a=>a.name===state.id);
+  scene.clips.get(state.id).tracks.forEach((track,i)=>{
+    const channel=animation.channels[i];
+    const sampler=animation.samplers[channel.sampler];
+    const input=scene.records[sampler.input].data;
+    const {data,size}=scene.records[sampler.output];
+    let k=0;
+    while(k+1<input.length && Math.round(input[k+1]*20)<=t) k++;
+    const begin=Math.round(input[k]*20),end=Math.round(input[k+1]*20);
+    assert.ok(begin<=t && t<end);
+    const u=(t-begin)/(end-begin);
+    const values=track.node[channel.target.path];
+    const a=data.subarray(k*size,(k+1)*size);
+    const b=data.subarray((k+1)*size,(k+2)*size);
+    assert.equal(values.length,size);
+    if (sampler.interpolation==='STEP' || !u) {
+      for (let j=0;j<size;j++) assert.equal(values[j],a[j]);
+    } else if (channel.target.path==='rotation') {
+      const angle=(p,q)=>{
+        const dot=p[0]*q[0]+p[1]*q[1]+p[2]*q[2]+p[3]*q[3];
+        return Math.acos(Math.min(1,Math.abs(dot)/(Math.hypot(...p)*Math.hypot(...q))));
+      };
+      const arc=angle(a,b);
+      assert.ok(Math.abs(Math.hypot(...values)-1)<1e-6);
+      assert.ok(Math.abs(angle(a,values)-u*arc)<2e-6);
+      assert.ok(Math.abs(angle(values,b)-(1-u)*arc)<2e-6);
+    } else {
+      for(let j=0;j<size;j++) assert.ok(Math.abs(values[j]-((1-u)*a[j]+u*b[j]))<1e-6);
+    }
+  });
+}
 async function check(outfit) {
   const glb=fs.readFileSync(path.join(root,outfit,'Snowberry.glb'));
   if (home) {
@@ -44,9 +80,11 @@ async function check(outfit) {
     assert.equal(scene.clips.get(state.id).count,state.frames);
     const floor=gallery?.find(c=>c.id===state.id)?.ground;
     if (gallery) assert.equal(floor.length,state.frames);
-    for(let t=0;t<state.frames;t++){
+    for(let tick=0;tick<state.frames*samples;tick++){
+      const t=tick/samples;
       scene.update(state.id,t);
-      if (floor) {
+      if (samples>1) checkSample(scene,state,t);
+      if (floor && Number.isInteger(t)) {
         // Check the separate 2D contact spots against the moving GLB itself.
         assert.equal(floor[t].length,9);
         supports.forEach(({world:m},i)=>{
@@ -92,7 +130,8 @@ async function check(outfit) {
   const h=2*Math.sqrt(maxW)/edge;
   console.log(outfit,frames,'frames,',points,'visible vertices. Maximum extent as % half-frame',
               {vertical:+(v*100).toFixed(2),high,horizontal:+(h*100).toFixed(2),wide});
-  assert.equal(frames,catalog.reduce((sum,q)=>sum+q.frames,0));
+  assert.equal(frames,catalog.reduce((sum,q)=>sum+q.frames,0)*samples);
+  assert.ok(Buffer.from(scene.bytes).equals(glb),outfit+' animation mutated the GLB');
   assert(v<.985&&h<.965,'Potential clipping at default zoom');
   assert(v*exportZoom<.97,'Camera leaves too little room to generate a cursor');
 }

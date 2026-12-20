@@ -35,6 +35,8 @@
 | `fps` | `15` | 导出帧率，可选 10、15、20、30 |
 | `os` | `macOS` | 导出平台，取值与下载页一致。macOS 可再选 `mac=26` 或 `pt=48` |
 
+[四分之一速看雪美悬空踢腿](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&rate=0.25&yaw=-24&pitch=9)。立体预览会在模型的关键帧间平滑转动关节，眨眼和道具显隐保留原来的切换时刻。暂停、选帧和拍照使用进度条上的编号，方便回到同一姿势。预览倍速和指针的导出帧率可以分别设置。
+
 做正面指针时，在线工坊可以先用图鉴的动画绘制。[试试用雏菊毛衣翻图鉴的第 12 帧做指针](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=text&frame=12&px=48#maker)。此时就可以选帧和保存，三维模型载入后会保留你的选择。
 
 自选角度要等模型载入。浏览器不支持 WebGL 2 时，在线工坊可以改用预渲染的正面动画，无法切换到链接中的自选角度。分享视角请使用在线工坊，离线文件的网址只指向自己的电脑。

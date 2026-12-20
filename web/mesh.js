@@ -119,11 +119,14 @@
         const count=anim.extras.frames;
         const frames=[];
         let k=0;
-        for (let j=0; j<count; j++) {
+        // The extra terminal sample closes loops, or holds the last pose of
+        // a one-shot. The exporter only prunes keys in constant intervals.
+        for (let j=0; j<=count; j++) {
           while (k+1<input.length && input[k+1]<=j/20+.00001) k++;
           frames.push(out.data.subarray(k*out.size,(k+1)*out.size));
         }
-        return { node:nodes[c.target.node], key:c.target.path, frames };
+        return { node:nodes[c.target.node], key:c.target.path, frames,
+          step:sampler.interpolation==='STEP', sample:new Float32Array(out.size) };
       });
       clips.set(anim.name,{tracks,count:anim.extras.frames});
     }
@@ -146,8 +149,12 @@
         last=clip;
       }
       if (clip) {
-        const t=frame%clip.count;
-        for (const track of clip.tracks) track.node[track.key]=track.frames[t];
+        const t=frame%clip.count, i=Math.floor(t), u=t-i;
+        for (const track of clip.tracks) {
+          const a=track.frames[i], b=track.frames[i+1];
+          track.node[track.key]=!u || track.step || a.byteOffset===b.byteOffset
+            ? a : between(track.sample,a,b,u);
+        }
       }
       for (const n of order) {
         compose(n.local,n.translation,n.rotation,n.scale);
@@ -158,6 +165,31 @@
       for (const p of skinParts) multiply(p.dest,p.node.world,p.bind);
     }
     return { bytes, outfit, doc, binary, records, order, clips, update, palette };
+  }
+
+  // glTF LINEAR means straight translation / scale and shortest-arc
+  // quaternion interpolation. Keep the original key arrays immutable.
+  function between(out,a,b,u) {
+    if (out.length===3) {
+      for (let i=0;i<3;i++) out[i]=a[i]+(b[i]-a[i])*u;
+      return out;
+    }
+    const dot=a[0]*b[0]+a[1]*b[1]+a[2]*b[2]+a[3]*b[3];
+    const sign=dot<0?-1:1;
+    let x=1-u, y=u;
+    if (Math.abs(dot)<.9995) {
+      const arc=Math.acos(Math.abs(dot)), k=1/Math.sin(arc);
+      x=Math.sin(x*arc)*k;
+      y=Math.sin(y*arc)*k;
+    }
+    let norm=0;
+    for (let i=0;i<4;i++) {
+      out[i]=x*a[i]+y*sign*b[i];
+      norm+=out[i]*out[i];
+    }
+    const inv=1/Math.sqrt(norm);
+    for (let i=0;i<4;i++) out[i]*=inv;
+    return out;
   }
 
   function multiply(out,a,b) {
