@@ -275,54 +275,88 @@ function anchor() {
 // Offsets from the real hotspot, also used by the desktop-size sample.
 // The arrow extends 21 px to the right. A larger transparent canvas already
 // gives the shoulder some space. On touch leave room for a fingertip.
+const clearance=(touch,pull)=>touch?26:9+12*pull;
 export function followerOffsets(edge, gap, hanging, touch = false) {
   const side=gap+Math.max(0,21-edge*.20);
-  return {side, crown:-edge/2, drop:gap+(touch?26:hanging?21:9)};
+  return {side, crown:-edge/2, drop:gap+clearance(touch,hanging?1:0)};
 }
 
 // Apply inertia only to the mascot. Keep its entire canvas clear of the
 // hotspot, including halfway through a flip near the lower screen edge.
 function followerPosition() {
   const springX=axis(), springY=axis(), anchorX=anchor(), anchorY=anchor();
-  let turn, held=0;
-  const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
+  const ease=v=>{v=clamp(v,0,1);return v*v*(3-2*v);};
+  let turn, sideways, held=0, crossRight, lastX, velocity=0;
   return (x,y,edge,gap,hanging,touch,dt,jump) => {
-    const maxX=Math.max(0,window.innerWidth-edge), maxY=Math.max(0,window.innerHeight-edge);
+    const w=window.innerWidth, h=window.innerHeight;
+    const maxX=Math.max(0,w-edge), maxY=Math.max(0,h-edge);
     const {side:reach,crown,drop}=followerOffsets(edge,gap,hanging,touch);
-    const side=anchorX(x,edge,window.innerWidth,reach);
+    const side=anchorX(x,edge,w,reach,false,edge*.3);
+    const right=Number(side>=x);
     const center=clamp(x+crown,0,maxX);
-    const ty=anchorY(y,edge,window.innerHeight,drop,touch,hanging?edge*.48:0);
-    let top=clamp(springY(ty,dt,jump),0,maxY);
-    let left=clamp(springX(hanging?center:side,dt,jump),0,maxX);
-    if(hanging){
-      // Three stages: swing out, cross beside the cursor, swing back.
-      // Use time rather than distance to avoid a snap when dragged fast.
-      const below=Number(ty>=y);
-      if(jump || !held)turn=below;
-      held=jump?1:clamp(held+dt/.15,0,1);
-      const pull=ease(held), swing=.26, travel=.52;
-      turn+=clamp(below-turn,-dt/travel,dt/travel);
-      // A very fast drag can use up the free margin before the swing has
-      // finished. Move aside early enough to keep the hotspot clear.
-      if(!below)turn=Math.min(turn,1-swing+swing*clamp((maxY-y-gap)/(edge*.48),0,1));
-      else turn=Math.max(turn,swing*clamp((edge+drop-y)/(drop-gap),0,1));
-      const limit=.28*edge;
-      left+=pull*(clamp(left,center-limit,center+limit)-left);
-      const outside=ease(Math.min(turn,1-turn)/swing);
-      left+=(side-left)*outside;
-      const offset=clamp(top-ty,-edge*.09,edge*.09)*(1-outside);
-      const yArc=y-edge-drop+(edge+2*drop)*ease((turn-swing)/(1-2*swing));
-      top=clamp(top+(yArc+offset-top)*pull,0,maxY);
-    } else held=0;
-    if(left<x+gap && left+edge>x-gap && top<y+gap && top+edge>y-gap){
-      // Prefer a small correction along the current trajectory. A fast
-      // diagonal should never send the mascot through the pointer.
-      const clearX=side>=x?x+gap:x-edge-gap;
-      const clearY=ty>=y?y+gap:y-edge-gap;
-      const fitsX=clearX>=0 && clearX<=maxX;
-      const fitsY=clearY>=0 && clearY<=maxY;
-      if(fitsX && (!fitsY || Math.abs(left-clearX)<Math.abs(top-clearY)))left=clearX;
-      else if(fitsY)return [left,clearY];
+    // Allow enough space to swing aside while approaching the edge.
+    const reserve=Math.max(40,edge*.56);
+    const below=Number(anchorY(y,edge,h,drop,touch,reserve)>=y);
+    jump ||= turn===undefined;
+    if(jump){
+      sideways=right;
+      turn=below;
+      held=hanging?1:0;
+      velocity=0;
+      lastX=x;
+    }
+    velocity+=((x-lastX)/Math.max(dt,.004)-velocity)*(1-Math.exp(-dt/.045));
+    lastX=x;
+    held=clamp(held+(hanging?1:-1)*dt/.15,0,1);
+    sideways+=clamp(right-sideways,-dt/.146,dt/.146);
+    const pull=ease(held), swing=.29, travel=.585;
+    // Choose one side for the crossing, including a short look ahead.
+    // An independent left/right anchor could flip right under the cursor.
+    if((turn===1 || turn===0) && turn!==below){
+      const forecast=x+velocity*travel*.56;
+      const room=right?w-Math.max(x,forecast):Math.min(x,forecast);
+      crossRight=!hanging && room>=edge+reach+.5*reserve ? !!right :
+        x+clamp(forecast-x,-.42*edge,.42*edge)<w/2;
+    }
+    // 'turn' is always 0 above and 1 below. Reversing or releasing a
+    // drag partway through the arc must continue from the visible pose.
+    let phase=below?turn:1-turn;
+    if(phase<1){
+      phase=Math.min(1,phase+dt/travel);
+      // Advance a rapidly approaching boundary, first passing to the
+      // side of the pointer, then finishing before the corner closes.
+      const vertical=below?y-edge-gap:maxY-gap-y;
+      const horizontal=crossRight?maxX-gap-x:x-edge-gap;
+      const approach=clamp((crossRight?1:-1)*velocity*.21,1,reserve);
+      phase=Math.max(phase,swing*clamp(1-vertical/reserve,0,1),
+                     (1-swing)*clamp(1-horizontal/approach,0,1));
+    }
+    turn=below?phase:1-phase;
+    const outside=ease(Math.min(turn,1-turn)/swing);
+    const pass=ease((turn-swing)/(1-2*swing));
+    const rest=x-edge-reach+(edge+2*reach)*ease(sideways);
+    let left=clamp(springX(hanging?center:rest,dt,jump),0,maxX);
+    const limit=edge*.28;
+    left+=pull*(clamp(left,center-limit,center+limit)-left);
+    const across=clamp(crossRight?x+reach:x-edge-reach,0,maxX);
+    left+=(across-left)*outside;
+    const slack=clearance(touch,pull);
+    const drift=springY(y,dt,jump)-y;
+    const lag=(drift+pull*(clamp(drift,-edge*.09,edge*.09)-drift))*(1-outside);
+    const high=y-edge-gap-slack+Math.min(lag,slack);
+    const low=y+gap+slack+Math.max(lag,-slack);
+    const top=clamp(high+pass*(low-high),0,maxY);
+    // Small viewports, configuration changes and flings can consume a
+    // margin in one tick. Correct to the closest available side.
+    if(Math.max(left-x,x-left-edge,top-y,y-top-edge)<gap-1e-6){
+      const closest=(p,v,max)=>{
+        const near=p-edge-gap, far=p+gap;
+        if(near>=0 && (far>max || v+edge/2<=p))return near;
+        return far<=max?far:Infinity;
+      };
+      const clearX=closest(x,left,maxX), clearY=closest(y,top,maxY);
+      if(Math.abs(clearX-left)<Math.abs(clearY-top))left=clearX;
+      else if(Number.isFinite(clearY))return [left,clearY];
     }
     return [left,top];
   };

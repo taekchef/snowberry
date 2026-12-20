@@ -114,6 +114,7 @@ python src/motion_reel.py
 python src/reaction_strip.py --expressions dist/Snowberry-Expressions.png
 node tests/pointer_path.mjs
 node tests/pointer_turns.mjs
+node tests/pointer_buttons.mjs
 node tests/pointer_edges.mjs
 python src/flight_reel.py
 node tests/fit_path.mjs
@@ -140,6 +141,6 @@ python tests/check_stills.py
 
 README 使用的两张静态图由 `reaction_strip.py` 生成。把 `dist/Snowberry-Reactions.png` 和 `dist/Snowberry-Expressions.png` 分别复制到 `docs/reactions.png`、`docs/expressions.png`，就能同步跟随动作和系统指针的表情。
 
-转向测试检查短停后的第一步、竖直移动时的横向微抖、鼠标停稳后的收步，以及悬空踢腿时的左右反向。以帽顶为轴摆动时，如果中途转身，会取镜像动作里相隔半个周期的姿势，让双脚沿原来的弧线继续摆。边缘测试覆盖五档尺寸、三档间距、三种视口、鼠标和触屏输入，分别按 30、60、90、120 和 144 Hz 回放。
+转向测试检查短停后的第一步、竖直移动时的横向微抖、鼠标停稳后的收步，以及悬空踢腿时的左右反向。以帽顶为轴摆动时，如果中途转身，会取镜像动作里相隔半个周期的姿势，让双脚沿原来的弧线继续摆。组合键测试覆盖左右键先后松开、触笔侧键和多种输入设备交接。边缘测试在五档尺寸、三档间距、三种视口下分别用鼠标和触屏输入，按 30、60、90、120 和 144 Hz 回放。沿斜线接近两个角再折返、在换边途中松手时，检查每一步的位移、屏幕边界和点击点间距。
 
 可用 `python src/release.py source sums` 打包当前 Git 提交和生成校验值。
