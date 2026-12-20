@@ -1,4 +1,4 @@
-"""A motion reference for the README, using the exact 3D follower takes."""
+"""Motion and expression references from the same renders used for the cursors."""
 from argparse import ArgumentParser
 from functools import lru_cache
 from pathlib import Path
@@ -30,6 +30,39 @@ SHOTS=(
     ('sing',   'berry', 36,'哼小曲',  '#ffebf2'),
     ('nap',    'daisy',  8,'打盹',    '#eceafc'),
 )
+
+# Zero-based positions in the 20 fps system cursor loops. Each comes from the
+# same transparent frames as the preview, with no extra lights or camera edits.
+EXPRESSIONS=(
+    ('daisy','arrow',11,       '眨眨眼，打个招呼'),
+    ('berry','text',22,        '翻开自然图鉴'),
+    ('daisy','help',22,        '歪头想一想'),
+    ('berry','no-drop',17,     '吓了一跳'),
+    ('daisy','unavailable',12, '有点担心'),
+    ('berry','col',4,          '用力往外推'),
+    ('daisy','wait',22,        '困得直点头'),
+    ('berry','link',17,        '红着脸送心'),
+    ('daisy','grabbing',16,    '抱紧小草莓'),
+)
+
+
+def expressions(cache, dest):
+    page=gingham(1200,1312,'#ffc3cd','#ffdfc6',36)
+    draw=ImageDraw.Draw(page)
+    draw.rounded_rectangle((14,14,1185,1297),48,outline='white',width=4,fill='#fffcf4')
+    brand(page,68,76,198)
+    write(page,(1132,75),'雪美的表情与道具',34,COCOA,'rm')
+    for x in range(372,816,18):
+        draw.ellipse((x,73,x+5,78),fill='#f5cab6')
+    for n,(outfit,clip,i,title) in enumerate(EXPRESSIONS):
+        x,y=232+(n%3)*368,287+(n//3)*384
+        with Image.open(cache/outfit/'finished'/clip/f'{i:03}.png') as src:
+            img=shrink(src,320)
+        shadow(page,x,y+139,181)
+        center(page,img,(x,y))
+        write(page,(x,y+180),title,27,BERRY if outfit=='berry' else MINT)
+    dest.parent.mkdir(exist_ok=True,parents=True)
+    page.save(dest,optimize=True)
 
 
 def sample(clip,t):
@@ -100,5 +133,8 @@ if __name__=='__main__':
     parser=ArgumentParser()
     parser.add_argument('--cache',type=Path,default=ROOT/'build')
     parser.add_argument('--out',type=Path,default=ROOT/'dist/Snowberry-Reactions.webp')
+    parser.add_argument('--expressions',type=Path,help='also save a still sheet of system cursor expressions')
     args=parser.parse_args()
     render(args.cache,args.out)
+    if args.expressions:
+        expressions(args.cache,args.expressions)
