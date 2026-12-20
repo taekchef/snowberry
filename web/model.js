@@ -23,6 +23,26 @@
     setTimeout(()=>URL.revokeObjectURL(url),20000);
   };
   const params=new URLSearchParams(location.search);
+  // Bookmark sizes in percent and angles in degrees. Only allow entries
+  // supported by the actual buttons. Unknown options keep their defaults.
+  function number(key,min,max,otherwise) {
+    const raw=params.get(key), n=Number(raw);
+    return raw && /^-?\d{1,3}(?:\.\d{1,8})?$/.test(raw) && n>=min && n<=max ? n : otherwise;
+  }
+  const systems={win:'Windows',mac:'macOS',mac26:'macOS',linux:'Linux'};
+  const platform=$('target-os');
+  const requestedOS=Object.keys(systems).find(key=>systems[key].toLowerCase()===params.get('os')?.toLowerCase());
+  if (requestedOS) platform.value=requestedOS==='mac' && params.get('mac')==='26'?'mac26':requestedOS;
+  if (params.get('pt')==='48') $('pt-size').value='48';
+  const options=[
+    ['figure-scale','figure',100,v=>Math.round(100*v)],
+    ['glyph-scale','glyph',100,v=>Math.round(100*v)],
+    ['speed','fps',20,v=>60/v]
+  ];
+  for (const [group,key,,format] of options) {
+    const choice=all('#'+group+' input').find(el=>String(format(el.value))===params.get(key));
+    if (choice) choice.checked=true;
+  }
   const canvas=$('doll');
   const flat=$('flat');
   const flatCtx=flat.getContext('2d');
@@ -40,7 +60,10 @@
   let group='全部', list=clips, model=null, renderer=null;
   let previewFps=fps*Number(rate.value);
   let frame=0, origin=0, play=!matchMedia('(prefers-reduced-motion:reduce)').matches;
-  let yaw=0, pitch=.069, zoom=1, changed=true, request=0;
+  const radians=Math.PI/180;
+  let yaw=number('yaw',-360,360,0)*radians;
+  let pitch=number('pitch',-80,80,.069/radians)*radians;
+  let zoom=number('zoom',.67,2.45,1), changed=true, request=0;
   let stageVisible=true,proofVisible=false,controlsVisible=false,pending=0,job=null,assigned=null;
   const touch=matchMedia('(pointer:coarse)').matches;
   if (touch) $('tip').lastChild.textContent='拖动旋转 · 双指缩放';
@@ -72,14 +95,37 @@
     clock();
     if (job && syncProof) app.workshop.sync(frame,play);
   }
+  const toolFor=clip=>states.includes(clip)?clip.id:'arrow';
+  let linkTimer;
   function updateLinks(hash=location.hash) {
-    let pair='outfit='+outfit+'&clip='+current.id;
-    if (pixels!==null) pair+='&px='+pixels;
-    if (!play) pair+='&frame='+(frame+1);
-    if (rate.value!=='1') pair+='&rate='+rate.value;
+    clearTimeout(linkTimer);
+    const pair=new URLSearchParams({outfit,clip:current.id});
+    if (pixels!==null) pair.set('px',pixels);
+    if (!play) pair.set('frame',frame+1);
+    if (rate.value!=='1') pair.set('rate',rate.value);
+    if (stage.dataset.paper!=='mint') pair.set('paper',stage.dataset.paper);
+    if (requestedOS || platform.value!=='win') pair.set('os',systems[platform.value]);
+    if (platform.value==='mac26') pair.set('mac','26');
+    if (platform.value.startsWith('mac') && $('pt-size').value==='48') pair.set('pt','48');
+    if ($('pick').value!==toolFor(current)) pair.set('tool',$('pick').value);
+    for (const [group,key,standard,format] of options) {
+      const v=format($(group).querySelector(':checked').value);
+      if (v!==standard) pair.set(key,v);
+    }
+    for (const [key,value,standard] of [['yaw',yaw/radians,0],['pitch',pitch/radians,.069/radians],['zoom',zoom,1]]) {
+      if (Math.abs(value-standard)>1e-7) pair.set(key,Number(value.toFixed(6)));
+    }
+    if (app.homepage) {
+      for (const [key,values] of [['size',['40','48','64','80','96']],['gap',['4','8','16']],['threshold',['0.8','1','1.25']]]) {
+        if (values.includes(params.get(key))) pair.set(key,params.get(key));
+      }
+    }
     $('back').href=app.homepage?'index.html?'+pair+'#actions':'index.html?outfit='+outfit+'#collection';
     if (!app.scenes) {
-      try { history.replaceState(null,'','?'+pair+(hash==='#maker'?hash:'')); } catch { /* file permission */ }
+      const suffix='?'+pair+(hash==='#maker'?hash:'');
+      if (suffix!==location.search+location.hash) {
+        try { history.replaceState(null,'',suffix); } catch { /* file permission */ }
+      }
     }
   }
   function pos(i) {
@@ -92,8 +138,9 @@
     const kept=item===current && first==null;
     current=item;
     if (assigned!==item) {
+      const requestedTool=!assigned && params.get('clip')===item.id && states.find(s=>s.id===params.get('tool'));
+      $('pick').value=requestedTool?requestedTool.id:toolFor(item);
       assigned=item;
-      $('pick').value=states.includes(item)?item.id:'arrow';
     }
     const i=list.indexOf(item);
     $('current').textContent=item.action;
@@ -200,13 +247,14 @@
       const data=await app.front.load(outfit,current);
       if (!useFlat || stamp!==frontRevision) return;
       front=data;
+      flat.width=flat.height=data.side;
       $('fallback').hidden=true;
       $('toggle').disabled=rate.disabled=seek.disabled=false;
       timeline.hidden=false;
       document.querySelector('.camera-actions').hidden=false;
       $('full-snap').hidden=true;
       $('snap').disabled=false;
-      $('snap').title='保存当前正面姿势，240 × 240 透明 PNG';
+      $('snap').title='保存当前正面姿势，'+data.side+' × '+data.side+' 透明 PNG';
       $('snap').setAttribute('aria-label',$('snap').title);
       $('make').disabled=!app.workshop || !app.toolAtlas;
       $('tip').textContent='3D 不可用，已切换到正面动画';
@@ -301,10 +349,14 @@
     }
   }
   for (const b of all('[data-costume]')) b.onclick=()=>{ if (b.dataset.costume!==outfit) wear(b.dataset.costume); };
-  for (const b of all('#papers button')) b.onclick=()=>{
+  function paper(b) {
     stage.dataset.paper=b.dataset.paper;
     for (const k of all('#papers button')) pressed(k,k===b);
-  };
+  }
+  for (const b of all('#papers button')) {
+    if (b.dataset.paper===params.get('paper')) paper(b);
+    b.onclick=()=>{paper(b);updateLinks();};
+  }
 
   function resize() {
     if (!canvas.clientWidth||!canvas.clientHeight) return;
@@ -361,6 +413,10 @@
     yaw=y%(Math.PI*2);
     pitch=clamp(p,-1.39,1.39);
     zoom=clamp(z,.67,2.45);
+    // A mouse drag can produce hundreds of events. Publish the final view
+    // without flooding history or interrupting pointer rendering.
+    clearTimeout(linkTimer);
+    linkTimer=setTimeout(()=>updateLinks(),120);
     if (oldYaw!==yaw || oldPitch!==pitch) refreshProof(true);
     changed=true;
     canvas.setAttribute('aria-label','雪美，水平 '+Math.round(yaw*180/Math.PI)+' 度，俯仰 '+Math.round(pitch*180/Math.PI)+' 度，缩放 '+Math.round(zoom*100)+'%。方向键旋转，加减键缩放，零键回正');
@@ -517,6 +573,9 @@
     const n=Number(e.target.closest('[data-size]')?.dataset.size);
     if (app.sizes.includes(n)) { pixels=n;updateLinks(); }
   });
+  $('maker').addEventListener('change',e=>{
+    if (e.target.matches('select,input[type=radio]')) updateLinks();
+  });
   $('prev-action').onclick=()=>cycle(-1);
   $('next-action').onclick=()=>cycle(1);
   $('closer').onclick=()=>adjust(yaw,pitch,zoom+.16);
@@ -577,7 +636,7 @@
   resize();
   choose(current,true,restore?requestedFrame-1:0);
   playback(play);
-  adjust(0,.069,1);
+  adjust(yaw,pitch,zoom);
   wear(outfit);
   requestAnimationFrame(animate);
 })();

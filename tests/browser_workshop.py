@@ -67,7 +67,8 @@ def companion_export(page,folder,canvas,clip,tools,sizes,flat):
             page.locator('#snap').click()
         assert event.value.suggested_filename.endswith(f"-{clip['id']}-{pos+1:02}-front.png")
         with Image.open(event.value.path()) as image:
-            assert image.size==(240,240) and image.format=='PNG' and image.mode=='RGBA'
+            side=384 if page.evaluate('!!Snowberry.homepage') else 240
+            assert image.size==(side,side) and image.format=='PNG' and image.mode=='RGBA'
             assert image.getchannel('A').getextrema()==(0,255)
     page.locator('#make').click()
     expect(page.locator('#motion-file')).to_be_enabled(timeout=180000)

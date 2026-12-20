@@ -16,7 +16,7 @@
         throw new Error('Invalid pose sheet');
       }
       const record={
-        key,
+        key,side:240,
         draw(ctx,index,edge=240) {
           const source=index%job.frames;
           ctx.clearRect(0,0,edge,edge);
