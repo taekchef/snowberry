@@ -429,27 +429,51 @@ static void follow(Follow *f, Input i, Clip clip, int edge, int left, int top, i
     /* A tug settles beneath the pointer. Stay there for the landing, then
      * glide back to the usual side. A vertical sprint also lands, but never
      * hangs, so it keeps its regular offset throughout. */
+    bool entering = clip == SNOW_TUG && !f->hanging;
     f->hanging = clip == SNOW_TUG || (f->ready && f->hanging && clip == SNOW_LAND);
     f->pull = jump ? (double)f->hanging :
         bounded(f->pull + (f->hanging ? ms/115. : -ms/170.), 0., 1.);
     double centered = smooth(f->pull, 0., 1.);
     int pad = i.padding > 0 ? i.padding : (int)lround(10 * i.scale);
     double safe = fmin(pad, 2*i.scale);
+    double start = 1.5*edge+pad, room = bottom-i.y, east = right-i.x;
+    bool lower_left = f->left && !f->above;
     double x = anchor(i.x, left, right, edge, pad, &f->left);
     int drop = pad + (int)lround(10*i.scale*centered);
     bool turning = f->lift > 0. && f->lift < 1.;
     if (jump || (!f->hanging && (!turning || f->pull == 0.))) {
         anchor(i.y, top, bottom, edge, drop, &f->above);
+        /* If a grab reopens the right side with less than a quarter-width
+         * to spare below, rise first. This also protects a short release. */
+        if (!jump && i.primary && (clip == SNOW_GRAB || clip == SNOW_GRABBING) &&
+            lower_left && !f->left && room < edge+pad+edge*.25 && i.x-left >= edge+pad) {
+            f->left = true;
+            f->above = true;
+        }
         f->lift = f->above;
     } else {
-        double room = bottom-i.y, head = i.y-top, start = 1.5*edge+pad;
-        /* Pick the roomier side once. A tremor at the monitor midpoint or
-         * a horizontal anchor flip near a corner must not reverse the arc. */
-        if (!turning) f->turn_left = i.x-left > right-i.x;
-        if (room < start && head > room) f->above = true;
-        else if (room > start+edge*.5 || head < fmin(start, room)) f->above = false;
+        double head = i.y-top;
         double low = turn_limit(room, start, edge+safe);
         double high = 1. - turn_limit(head, start, edge+safe);
+        /* A lift can interrupt a horizontal sweep. Blend from the visible
+         * position instead of jumping to the far end of the sweep. */
+        if (f->hanging && f->left && room < start && centered < 1. && f->x-x > edge*.5)
+            x = f->x;
+        if (!turning) {
+            /* Choose once. Prefer the roomier side, but stay on the right
+             * if the lift starts there and there is space to rise. Near a
+             * corner, do so only past halfway through the outward swing. */
+            bool stay_right = entering && room < start && f->x+edge*.25 > i.x &&
+                              east >= fmax(edge+pad, room+safe) &&
+                              (east >= start+edge*.5 || low > .125);
+            f->turn_left = !stay_right && i.x-left > east;
+        }
+        if (room < start && head > room) f->above = true;
+        else if (room > start+edge*.5 || head < fmin(start, room)) f->above = false;
+        /* If a diagonal closes the right lane, advance the rise before the
+         * character runs out of space on that side of the hotspot. */
+        if (f->above && !f->turn_left && east < start)
+            low = fmax(low, .25+.45*bounded((start-east)/(start-edge-safe), 0., 1.));
         f->lift = bounded(f->lift + (f->above ? ms : -ms)/640., low, high);
     }
     double rise = smooth(f->lift, .25, .75);
@@ -475,7 +499,6 @@ static void follow(Follow *f, Input i, Clip clip, int edge, int left, int top, i
     if (engaged == 0. && !moving_x && !moving_y) {
         /* Ease the lag down on the supporting axis ahead of a sweep.
          * A fast diagonal mustn't have to clear a whole face in one tick. */
-        double start = 1.5*edge+pad;
         double dx = fmax(0., (bottom-i.y-start)*(f->slide_y ? -.5 : .5));
         double dy = fmax(0., (right-i.x-start)*(f->slide_x ? -.5 : .5));
         if (dx < 2*edge) f->x = f->slide_x ? fmin(f->x, fmax(left, i.x-edge-safe+dx))

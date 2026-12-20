@@ -538,6 +538,59 @@ static void bottom_turn(Input i, int edge, int dir, int speed, int hz, int stop)
     assert(fabs(f.x-(i.x+(dir>0?-edge-i.padding:i.padding)))<1.);
 }
 
+/* Press close to the bottom before the sweep has time to finish. At 60 Hz
+ * the 24 px lift used to send her a full width sideways in a single tick. */
+static void late_tugs(void) {
+    const struct Path { int x, y, dx, dy, wait, drag; bool ease; } paths[] = {
+        {850,680, 0,2,8,60,true}, {850,680,0,2,0,60,true},
+        {850,680, 0,2,8,19,true}, /* Release partway through the turn. */
+        {850,690,-3,3,8,40,true}, {850,690, 3,3,8,40,true},
+        {1255,675,2,3,8,40,true}, {1273,672,-2,3,8,40,false},
+        {1261,677,3,2,8,40,false},
+        {1273,672,-2,3,8,6,false} /* Release just before lift-off. */
+    };
+    const int edge=64, right=1366, bottom=768;
+    for(unsigned k=0;k<sizeof(paths)/sizeof(*paths);++k) {
+        const struct Path p=paths[k];
+        Motion m={0};
+        Follow f={0};
+        Input i=pointer(1.);
+        i.padding=tool_padding(18,edge,1,STANDARD_GAP);
+        int release=2+p.wait+p.drag;
+        Millis released=0;
+        double travel=0;
+        bool hugged=false, lifted=false;
+        for(int n=0;n<=release+180;++n) {
+            i.now=1000+(Millis)lround(n*1000./60);
+            i.primary=n>0 && n<release;
+            if(i.primary && n>1+p.wait)
+                travel+=p.ease?fmin(1.,(n-1-p.wait)/9.):1.;
+            i.x=(int)fmin(right-1,p.x+lround(p.dx*travel));
+            i.y=(int)fmin(bottom-1,p.y+lround(p.dy*travel));
+            step(&m,i);
+            double x=f.x, y=f.y;
+            follow(&f,i,m.clip,edge,0,0,right,bottom);
+            int px=(int)lround(f.x), py=(int)lround(f.y);
+            assert(px>=0 && px+edge<=right && py>=0 && py+edge<=bottom);
+            assert(i.x<px || i.x>px+edge || i.y<py || i.y>py+edge);
+            if(n) assert(hypot(f.x-x,f.y-y)<=edge*.25);
+            if(m.clip==SNOW_GRABBING) hugged=true;
+            if(m.clip==SNOW_TUG) lifted=true;
+            if(n==release) {
+                released=i.now;
+                assert(lifted==(hypot(i.x-p.x,i.y-p.y)>=24));
+            }
+            Clip ending=lifted?SNOW_LAND:SNOW_PERSON;
+            if(released && i.now-released<duration(ending))
+                assert(m.clip==ending && f.hanging==lifted);
+        }
+        assert(hugged && m.clip==SNOW_ARROW && !f.hanging);
+        assert(f.left==(i.x+edge+i.padding>right));
+        assert(lround(f.x)==i.x+(f.left?-edge-i.padding:i.padding));
+        assert(lround(f.y)==i.y-edge-i.padding);
+    }
+}
+
 /* Follow an unpressed pointer to the bottom-right corner and back along
  * the bottom edge, the right edge or the diagonal. Hold still at each end
  * to catch a late jump after a fast approach. */
@@ -666,9 +719,10 @@ int main(void) {
     pulls();
     swing_turns();
     clearance();
+    late_tugs();
     puts("Companion: 50 motion cases, 170 gait transitions, eight directions, adaptive pace, "
          "72 vertical paths, 48 swing reversals, taps, drag, landing, "
          "75 size/spacing/DPI cases, 2100 bottom turns, 450 corner round trips, "
-         "post-motion jitter, idle cycle and monitor bounds passed.");
+         "late tugs, post-motion jitter, idle cycle and monitor bounds passed.");
     return 0;
 }
