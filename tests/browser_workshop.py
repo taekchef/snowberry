@@ -1,5 +1,6 @@
 """Make cross-platform cursor files from real poses and compare pixels."""
 import argparse
+import gzip
 import json
 from pathlib import Path
 import struct
@@ -110,6 +111,49 @@ def companion_export(page,folder,canvas,clip,tools,sizes,flat):
     expect(canvas).to_have_attribute('data-frame',str(pos))
 
 
+def finish_linux_export(page, reference):
+    """Hold the real gzip result until a different clip is ready to export."""
+    page.locator('#make').click()
+    page.locator('#target-os').select_option('linux')
+    page.evaluate("""() => {
+      const original=Snowberry.xcursor;
+      Snowberry.xcursor={async encode(options) {
+        Snowberry.xcursor=original;
+        const bytes=await original.encode(options);
+        await new Promise(resolve=>window.resumeLinux=resolve);
+        return bytes;
+      }};
+    }""")
+    downloads=[]
+    def record(download):
+        downloads.append(download)
+    page.on('download',record)
+    page.locator('#motion-file').click()
+    page.wait_for_function("typeof window.resumeLinux==='function'")
+    expect(page.locator('#motion-file')).to_be_disabled()
+    back_to_model(page)
+    page.locator('.pose[data-clip="run"]').click()
+    page.locator('#make').click()
+    page.locator('#target-os').select_option('win')
+    expect(page.locator('#still-file')).to_be_enabled(timeout=90000)
+    page.locator('#work-seek').fill('2')
+    with page.expect_download(timeout=10000) as pending:
+        page.evaluate('() => window.resumeLinux()')
+    archive=pending.value
+    assert archive.suggested_filename=='Snowberry-berry-text-tug-76x80-20fps.tar.gz'
+    assert gzip.decompress(archive.path().read_bytes())==gzip.decompress(reference.read_bytes())
+    archive.delete()
+    expect(page.locator('#pick')).to_have_value('arrow')
+    expect(page.locator('#work-seek')).to_have_value('2')
+    expect(page.locator('#make-state')).to_contain_text('静态取第 3 帧')
+    with page.expect_download(timeout=10000) as current:
+        page.locator('#still-file').click()
+    assert current.value.suggested_filename=='Snowberry-berry-arrow-run-76x80-3.cur'
+    current.value.delete()
+    page.remove_listener('download',record)
+    assert downloads==[archive,current.value]
+
+
 def run(page,dest,small,sweep=False,flat=False,straight=False):
     label='touch' if small else 'desktop'
     folder=dest/label
@@ -194,6 +238,8 @@ def run(page,dest,small,sweep=False,flat=False,straight=False):
     expect(canvas).to_have_attribute('data-frame',str(selected))
     assert page.locator('#seek').input_value()==str(selected)
     companion_export(page,folder,canvas,follow['land' if small else 'tug'],names,size_list,flat)
+    if not small:
+        finish_linux_export(page,folder/'follow/animated/text.ani-linux.tar.gz')
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
 
 

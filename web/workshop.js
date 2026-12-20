@@ -210,7 +210,9 @@
           ext='-'+system+'-'+pt+'pt.cape';
         }
       }
-      if(job===active)job.save(new Blob([file],{type:'application/octet-stream'}),name+ext);
+      // The click captured the frames and filename. Finish that download even
+      // if a new preview replaced the old one while gzip was running.
+      job.save(new Blob([file],{type:'application/octet-stream'}),name+ext);
     }catch(error){
       console.warn('Cursor export failed',error);
       problem='没有生成文件。请确认所选系统和工具可用，或换用新版浏览器。';
