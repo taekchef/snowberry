@@ -245,7 +245,7 @@
     precision highp float;
     uniform highp int kind;
     uniform highp sampler3D fleece;
-    uniform bool garment;
+    uniform bool garment, clay;
     in vec3 albedo, normal, uvw, jawSpace, coatSpace, hatSpace;
     in float height;
     out vec4 color;
@@ -274,7 +274,16 @@
     void main() {
       vec3 n=normalize(normal);
       vec3 c=albedo;
-      if (kind!=1) {
+      if (clay) {
+        // Raking light reveals the contours independently of the paint.
+        float key=max(0.,dot(n,normalize(vec3(-.61,.68,.40))));
+        float rim=1.-max(0.,n.z);
+        c=vec3(.985,.936,.875)*(.147+.52*key+.114*max(0.,n.z)+.064*rim*rim);
+        if (kind==2 || kind>=6) {
+          float cap=max(length(hatSpace.xy)-.557,abs(hatSpace.z-.196)-.234);
+          c*=coatLight(coatSpace)*mix(.78,1.,smoothstep(-.02,.145,cap));
+        }
+      } else if (kind!=1) {
         vec3 light=normalize(vec3(.64,.56,.63));
         vec3 key=vec3(.352,.371,.404)*max(0.,dot(n,light));
         vec3 fill=vec3(.246,.19,.149)*max(0.,dot(n,normalize(vec3(-.7,.54,.8))));
@@ -384,7 +393,7 @@
     createFleece(gl);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind','head','coat','garment','hasHat','hat']
+    const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind','head','coat','garment','hasHat','hat','clay']
         .map(k=>[k,gl.getUniformLocation(program,k)]));
     // Five GLB materials with separate shading for the face, paint and ears.
     const kinds=['Cotton','Ink','Velvet','Knit','Polish'];
@@ -442,7 +451,7 @@
       }
       gl.bindVertexArray(null);
     }
-    function draw(id,frame,yaw=0,pitch=.069,zoom=1) {
+    function draw(id,frame,yaw=0,pitch=.069,zoom=1,clay=false) {
       if (!model) return;
       model.update(id,frame);
       const w=canvas.width, h=canvas.height;
@@ -452,6 +461,7 @@
       gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
       const mat=new Float32Array([cw,su*sw,-cu*sw,0,cu,su,sw,-su*cw,cu*cw]);
       gl.uniformMatrix3fv(uni.camera,false,mat);
+      gl.uniform1i(uni.clay,clay?1:0);
       const k=zoom*2/framing.edge;
       gl.uniform3f(uni.lens,k*h/w,k,framing.center+.49*Math.max(0,Math.min(1,zoom-1)));
       gl.uniformMatrix4fv(uni['bones[0]'],false,model.palette);
@@ -460,7 +470,7 @@
       if (hat) gl.uniformMatrix4fv(uni.hat,false,hat.world);
       let garment=null, stencil=0;
       for (const c of commands) {
-        if (c.node.hidden) continue;
+        if (c.node.hidden || (clay && c.stencil===2)) continue;
         if (mask && stencil!==c.stencil) {
           stencil=c.stencil;
           if (stencil) {

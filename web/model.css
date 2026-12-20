@@ -84,6 +84,8 @@ main {margin-bottom:24px}
 #snap:disabled+#copy-pose {visibility:hidden}
 .tools {display:grid;gap:8px;bottom:24px;right:23px}
 .tools button {width:38px;height:38px}
+#clay {font-size:12px;font-weight:700}
+#clay[aria-pressed=true] {color:white;background:#b72046;outline:2px solid white}
 #hint {font-size:13px;left:50%;transform:translateX(-50%);color:var(--text);bottom:18px;font-weight:550;white-space:nowrap;pointer-events:none}
 #tip {gap:7px}
 #copy-note:not(:empty)~#tip,#pose-url:not([hidden])~#tip {display:none}
@@ -198,6 +200,7 @@ footer {padding:2px 0 21px;gap:10px;color:#8d675c;font-size:12px}
   #full-snap {min-height:33px;font-size:12px;padding:0 10px}
   .tools {right:13px;bottom:18px;gap:6px}
   .tools button {width:33px;height:33px}
+  #clay {font-size:11px}
   .tools svg,.camera-actions svg {height:18px;width:18px}
   #pad {inset:42px 0 29px}
   #papers {--dot-size:18px;left:6px;bottom:10px;flex-direction:column}

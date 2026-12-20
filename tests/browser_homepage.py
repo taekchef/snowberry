@@ -291,6 +291,10 @@ def bookmark(page,url,dest):
         for key in ('ArrowLeft','ArrowUp','+'):
             doll.press(key)
         expect(doll).to_have_attribute('data-frame','6')
+        page.locator('#clay').click()
+        expect(page.locator('#clay')).to_have_attribute('aria-pressed','true')
+    else:
+        expect(page.locator('#clay')).to_be_hidden()
     page.locator('#make').click()
     expect(page.locator('#still-file')).to_be_enabled(timeout=90000)
     page.locator('#target-os').select_option('mac26')
@@ -308,7 +312,7 @@ def bookmark(page,url,dest):
     choices=dict(frame='7',os='macOS',mac='26',pt='48',paper='night',tool='wait',figure='86',glyph='90',
                  fps='15',size='80',gap='4',threshold='0.8')
     if gl:
-        choices.update(yaw='-15',zoom='1.16')
+        choices.update(yaw='-15',zoom='1.16',clay='1')
     # Read only our own mocked clipboard. Nothing goes to the system clipboard.
     page.evaluate("""() => Object.defineProperty(navigator,'clipboard',{value:{
       writeText:async url=>{ window.__copied=url; }
@@ -339,6 +343,9 @@ def bookmark(page,url,dest):
     expect(page.locator('#speed input:checked')).to_have_value('4')
     if gl:
         expect(page.locator('#make-spec')).to_contain_text('水平 -15° / 俯仰 10°')
+        expect(page.locator('#clay')).to_have_attribute('aria-pressed','true')
+        page.locator('#clay').click()
+        expect(page.locator('#clay')).to_have_attribute('aria-pressed','false')
     assert tiny.evaluate('c=>c.toDataURL()')==raster
     page.locator('#target-os').select_option('linux')
     page.locator('#back').click()

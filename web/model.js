@@ -68,10 +68,17 @@
   let yaw=number('yaw',-360,360,0)*radians;
   let pitch=number('pitch',-80,80,.069/radians)*radians;
   let zoom=number('zoom',.67,2.45,1), changed=true, request=0;
+  let clay=params.get('clay')==='1';
   let stageVisible=true,proofVisible=false,controlsVisible=false,pending=0,job=null,assigned=null;
   const touch=matchMedia('(pointer:coarse)').matches;
   if (touch) $('tip').lastChild.textContent='拖动旋转 · 双指缩放';
   const originalTip=$('tip').innerHTML;
+  function surface() {
+    pressed($('clay'),clay);
+    if (clay) $('tip').textContent='白模预览 · 指针保留原色';
+    else $('tip').innerHTML=originalTip;
+    changed=true;
+  }
   document.documentElement.style.setProperty('--pose-grid',columns*100+'% '+rows*100+'%');
   $('total').textContent=clips.length+' 段';
   if (app.scenes) $('back').hidden=true;
@@ -108,6 +115,7 @@
     if (pinFrame) pair.set('frame',frame+1);
     if (rate.value!=='1') pair.set('rate',rate.value);
     if (stage.dataset.paper!=='mint') pair.set('paper',stage.dataset.paper);
+    if (clay && !useFlat) pair.set('clay','1');
     if (requestedOS || platform.value!=='win') pair.set('os',systems[platform.value]);
     if (platform.value==='mac26') pair.set('mac','26');
     if (platform.value.startsWith('mac') && $('pt-size').value==='48') pair.set('pt','48');
@@ -448,7 +456,7 @@
       $('make').disabled=!app.workshop || !app.toolAtlas;
       $('toggle').disabled=rate.disabled=seek.disabled=false;
       timeline.hidden=false;
-      $('tip').innerHTML=originalTip;
+      surface();
       document.querySelector('.tools').hidden=false;
       supports=['hips','foot L','foot R'].map(part=>model.order.find(node=>node.name==='CTRL · '+part));
       shadow.hidden=supports.some(node=>!node);
@@ -492,7 +500,7 @@
   }
   function draw(sample=frame) {
     const fit=Math.min(1,geometry.framing.width(current.id)*canvas.width/canvas.height);
-    renderer.draw(current.id,sample,yaw,pitch,zoom*fit);
+    renderer.draw(current.id,sample,yaw,pitch,zoom*fit,clay);
     if (!shadow.hidden) ground(zoom*fit);
     canvas.dataset.clip=current.id;
     canvas.dataset.frame=frame;
@@ -706,7 +714,7 @@
       return;
     }
     if (!model || !renderer) return;
-    const name=base+(whole?'-full':'')+'.png';
+    const name=base+(clay?'-clay':'')+(whole?'-full':'')+'.png';
     const w=canvas.width,h=canvas.height;
     const k=1600/Math.max(w,h);
     canvas.width=whole?1600:Math.round(w*k);
@@ -714,7 +722,7 @@
     try {
       // The default square lens is bounded over all poses and angles. Do
       // not touch the interactive zoom, animation clock or camera controls.
-      if (whole) renderer.draw(current.id,frame,yaw,pitch,1);
+      if (whole) renderer.draw(current.id,frame,yaw,pitch,1,clay);
       else draw();
       canvas.toBlob(blob=>{if (blob) save(blob,name);},'image/png');
     } finally {
@@ -738,6 +746,14 @@
   });
   $('prev-action').onclick=()=>cycle(-1);
   $('next-action').onclick=()=>cycle(1);
+  // Keep the inspection surface local to the stage and the PNG camera.
+  // The pointer maker renders the same pose with the original palette.
+  $('clay').onclick=()=>{
+    if (!model || !renderer || useFlat) return;
+    clay=!clay;
+    surface();
+    updateLinks();
+  };
   $('closer').onclick=()=>adjust(yaw,pitch,zoom+.16);
   $('further').onclick=()=>adjust(yaw,pitch,zoom-.16);
   $('reset-view').onclick=()=>adjust(0,.069,1);

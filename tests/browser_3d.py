@@ -28,9 +28,9 @@ def check_face_edges(page):
             if (!paint || !child || /^CTRL · (ear |strawberry hat)/.test(n.name)) n.hidden=true;
           }
         }});
-        function image(id,t,yaw,pitch,withPaint) {
+        function image(id,t,yaw,pitch,withPaint,clay=false) {
           paint=withPaint;
-          view.draw(id,t,yaw,pitch,1.15);
+          view.draw(id,t,yaw,pitch,1.15,clay);
           const px=new Uint8Array(384*384*4);
           gl.readPixels(0,0,384,384,gl.RGBA,gl.UNSIGNED_BYTE,px);
           if (gl.isEnabled(gl.STENCIL_TEST) || gl.getError()) throw Error('WebGL state leak');
@@ -39,11 +39,17 @@ def check_face_edges(page):
         for (const pose of [['arrow',0,0,0],['unavailable',21,-1.05,-.26],
                             ['shy',13,1.02,.12],['inspect',22,-1.48,.2]]) {
           const plain=image(...pose,false), ink=image(...pose,true);
-          let color=0, alpha=0;
+          const clay=image(...pose,true,true);
+          let color=0, alpha=0, clayAlpha=0, clayColor=0;
           for (let i=0;i<ink.length;i+=4) {
             if (plain[i]!==ink[i]) color++;
             if (plain[i+3]!==ink[i+3]) alpha++;
+            if (clay[i+3]!==plain[i+3]) clayAlpha++;
+            if (clay[i+3]===255 && clay[i]-clay[i+2]>35) clayColor++;
           }
+          // Even with the face visible in the rig, the preview should be
+          // neutral and exactly match the unpainted silhouette.
+          if (clayAlpha || clayColor) throw Error('Clay pass drift: '+[look,pose,clayAlpha,clayColor]);
           stats.push([look,pose[0],color,alpha,gl.getContextAttributes().stencil]);
         }
         model.update('arrow',0);
@@ -86,6 +92,11 @@ def exercise(page,shots,folder,small=False,sweep=False):
     page.locator('#seek').fill('11')
     expect(canvas).to_have_attribute('data-frame','11')
     expect(page.locator('#frame')).to_have_text('12 / 60')
+    clay=page.locator('#clay')
+    for state in ('true','false'):
+        clay.click()
+        expect(clay).to_have_attribute('aria-pressed',state)
+        expect(canvas).to_have_attribute('data-frame','11')
     for factor in ('0.25','0.5','1.5','2','1'):
         page.locator('#rate').select_option(factor)
         expect(page.locator('#rate')).to_have_value(factor)

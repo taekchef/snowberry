@@ -445,6 +445,7 @@ function studioLink(){
   if (current===deepLink.get('clip') && byId[tool]?.points) params.set('tool',tool);
   const paper=deepLink.get('paper');
   if (['peach','night','milk'].includes(paper)) params.set('paper',paper);
+  if (deepLink.get('clay')==='1') params.set('clay','1');
   const url='studio.html?'+params;
   $('atelier').href=url;
   $('custom').href=url+'#maker';

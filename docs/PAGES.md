@@ -30,6 +30,7 @@
 | --- | --- | --- |
 | `yaw`、`pitch` | `-40`、`10` | 水平转角与俯仰角，单位为度，影响指针导出 |
 | `zoom`、`paper` | `1.16`、`night` | 模型查看倍率与底色，导出的指针保持透明 |
+| `clay` | `1` | [白模侧脸](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=inspect&frame=23&yaw=-71&pitch=5&paper=night&clay=1&rate=0.5)用于立体预览和透明 PNG。指针保留原色。仅在 WebGL 2 可用时生效 |
 | `tool` | `wait` | 系统用途的 ID，可以把跟随动作配给任一工具 |
 | `figure`、`glyph` | `86`、`90` | 雪美大小和图标大小，单位为百分比 |
 | `fps` | `15` | 导出帧率，可选 10、15、20、30 |

@@ -54,6 +54,8 @@ Windows 包包含 17 个系统位置和 15 个可选工具。Linux 有 32 个基
 
 点官网工坊里相机旁的链接图标，可以分享当前帧、视角和比例。试试[雏菊毛衣的斜侧面](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=arrow&frame=1&yaw=-40&pitch=10&paper=night)、[侧身闻花](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=inspect&frame=21&yaw=-58&pitch=2&rate=0.5)或[在沙漏旁晃脚丫](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&frame=7&yaw=-15&pitch=10&tool=wait&figure=86&glyph=90&fps=15#maker)。[网址参数](docs/PAGES.md)也可以手动调整。
 
+[看闻花时的白模](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=inspect&frame=23&yaw=-71&pitch=5&paper=night&clay=1&rate=0.5)，点「白模」就能在同一帧、同一角度换回彩色。白模可以拍照、分享，做成指针时保留原色。
+
 两个进度条都能选帧。暂停在喜欢的动作上，转身、换装或切换分类时，同一个动作会保留选好的姿势。[用四分之一速看悬空踢腿](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&rate=0.25&yaw=-24&pitch=9)，模型预览会在关键帧间平滑转动关节。导出预览按文件的帧率播放。导出时可选每秒 10、15、20 或 30 帧，或者只保存选中的姿势。每次只导出当前用途，想直接安装全套请用上方系统指针包。
 
 也可以[下载离线 3D 工坊](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-3D.zip)，解压后双击 `Snowberry-3D.html`。两套模型、全部动作和图标都在本地。用支持 WebGL 2 的新版浏览器打开，暂停后可以逐帧查看、转动镜头、保存透明全身图。

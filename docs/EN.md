@@ -34,6 +34,8 @@ Extract the whole archive first. Start with the default 64-pixel canvas and 8-pi
 
 [Smell a flower](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=inspect&frame=21&yaw=-58&pitch=2&rate=0.5) · [Watch the little frown](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=unavailable&frame=28&yaw=-40&pitch=10&rate=0.5) · [Slow down a swing](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&rate=0.25&yaw=-24&pitch=9)
 
-Drag the 3D model to rotate it. Scrub the timeline to pick a frame. The link icon copies the pose and view. The web interface is in Chinese. “动作图鉴” is the action gallery, “3D 工坊” is the studio, “跟随设置” opens the controls and “下载” takes you to downloads.
+Drag the 3D model to rotate it. Scrub the timeline to pick a frame. The link icon copies the pose and view. Open the [clay view](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=inspect&frame=23&yaw=-71&pitch=5&paper=night&clay=1&rate=0.5) and tap “白模” to switch back to color. You can save either view as a transparent PNG. Cursors always export in color.
+
+The web interface is in Chinese. “动作图鉴” is the action gallery, “3D 工坊” is the studio, “跟随设置” opens the controls and “下载” takes you to downloads.
 
 Snowberry is an independent fan project. The [MIT license](../LICENSE) covers the code and the original strawberry tool icons. Flurry, Animal Crossing and related character rights belong to Nintendo and their respective owners. See the [art notice](../art/NOTICE.txt).
