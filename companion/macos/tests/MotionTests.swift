@@ -112,7 +112,7 @@ import Foundation
         testSuspension()
 
         // Cross each edge and direction at arbitrary fractional pointer points.
-        var placements = 0
+        var placements = testLowerCorners(catalog)
         for bounds in [CGRect(x: -1800, y: 20, width: 1440, height: 850),
                        CGRect(x: 0, y: -1015, width: 1600, height: 980),
                        CGRect(x: 40, y: 120, width: 360, height: 720)] {
@@ -145,6 +145,94 @@ import Foundation
         let tiny = CGRect(x: 0, y: 0, width: 96, height: 96)
         precondition(follow.origin(now: 1, point: CGPoint(x: 50, y: 50), size: 96, bounds: tiny) == nil)
         print("Swift OK · \(Clip.allCases.count) clips, 8 directions, click/drag, gait transitions, \(placements) placements")
+    }
+
+    static func testLowerCorners(_ catalog: Catalog) -> Int {
+        var count = 0
+        for origin in [CGPoint.zero, CGPoint(x: -1580, y: -890)] {
+            let bounds = CGRect(origin: origin, size: CGSize(width: 1366, height: 768))
+            for size in CompanionSize.allCases.map(\.points) {
+                for spacing in Spacing.allCases {
+                    for right in [false, true] {
+                        for diagonal in [false, true] {
+                            for release in [false, true] {
+                                count += testCrossing(catalog, bounds: bounds, size: size, spacing: spacing,
+                                                      right: right, diagonal: diagonal, release: release)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        // On a very narrow screen a diagonal approach can consume the
+        // remaining side clearance before the upward crossing finishes.
+        let narrow = CGRect(x: -360, y: -768, width: 360, height: 768)
+        for pace in [3, 4] {
+            var follow = Placement()
+            var previous: CGPoint?
+            for i in 0..<100 {
+                let y = CGFloat(max(0, 252 - pace*i))
+                let point = CGPoint(x: narrow.maxX - min(180, y + 32), y: narrow.minY + y)
+                let origin = follow.origin(now: Double(i)/60, point: point, size: 96,
+                                           bounds: narrow, spacing: .far, clip: .tug)!
+                let rect = CGRect(origin: origin, size: CGSize(width: 96, height: 96))
+                precondition(narrow.contains(rect))
+                precondition(!rect.insetBy(dx: -15.99, dy: -15.99).contains(point))
+                if let last = previous {
+                    precondition(hypot(origin.x - last.x, origin.y - last.y) <= 20)
+                }
+                previous = origin
+                count += 1
+            }
+        }
+        return count
+    }
+
+    // At 60 Hz, approach a lower corner at 2 pt/tick, dwell, then retrace.
+    // Release mid-crossing on alternate runs, while the body is to the side.
+    static func testCrossing(_ catalog: Catalog, bounds: CGRect, size: CGFloat, spacing: Spacing,
+                             right: Bool, diagonal: Bool, release: Bool) -> Int {
+        var follow = Placement(), motion = Motion(catalog)
+        var previous: CGPoint?
+        var releaseAt: Int?
+        var crossedUp = false, crossedDown = false
+        let gap = spacing.points
+        for i in 0..<360 {
+            let now = Double(i) / 60
+            let distance = CGFloat(min(120, max(0, 120 - i, i - 180))) * 2
+            let inset = diagonal ? max(1, distance - 10) : size / 2 + 12
+            let point = CGPoint(x: right ? bounds.maxX - inset : bounds.minX + inset,
+                                y: bounds.minY + distance + 1)
+            let pose = motion.sample(now: now, point: point, held: i > 0 && releaseAt == nil)
+            let origin = follow.origin(now: now, point: point, size: size, bounds: bounds,
+                                       spacing: spacing, clip: pose.clip)!
+            let rect = CGRect(origin: origin, size: CGSize(width: size, height: size))
+            precondition(bounds.contains(rect))
+            if let last = previous {
+                precondition(hypot(origin.x - last.x, origin.y - last.y) <= 16)
+            }
+            previous = origin
+            if let at = releaseAt, i >= at && i < at + 48 { precondition(pose.clip == .land) }
+            if point.y > rect.minY - gap && point.y < rect.maxY + gap {
+                precondition(right ? rect.maxX + gap <= point.x : rect.minX - gap >= point.x)
+                if i <= 120 {
+                    crossedUp = true
+                    if release && releaseAt == nil {
+                        precondition(pose.clip == .tug)
+                        releaseAt = i + 1
+                    }
+                } else {
+                    crossedDown = true
+                }
+            }
+            if i == 179 { precondition(rect.minY - gap >= point.y) }
+            if i == 359 {
+                precondition(rect.maxY + gap <= point.y)
+                if !release { precondition(rect.midX == point.x) }
+            }
+        }
+        precondition(crossedUp && crossedDown && (releaseAt != nil) == release)
+        return 360
     }
 
     static func testSuspension() {

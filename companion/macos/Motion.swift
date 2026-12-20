@@ -444,13 +444,12 @@ private struct Spring {
     private var progress = 0.0
     private var velocity = 0.0
 
-    mutating func step(towards enabled: Bool, dt: Double) -> CGFloat {
+    mutating func step(towards enabled: Bool, dt: Double, rate: Double = 29) -> CGFloat {
         let goal = enabled ? 1.0 : 0.0
         if dt < 0 || dt >= 0.45 {
             progress = goal
             velocity = 0
         } else {
-            let rate = 29.0
             let displacement = progress - goal
             let impulse = velocity + rate * displacement
             let damping = exp(-rate * dt)
@@ -468,8 +467,52 @@ struct Placement {
     private var right = true
     private var above = false
     private var suspended = false
-    private var horizontal = Spring(), vertical = Spring(), hanging = Spring()
+    private var horizontal = Spring(), hanging = Spring()
     private var lag = CGPoint.zero
+    private var crossingRight: Bool?
+    private var offset = CGPoint.zero
+
+    // Keep offsets in pointer coordinates. First move to the open side,
+    // cross the pointer's height there, then rejoin the moving target.
+    private mutating func route(_ goal: CGPoint, at point: CGPoint, within bounds: CGRect,
+                                size: CGFloat, gap: CGFloat, step: CGFloat) -> CGPoint {
+        guard let throughRight = crossingRight, let last = previous else {
+            offset = goal
+            return goal
+        }
+        let margin = size + gap + 1
+        // Finish each leg before the next edge closes off the route. In a
+        // narrow space, horizontal pointer motion can also limit vertical travel.
+        func advance(_ current: CGFloat, _ to: CGFloat, room: CGFloat, closing: CGFloat) -> CGFloat {
+            let ticks = closing > 0 ? max(1, floor((room - margin) / closing) + 1) : CGFloat.infinity
+            let amount = max(step, abs(to - current) / ticks)
+            if abs(to - current) <= amount { return to }
+            return current + (to > current ? amount : -amount)
+        }
+        // One extra point protects the requested gap when rounding the window.
+        let sideX = throughRight ? gap + 1 : -margin
+        let clear = above ? offset.y >= gap + 1 : offset.y <= -margin
+        if clear {
+            let dx = goal.x - offset.x, dy = goal.y - offset.y
+            let distance = hypot(dx, dy)
+            if distance <= step {
+                offset = goal
+                crossingRight = nil
+            } else {
+                offset.x += dx * step / distance
+                offset.y += dy * step / distance
+            }
+        } else if offset.x != sideX {
+            let room = above ? point.y - bounds.minY : bounds.maxY - point.y
+            let dy = point.y - last.position.y
+            offset.x = advance(offset.x, sideX, room: room, closing: above ? -dy : dy)
+        } else {
+            let room = throughRight ? bounds.maxX - point.x : point.x - bounds.minX
+            let dx = point.x - last.position.x
+            offset.y = advance(offset.y, goal.y, room: room, closing: throughRight ? dx : -dx)
+        }
+        return offset
+    }
 
     mutating func origin(now: Double, point: CGPoint, size: CGFloat,
                          bounds: CGRect, spacing: Spacing = .standard, clip: Clip = .arrow) -> CGPoint? {
@@ -493,20 +536,29 @@ struct Placement {
         }
         let roomBelow = point.y - bounds.minY
         let roomAbove = bounds.maxY - point.y
-        if !above && roomBelow < size + drop && roomAbove >= size + drop {
+        let oldAbove = above
+        // Reserve time for a full side change at a 140 pt/s descent. Faster
+        // approaches adjust the horizontal step using the actual displacement.
+        let span = size + 2 * gap
+        let speed = min(480, max(360, span * 5))
+        let lead = (span + 2) * 140 / speed + 3
+        let threshold = size + max(drop, gap + lead)
+        if !above && roomBelow < threshold && roomAbove >= size + drop {
             above = true
-        } else if above && (roomBelow >= size + drop + 18 || roomAbove < size + drop) {
+        } else if above && (roomBelow >= threshold + 18 || roomAbove < size + drop) {
             above = false
         }
-        let side = horizontal.step(towards: right, dt: dt)
-        let lift = vertical.step(towards: above, dt: dt)
-        // Move around the click point when passing between the bottom and
-        // top anchors. A vertical sprint also uses land, but stays at the side.
-        let swing = min(1, max(0, (abs(2 * lift - 1) - 0.6) / 0.4))
-        let hang = suspension * swing
-        let across = min(1, max(0, (lift - 0.2) / 0.6))
-        let dx = -size / 2 + (1 - hang) * (2 * side - 1) * (size / 2 + gap)
-        let dy = -size - drop + across * (size + 2 * drop)
+        if dt < 0 || dt >= 0.45 {
+            crossingRight = nil
+        } else if oldAbove != above && crossingRight == nil {
+            // Hold the chosen side through the crossing, even if the regular
+            // horizontal spring changes direction near the same corner.
+            crossingRight = point.x <= bounds.midX
+        }
+        // Bound the peak speed of a long horizontal spring travel.
+        let side = horizontal.step(towards: right, dt: dt, rate: min(29, 1800 / Double(span)))
+        let dx = -size / 2 + (1 - suspension) * (2 * side - 1) * (size / 2 + gap)
+        let dy = above ? drop : -size - drop
 
         if let last = previous, dt >= 0, dt < 0.45 {
             let limit = size * 0.16
@@ -516,17 +568,18 @@ struct Placement {
         } else {
             lag = .zero
         }
-        previous = Sample(time: now, position: point)
         // The suspended pose can swing either way. Outside the drag, inertia
         // is allowed away from the cursor so text and tools stay readable.
-        let trailX = (right == (lag.x >= 0)) ? lag.x : lag.x * hang
+        let trailX = (right == (lag.x >= 0)) ? lag.x : lag.x * suspension
         let trailY = above ? max(0, lag.y) : min(0, lag.y)
-        var x = min(max((point.x + dx + trailX).rounded(), bounds.minX), bounds.maxX - size)
-        var y = min(max((point.y + dy + trailY).rounded(), bounds.minY), bounds.maxY - size)
+        let goal = CGPoint(x: dx + trailX, y: dy + trailY)
+        let shift = route(goal, at: point, within: bounds, size: size, gap: gap, step: speed * CGFloat(dt))
+        previous = Sample(time: now, position: point)
+        var x = min(max((point.x + shift.x).rounded(), bounds.minX), bounds.maxX - size)
+        var y = min(max((point.y + shift.y).rounded(), bounds.minY), bounds.maxY - size)
         if x - gap < point.x && point.x < x + size + gap &&
             y - gap < point.y && point.y < y + size + gap {
-            // If the pointer crossed an edge faster than the spring can
-            // respond, use whichever side still leaves the full safety gap.
+            // Last resort for a discontinuity or a very narrow display.
             let left = point.x - size - gap
             let rightX = point.x + gap
             if right && rightX + size <= bounds.maxX { x = rightX }
