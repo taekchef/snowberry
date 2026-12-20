@@ -241,7 +241,7 @@ private struct Direction {
 struct Motion {
     private let catalog: Catalog
     private let sensitivity: Sensitivity
-    private var previous, down, tap: Sample?
+    private var previous, down, tap, progress: Sample?
     private var clickCount = 0
     private var dragging = false
     private var tugging = false
@@ -279,6 +279,19 @@ struct Motion {
         let instantaneous = min(3600, distance / dt)
         speed += (instantaneous - speed) * (1 - exp(-dt / 0.040))
         guard direction.update(from: prior, to: next, tugging: tugging) else { return false }
+        // After a real walk, alternating between adjacent positions can
+        // keep an established heading alive. Count net travel in points.
+        if down == nil, let anchor = progress, let last = movedAt,
+           next.time - last < Direction.coast, anchor.distance(to: next.position) < 4 {
+            if next.time - anchor.time >= 0.20 {
+                direction = Direction(facingRight: direction.facingRight)
+                movedAt = nil
+                speed = 0
+                return false
+            }
+        } else {
+            progress = next
+        }
         movedAt = next.time
         if speed >= sensitivity.startRunning ||
             (distance >= 54 && instantaneous >= sensitivity.startRunning) {

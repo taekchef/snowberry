@@ -107,6 +107,7 @@ import Foundation
         testDrag(catalog)
         testHeadings(catalog)
         testRestart(catalog)
+        testQuietPointer(catalog)
         testSwingTurns(catalog)
         testTempo(catalog)
         testSuspension()
@@ -393,6 +394,29 @@ import Foundation
                         precondition(!pose.mirrored)
                     }
                 }
+            }
+        }
+    }
+
+    static func testQuietPointer(_ catalog: Catalog) {
+        for amplitude: CGFloat in [0.5, 1] {
+            var motion = Motion(catalog)
+            for i in 0...10 {
+                let p = CGPoint(x: 99, y: 100 + 4*i)
+                let pose = motion.sample(now: Double(i)*0.016, point: p, held: false)
+                if i == 10 { precondition(pose.clip == .rise) }
+            }
+            for i in 1...400 {
+                let x = 100 + (i.isMultiple(of: 2) ? -amplitude : amplitude)
+                let pose = motion.sample(now: Double(10+i)*0.016,
+                                         point: CGPoint(x: x, y: 140), held: false)
+                if i >= 16 && i < 360 { precondition(pose.clip == .arrow, "stationary pointer") }
+                if i == 400 { precondition(pose.clip == .curious, "idle time") }
+            }
+            for i in 1...20 {
+                let p = CGPoint(x: 100, y: 140-i)
+                let pose = motion.sample(now: Double(410+i)*0.016, point: p, held: false)
+                if i == 20 { precondition(pose.clip == .dive, "slow restart") }
             }
         }
     }
