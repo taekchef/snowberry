@@ -26,7 +26,7 @@ SHOTS=(
     ('shy',    'daisy', 14,'双击害羞','#e4f2f9'),
     ('dance',  'berry', 18,'三击跳舞','#ffe9e1'),
     ('curious','berry', 11,'追蝴蝶',  '#e7f3dc'),
-    ('inspect','daisy', 44,'闻花香',  '#ffedc5'),
+    ('inspect','daisy', 20,'闻花香',  '#ffedc5'),
     ('sing',   'berry', 36,'哼小曲',  '#ffebf2'),
     ('nap',    'daisy',  8,'打盹',    '#eceafc'),
 )
@@ -38,7 +38,7 @@ EXPRESSIONS=(
     ('berry','text',22,        '翻开自然图鉴'),
     ('daisy','help',22,        '歪头想一想'),
     ('berry','no-drop',17,     '吓了一跳'),
-    ('daisy','unavailable',12, '有点担心'),
+    ('daisy','unavailable',36, '有点委屈'),
     ('berry','col',4,          '用力往外推'),
     ('daisy','wait',22,        '困得直点头'),
     ('berry','link',17,        '红着脸送心'),

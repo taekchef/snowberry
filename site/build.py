@@ -58,7 +58,9 @@ PET = set(NOTES) | {'arrow','context','grab','grabbing','person','link','help','
 THUMB = dict(REPRESENTATIVE, arrow=.067, link=.4375, text=.377,
              walk=.136, run=.286, brake=.214, joy=.393, shy=.415, nap=.08,
              rise=.25, dive=.65, climb=.26, glide=.41, tug=.25, land=.25,
-             curious=.226, dance=.42, inspect=.797, sing=.61, **{'no-drop':.42})
+             # Match the shared close-ups of the sniff and the downcast gaze.
+             curious=.226, dance=.42, inspect=20/56, sing=.61,
+             unavailable=36/40, **{'no-drop':.42})
 CUES = {
     'walk':'小碎步', 'run':'快跑', 'brake':'急停', 'joy':'送爱心', 'shy':'害羞',
     'nap':'打盹', 'curious':'追蝴蝶', 'dance':'跳舞', 'inspect':'闻花香', 'sing':'唱歌',
