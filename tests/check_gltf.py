@@ -43,6 +43,28 @@ def check_eyes(name, poses, values):
             assert 'worried eye' in shown and 'laughing eye' not in shown, (name, attr)
 
 
+def check_head_sections(vertices, indices):
+    """Measure the exported head in its own coordinates, excluding ears and ink."""
+    triangles = vertices[indices.reshape(-1, 3)].astype(float)
+    scale = 100 / float(np.ptp(vertices[:, 0]))
+    for name, z, expected in [
+        ('eyes', .07, (90.5, 44.2, 48.1)),
+        ('muzzle', -.38, (99.7, 55.7, 46.5)),
+        ('chin', -.75, (82.3, 44.2, 34.7)),
+    ]:
+        # Intersect the triangle edges themselves. The rear cheek rises towards
+        # the collar, so a single vertex ring does not describe a level section.
+        above = triangles[:, :, 2] > z
+        face, edge = np.nonzero(above != np.roll(above, -1, axis=1))
+        start = triangles[face, edge]
+        delta = triangles[face, (edge + 1) % 3] - start
+        fraction = (z - start[:, 2]) / delta[:, 2]
+        x, y = (start[:, :2] + fraction[:, None] * delta[:, :2]).T
+        width, front, back = actual = scale * np.array([np.ptp(x), -y.min(), y.max()])
+        np.testing.assert_allclose(actual, expected, rtol=0, atol=.1, err_msg=name)
+        print(f'{name} z={z:.2f}: width {width:.1f}, front {front:.1f}, back {back:.1f}')
+
+
 def check(file):
     blob=file.read_bytes()
     header=struct.unpack_from('<4sIII4s',blob)
@@ -91,6 +113,9 @@ def check(file):
             if 'WEIGHTS_0' in attrs:
                 assert np.allclose(attrs['WEIGHTS_0'].sum(axis=1),1)
                 assert attrs['JOINTS_0'].max()==2
+    head = nodes[controls['CTRL · head']]
+    surface, = doc['meshes'][head['mesh']]['primitives']
+    check_head_sections(data[surface['attributes']['POSITION']], data[surface['indices']])
     assert len(doc['skins'])==1 and len(doc['skins'][0]['joints'])==3
     states=json.loads((ROOT/'art/states.json').read_text(encoding='utf-8'))
     states+=json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
