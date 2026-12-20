@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from math import atan2, degrees, exp, hypot
 
 FPS = 20
+COAST = .086
 SIZES = (40, 48, 64, 80, 96)
 GAPS = (4, 8, 16)
 SENSITIVITY = {'calm': 1.25, 'normal': 1., 'quick': .8}
@@ -110,12 +111,12 @@ class Motion:
     def _heading(self, dx, dy, now):
         # Sum recent displacement with a short exponential tail. A few pixels
         # of jitter near vertical or 22.5° boundaries should not turn her.
-        gap = now-self.moved if self.moved is not None else .086
+        gap = now-self.moved if self.moved is not None else COAST
         px, py = self.vector
         active = self.walking or self.tugging
         # Discard a tentative, isolated sideways twitch before a fresh start.
         twitch = (not px and py*dy < 0) or (not py and px*dx < 0)
-        if gap >= .086 or (not active and twitch):
+        if gap >= COAST or (not active and twitch):
             self.pending = None
             px, py = 0., 0.
             if not self.tugging:
@@ -150,11 +151,20 @@ class Motion:
 
     def _travel(self, dt, dx, dy, now):
         distance = hypot(dx, dy)
+        if now-self.active_at >= .2:
+            # Keep sampling noise so it cannot look like a fresh start.
+            if distance:
+                self.moved = now
+            self.running = self.walking = False
+            self.direction = self.pending = None
+            self.vector = 0., 0.
+            self.speed = 0.
+            return
         # Smooth a noisy trackpad, but react immediately to a single fast flick.
         instant = distance/dt
         self.speed += (min(instant, 3600)-self.speed) * (1-exp(-dt/.042))
         if not distance:
-            if self.moved is not None and now-self.moved >= .086:
+            if self.moved is not None and now-self.moved >= COAST:
                 self.running = self.walking = False
                 self.speed = 0.
             return
@@ -221,7 +231,7 @@ class Motion:
             step = OCTANTS[self.direction] if self.direction is not None else 'walk'
             return 'run' if self.running and step == 'walk' else step
         if (self.fast_distance > 38 and now-self.fast_at < .175
-                and self.moved is not None and now-self.moved >= .086):
+                and self.moved is not None and now-self.moved >= COAST):
             self.fast_distance = 0.
             return 'land' if self.direction in (2, 6) else 'brake'
         if self.name in ('brake', 'land') and now-self.entered < self.frames[self.name]/FPS:
@@ -237,12 +247,19 @@ class Motion:
         if self.last is None:
             self.entered = self.active_at = now
             self.ignore_buttons = held or secondary
+            self.anchor_x, self.anchor_y = x, y
             self.last = now, x, y
         stamp, prev_x, prev_y = self.last
         self.last = now, x, y
         dt = max(1/1000, now-stamp)
         dx, dy = x-prev_x, y-prev_y
-        if dx or dy or held or self.pressed or secondary or self.secondary:
+        # Count net travel separately from raw samples. A nudge after a
+        # pause wakes her immediately, but a vibrating pen can still rest.
+        progress = (dx or dy) and (
+            self.moved is None or now-self.moved >= COAST or role != self.role
+            or hypot(x-self.anchor_x, y-self.anchor_y) >= 4)
+        if progress or held or self.pressed or secondary or self.secondary:
+            self.anchor_x, self.anchor_y = x, y
             self.active_at = now
         idle = now-self.active_at
         if role != self.role:
@@ -283,6 +300,9 @@ def ease(t):
 class Position:
     """Follow beside the pointer, hang under it during a tug, then ease back."""
 
+    HANDOFF = .25
+    ARC_SPEED = 440
+
     def __init__(self, gap=8):
         self.gap = gap
         self.last = None
@@ -307,10 +327,17 @@ class Position:
         corners.append(end)
         return corners
 
-    def _follow_arc(self, now):
+    def _follow_arc(self, now, room, closing):
         start, path = self.arc
-        # At 60 Hz each eased segment peaks at 11 logical pixels per frame.
-        distance = max(0., now-start)*440
+        # Finish the sideways leg before the vertical gap closes. Spread
+        # any extra travel over the available ticks instead of snapping.
+        if len(path) == 4 and closing > 0:
+            stamp = self.last[0]
+            ticks = 1+max(0, room)/closing
+            remaining = abs(path[1][0]-path[0][0])/self.ARC_SPEED - (stamp-start)
+            start -= max(0., remaining/ticks - (now-stamp))
+            self.arc = start, path
+        distance = max(0., now-start)*self.ARC_SPEED
         for (x, y), (end_x, end_y) in zip(path, path[1:]):
             length = hypot(end_x-x, end_y-y)
             if distance < length:
@@ -340,7 +367,7 @@ class Position:
         hanging = pose == 'tug' or (pose == 'land' and self.hanging)
         changed = self.hanging != hanging
         if changed:
-            self.slide_until = now+.25
+            self.slide_until = now+self.HANDOFF
             self.hanging = hanging
         sliding = now < self.slide_until
         # Keep the landing exactly where the last suspended frame appeared,
@@ -413,7 +440,16 @@ class Position:
             # while a diagonal drag crosses the ordinary side threshold.
             via = side-x
             if hanging:
-                via = gap if x <= sx+width/2 else -size-gap
+                through_right = x <= sx+width/2
+                if sliding and not self.below:
+                    # A new tug can start halfway through a bottom turn.
+                    # Keep the nearer lane if it will stay open long enough.
+                    near_right = px+size/2 > old_x
+                    room = right-x-gap if near_right else x-size-gap-sx
+                    approach = x-old_x if near_right else old_x-x
+                    if room >= max(0., approach)*self.HANDOFF/max(.001, now-stamp):
+                        through_right = near_right
+                via = gap if through_right else -size-gap
             path = self._detour((px-old_x, py-old_y), (ideal_x-x, ideal_y-y), size, via)
             self.arc = stamp, path
             self.paused_arc = False
@@ -421,7 +457,9 @@ class Position:
             # Keep the planned side if a fast flick consumes the reserve.
             _, path = self.arc
             side = x+path[1][0]
-            dx, dy = self._follow_arc(now)
+            room = y-size-gap-sy if self.below else bottom-y-gap
+            closing = old_y-y if self.below else y-old_y
+            dx, dy = self._follow_arc(now, room, closing)
             tx, ty = x+dx, y+dy
         tx, ty = clamp(tx, sx, right), clamp(ty, sy, bottom)
         if tx-gap < x < tx+size+gap and ty-gap < y < ty+size+gap:

@@ -107,6 +107,53 @@ class AnimationTests(unittest.TestCase):
                     continue
                 self.assertEqual((p.name, p.mirror), (expected, False), (dt, dy, noise, i))
 
+    def test_jitter_after_travel_allows_rest_and_wake(self):
+        for dx, dy in ((0, -4), (4, 0), (-3, 3)):
+            m = Motion(FRAMES)
+            for i in range(11):
+                pose = m.sample(i*.016, dx*i, dy*i)
+            self.assertIn(pose.name, ('rise', 'walk', 'glide'))
+            x, y = dx*10, dy*10
+            for i in range(1, 1301):
+                pose = m.sample((10+i)*.016, x+i%2, y)
+                if .22 <= i*.016 <= 5.9:
+                    self.assertEqual(pose.name, 'arrow')
+            self.assertEqual(pose.name, 'nap')
+            self.assertGreater(pose.idle, 20)
+            # A real pause makes even a one-pixel nudge a wake-up.
+            self.assertEqual(m.sample(21.1, x, y).name, 'nap')
+            wake = m.sample(21.116, x+1, y)
+            self.assertEqual((wake.name, wake.idle), ('arrow', 0.))
+
+    def test_slow_progress_and_buttons_through_jitter(self):
+        # Moving one pixel at a time should still carry the stride.
+        for i in range(1, 100):
+            pose = self.sample(i*.016, 140+i, 120+i%2)
+            if i > 5:
+                self.assertEqual((pose.name, pose.mirror), ('walk', True))
+        for i in range(100, 130):
+            pose = self.sample(i*.016, 240+i%2, 120)
+        self.assertEqual(pose.name, 'arrow')
+        self.sample(2.08, 240, 120, True)
+        click = self.sample(2.13, 241, 120)
+        self.assertEqual((click.name, click.idle), ('joy', 0.))
+        self.sample(2.2, 240, 120, True)
+        for i in range(1, 36):
+            tug = self.sample(2.2+i*.016, 264+i%2, 120, True)
+            self.assertEqual((tug.name, tug.idle), ('tug', 0.))
+        self.assertEqual(self.sample(2.8, 264, 120).name, 'land')
+
+    def test_slow_diagonal_and_coast(self):
+        # Ease down to one pixel per axis every three samples (~29 px/s).
+        m = Motion(FRAMES)
+        m.sample(0, 0, 0)
+        for i in range(1, 101):
+            p = 2*i if i <= 10 else 20+(i-10)//3
+            pose = m.sample(i*.016, p, p)
+            self.assertEqual(pose.name, 'glide')
+        self.assertEqual(m.sample(1.685, p, p).name, 'glide')
+        self.assertEqual(m.sample(1.687, p, p).name, 'arrow')
+
     def test_sector_boundaries_and_jitter(self):
         for dy, action in ((41, 'run'), (42, 'glide'), (241, 'glide'), (242, 'dive')):
             self.motion.reset()
@@ -354,6 +401,23 @@ class GeometryTests(unittest.TestCase):
                 points += [(1365, 767, 'land')]*8
                 points += [(1365-d, 767-d, 'arrow') for d in range(0, 280, 2)]
                 self.trace(points, (0, 0, 1366, 768), size, gap)
+
+    def test_drag_becomes_suspended_during_a_bottom_turn(self):
+        # At x=850 switching lanes on suspension used to cause a 66 px
+        # sideways jump while the pointer moved 6 px straight down.
+        for x, y, dx, dy, size, gap in ((850, 655, 0, 6, 64, 8), (1250, 648, 0, 10, 64, 8),
+                                        (1246, 655, 6, 6, 64, 8), (1180, 593, 6, 6, 96, 16)):
+            with self.subTest(x=x, y=y, dx=dx, dy=dy, size=size, gap=gap):
+                sample = Motion(FRAMES).sample
+                points = []
+                for i in range(130):
+                    if 10 <= i < 45:
+                        x, y = min(1365, x+dx), min(767, y+dy)
+                    pose = sample(i*.016, x, y, held=0 < i < 45)
+                    points.append((x, y, pose.name))
+                self.assertEqual([points[i][2] for i in (9, 10, 16, 45, 129)],
+                                 ['grab', 'grabbing', 'tug', 'land', 'arrow'])
+                self.trace(points, (0, 0, 1366, 768), size, gap, fps=1/.016)
 
     def test_horizontal_retreat_along_top_and_bottom(self):
         for y, action in product((-768, -1), ('arrow', 'tug')):
