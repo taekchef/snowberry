@@ -19,6 +19,8 @@ node tests/check_pose_bounds.js build/model
 
 `model` 会用独立的 Blender 进程重新打开工程，对照控制器检查时间轴上每一帧的位移、头部和身体旋转、缩放和道具显隐。GLB 读回检查关键帧、蒙皮、转向和动作总时长。几何测试覆盖 48 个片段，按可见顶点相对相机中心的最大半径计算旋转视角下的取景范围。
 
+`glb` 还会调用 [check_neck.py](../tests/check_neck.py)。每套衣服有 1,856 个姿势，先在下巴中央及周围 12 个点测量头与身体、衣领的交叠，再从正面、斜侧、侧面、背面和俯仰共八个视角检查头宽中央 40% 的五条纵线。两套合计 29,696 次姿势投影。它能发现交叠丢失、下颌过平和转头时下巴偏移过大的情况。灯光形成的暗线和脸型是否自然仍要看成片。
+
 只看关键动作时，可以先做这组小图。
 
 ```sh
@@ -76,7 +78,11 @@ python make.py homepage
 
 ```sh
 python tests/check_homepage.py build/homepage --cache build --build build
+node tests/check_pose_bounds.js build/model build/homepage
 python tests/site_motion.py --chrome /usr/bin/chromium
+python tests/browser_homepage.py build/homepage --capture build/layout
+python -m zipfile -e dist/Snowberry-Preview.zip build/portable
+python tests/browser_homepage.py build/portable/Snowberry-Preview
 npm install --prefix build/ui --ignore-scripts --no-save linkedom@0.18.12
 NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage
 NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage --shared
@@ -84,9 +90,12 @@ NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage --s
 NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage --shared --reduced
 ```
 
-第一项加 `--dist dist` 可核对三个平台的六个下载包与源码包的校验值。第二项使用合成图测试变速、转向、点按、镜像同帧、暂停和慢加载。第三、四项是可选的界面逻辑测试，使用 Node.js 22.7 以上版本，在离线 DOM 中点击 96 种动作和服装组合、试用每个尺寸和落点。可把最后一个参数换为解压出的离线预览目录复测。
+- 给静态资源检查加上 `--dist dist` 可核对三个平台的六个下载包与源码包的校验值。`site_motion.py` 使用合成图测试变速、转向、点按、镜像同帧、暂停和慢加载。
+- 给 `check_pose_bounds.js` 加上网页目录，会用两套 GLB 的逐帧三维变换核对官网中的脚底投影。地面阴影只在网页显示，导出的指针保留透明背景。
+- `browser_homepage.py` 在本机临时服务器的 `/snowberry/` 子路径上测试 17 种屏宽、人物和脚底阴影对齐、键盘和触摸操作、实际落点、图鉴与工坊之间的选帧和尺寸传递。它还会将斜侧视角、自定义比例和导出选择传回图鉴，重新打开工坊后逐像素比对预览。浏览器允许本地文件时，可在解压目录的测试命令后追加 `--offline`，以断网模式直接打开 `file://`。
+- 可选的 Node.js 测试需要 22.7 或更新版本，在离线 DOM 中点击 96 种动作和服装组合、试用每个尺寸和落点。把 `build/homepage` 换成解压后的 `build/portable/Snowberry-Preview` 可复测离线脚本。
 
-只有改动页面代码时，可用 `python site/build.py --pages-only` 快速更新已有的 `build/homepage/`。更新了姿态或衣服时要完整重建。重新生成分享图片用 `python src/cover.py`。
+只有改动首页代码时，可用 `python site/build.py --pages-only` 快速更新已有的 `build/homepage/`。更新了姿态、衣服或工坊时要完整重建。重新生成分享图片用 `python src/cover.py`。公开发布见 [GitHub Pages](PAGES.md)。
 
 ## 离线工作室与动画试片
 
@@ -94,7 +103,7 @@ NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage --s
 python make.py studio verify
 python src/release.py viewer
 python src/motion_reel.py
-python src/reaction_strip.py
+python src/reaction_strip.py --expressions dist/Snowberry-Expressions.png
 node tests/pointer_path.mjs
 node tests/pointer_turns.mjs
 node tests/pointer_edges.mjs
@@ -106,6 +115,8 @@ python make.py film portrait showcase
 ```
 
 工作室用本地资源展示两套造型和 32 款指针，附打包、预览、三维查看和自选搭配。八向试片使用网站的动作控制器重放 921 个时刻的模拟输入，再用相应的三维渲染帧绘制原尺寸和放大视图。
+
+README 使用的两张静态图由 `reaction_strip.py` 生成。把 `dist/Snowberry-Reactions.png` 和 `dist/Snowberry-Expressions.png` 分别复制到 `docs/reactions.png`、`docs/expressions.png`，就能同步跟随动作和系统指针的表情。
 
 转向测试检查短停后的第一步、竖直移动时的横向微抖、鼠标停稳后的收步，以及悬空踢腿时的左右反向。以帽顶为轴摆动时，如果中途转身，会取镜像动作里相隔半个周期的姿势，让双脚沿原来的弧线继续摆。边缘测试覆盖五档尺寸、三档间距、三种视口、鼠标和触屏输入，分别按 30、60、90、120 和 144 Hz 回放。
 

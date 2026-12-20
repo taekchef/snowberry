@@ -2,13 +2,13 @@
 
 轻轻挪动鼠标，雪美迈着小碎步。甩快一点，她会把两只爪子收在身后跑起来。突然停下，她睁圆眼睛，晃一下才站稳。
 
-[在线试用和下载](https://snowberry-cursors.changfenhuang.chatgpt.site/) · [3D 工坊](https://snowberry-cursors.changfenhuang.chatgpt.site/studio.html?outfit=berry&clip=tug) · [全部文件和校验值](https://github.com/taekchef/snowberry/releases/tag/v3.0.0)
+[在线试用](https://taekchef.github.io/snowberry/) · [三平台下载](https://taekchef.github.io/snowberry/#get) · [3D 工坊](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug) · [全部文件和校验值](https://github.com/taekchef/snowberry/releases/tag/v3.1.0)
 
-[八向跟随和悬拖](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Flight.mp4) · [跟随动作短片](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Motion.mp4) · [Windows 版 Wine 录屏](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Wine-Flight.mp4) · [X11 虚拟桌面实录](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-X11.mp4) · [动作索引](docs/ACTIONS.md) · [造型与动作参考](docs/REFERENCES.md)
+[八向跟随和悬拖](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Flight.mp4) · [跟随动作短片](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Motion.mp4) · [Windows 版 Wine 录屏](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Wine-Flight.mp4) · [X11 虚拟桌面实录](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-X11.mp4) · [动作索引](docs/ACTIONS.md) · [造型与动作参考](docs/REFERENCES.md)
 
 <picture>
   <source media="(prefers-reduced-motion: reduce)" srcset="docs/reactions.png">
-  <img alt="雪美的十六种跟随动作，包含上移、下移、斜向滑翔、拖动时悬空踢腿和落地回弹" src="https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Reactions.webp">
+  <img alt="雪美的十六种跟随动作，包含上移、下移、斜向滑翔、拖动时悬空踢腿和落地回弹" src="https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Reactions.webp">
 </picture>
 
 ## 选一种玩法
@@ -18,13 +18,13 @@
 
 草莓装和雏菊毛衣共用一套三维动作。每套有 32 段指针循环和 16 段跟随反应。操作系统和具体应用能自动切换的指针种类各有不同。[看面部表情和道具细节](docs/expressions.png)
 
-[下载 96 段透明 WebP](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-WebP.zip)。每套都有独立的「跟随动作」目录，可以单独看雪美悬空时的小动作。
+[下载 96 段透明 WebP](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-WebP.zip)。每套都有独立的「跟随动作」目录，可以单独看雪美悬空时的小动作。
 
 | 平台 | 指针包 | 安装 |
 | --- | --- | --- |
-| Windows 10 / 11 | [Snowberry-Windows.zip](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Windows.zip) | 打开 Berry 或 Daisy，双击 `Install.cmd`，按 Y，再在「鼠标属性 → 指针」选择方案并应用。[安装和恢复](docs/INSTALL.txt) |
-| macOS | [Snowberry-macOS.zip](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-macOS.zip) | 需要 Mousecape。按系统版本选择一个 `.cape` 文件导入。动画按原时长均匀采样，最多 24 帧。[兼容范围和恢复](docs/MACOS.md) |
-| Linux | [Snowberry-Linux.tar.gz](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Linux.tar.gz) | 解压后进入 `Snowberry-Linux`，运行 `python3 install.py`，在桌面设置里选择主题。Xcursor 有动态和静态版。[桌面环境说明](docs/LINUX.md) |
+| Windows 10 / 11 | [Snowberry-Windows.zip](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Windows.zip) | 打开 Berry 或 Daisy，双击 `Install.cmd`，按 Y，再在「鼠标属性 → 指针」选择方案并应用。[安装和恢复](docs/INSTALL.txt) |
+| macOS | [Snowberry-macOS.zip](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-macOS.zip) | 需要 Mousecape。按系统版本选择一个 `.cape` 文件导入。动画按原时长均匀采样，最多 24 帧。[兼容范围和恢复](docs/MACOS.md) |
+| Linux | [Snowberry-Linux.tar.gz](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Linux.tar.gz) | 解压后进入 `Snowberry-Linux`，运行 `python3 install.py`，在桌面设置里选择主题。Xcursor 有动态和静态版。[桌面环境说明](docs/LINUX.md) |
 
 Windows 包包含 17 个系统位置和 15 个可选工具。Linux 有 32 个基础图案及应用别名。Mousecape 采用 24 组角色动作，保留系统的沙滩球。**原生指针文件仅按角色和时钟播放**。按速度启动的跑步、急停和连点需要独立跟随程序或网页版。
 
@@ -34,25 +34,29 @@ Windows 包包含 17 个系统位置和 15 个可选工具。Linux 有 32 个基
 
 默认角色画布 **64**，间距 **8**，按系统逻辑像素计算，macOS 使用点。可以单独调大小（40、48、64、80、96）、间距（4、8、16）和起跑灵敏度。喜欢小巧的可以先试 48 和 4。点击位置跟着系统指针走。
 
-[看三种大小同步拖动](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Fit.webp) · [按原始像素比较大小](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Fit.png)
+[看三种大小同步拖动](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Fit.webp) · [按原始像素比较大小](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Fit.png)
 
-点开就能试 [草莓装 64](https://snowberry-cursors.changfenhuang.chatgpt.site/?follow=1) 或 [雏菊毛衣 48](https://snowberry-cursors.changfenhuang.chatgpt.site/?follow=1&outfit=daisy&size=48&gap=4&threshold=0.8)。在「跟随设置」里复制试用链接，还能把衣服、大小、间距和起跑灵敏度一起分享。
+点开就能试 [草莓装 64](https://taekchef.github.io/snowberry/?follow=1) 或 [雏菊毛衣 48](https://taekchef.github.io/snowberry/?follow=1&outfit=daisy&size=48&gap=4&threshold=0.8)。在「跟随设置」里复制试用链接，还能把衣服、大小、间距和起跑灵敏度一起分享。
 
 | 平台 | 跟随版使用方法 |
 | --- | --- |
-| [Windows x64](companion/windows/README.md) | 完整解压 [Snowberry-Companion-Windows.zip](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Companion-Windows.zip)，运行 `Snowberry-Companion.exe`。从托盘菜单换装、调整大小或退出。程序未签名 |
-| [macOS 12+ 实验版](companion/macos/README.md) | 完整解压 [Snowberry-Companion-macOS.zip](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Companion-macOS.zip)，用 Xcode 或 Command Line Tools 在本机编译。双击 `Snowberry.command`，以后打开 `Snowberry.app`。尚未在真实 Mac 桌面验证 |
-| [Linux X11](companion/linux/README.md) | 解压 [Snowberry-Companion-Linux.tar.gz](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Companion-Linux.tar.gz)，运行 `sh ./Snowberry.sh`。需要系统 Python、PyGObject 和 GTK 3。Wayland 请选系统指针包 |
+| [Windows x64](companion/windows/README.md) | 完整解压 [Snowberry-Companion-Windows.zip](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Companion-Windows.zip)，运行 `Snowberry-Companion.exe`。从托盘菜单换装、调整大小或退出。程序未签名 |
+| [macOS 12+ 实验版](companion/macos/README.md) | 完整解压 [Snowberry-Companion-macOS.zip](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Companion-macOS.zip)，用 Xcode 或 Command Line Tools 在本机编译。双击 `Snowberry.command`，以后打开 `Snowberry.app`。尚未在真实 Mac 桌面验证 |
+| [Linux X11](companion/linux/README.md) | 解压 [Snowberry-Companion-Linux.tar.gz](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Companion-Linux.tar.gz)，运行 `sh ./Snowberry.sh`。需要系统 Python、PyGObject 和 GTK 3。Wayland 请选系统指针包 |
 
 跟随程序只在运行时读取本地指针和鼠标按键状态来选择动作，不上传或记录路径，不修改系统指针，不设置开机启动。角色窗口允许鼠标点击穿透。
 
 ## 调整指针和雪美的比例
 
-在[动作图鉴](https://snowberry-cursors.changfenhuang.chatgpt.site/#actions)里点一个动作，再点「用这个动作做指针」。试试草莓装的「悬空踢腿」搭配普通选择箭头。可以拖动模型换角度，角色和图标各有三档大小。工坊给整段动画留出一致的空间。角色伸手时，工具和点击点会留在原处。
+在[动作图鉴](https://taekchef.github.io/snowberry/#actions)里拖动进度条，暂停在喜欢的姿势上。手机上可以左右滑动大图，来回比较两个动作。选「系统指针」还能在深浅两种底色上试用四档尺寸，点一下就能看见实际落点。试试[雏菊毛衣的第 8 帧](https://taekchef.github.io/snowberry/?outfit=daisy&clip=link&px=48&frame=8&rate=0.5#actions)。
 
-放慢 3D 预览可以看清表情。导出时另选每秒 10、15、20 或 30 帧，或者只保存选中的姿势。每次只导出当前用途，想直接安装全套请用上方系统指针包。
+点「用这个动作做指针」进入工坊，选好的衣服、动作、暂停帧、预览速度和像素尺寸会一起带过去。拖动模型可以换角度，角色和图标各有三档大小。工坊给整段动画留出一致的空间，角色伸手时，工具和点击点会留在原处。
 
-也可以[下载离线 3D 工坊](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-3D.zip)，解压后双击 `Snowberry-3D.html`。两套模型、全部动作和图标都在本地。用支持 WebGL 2 的新版浏览器打开，暂停后可以逐帧查看、转动镜头、保存透明全身图。
+想分享你调好的角度和比例，暂停后复制地址栏中的网址就好。试试[雏菊毛衣的斜侧面](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=arrow&frame=1&yaw=-40&pitch=10&paper=night)，或[在沙漏旁晃脚丫](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&frame=7&yaw=-15&pitch=10&tool=wait&figure=86&glyph=90&fps=15#maker)。[网址参数](docs/PAGES.md)也可以手动调整。
+
+两个进度条都能选帧。暂停在喜欢的动作上，转身、换装或切换分类时，同一个动作会保留选好的姿势。模型预览可以慢放，导出预览按文件的帧率播放。导出时可选每秒 10、15、20 或 30 帧，或者只保存选中的姿势。每次只导出当前用途，想直接安装全套请用上方系统指针包。
+
+也可以[下载离线 3D 工坊](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-3D.zip)，解压后双击 `Snowberry-3D.html`。两套模型、全部动作和图标都在本地。用支持 WebGL 2 的新版浏览器打开，暂停后可以逐帧查看、转动镜头、保存透明全身图。
 
 | 导出到 | 文件和尺寸 |
 | --- | --- |
@@ -62,7 +66,7 @@ Windows 包包含 17 个系统位置和 15 个可选工具。Linux 有 32 个基
 
 ## 自己动手
 
-源代码在 `main`，预编译文件按版本放在 [downloads 分支](https://github.com/taekchef/snowberry/tree/downloads/v3.0.0)。只取源码可以用下面的命令。
+源代码在 `main`，预编译文件按版本放在 [downloads 分支](https://github.com/taekchef/snowberry/tree/downloads/v3.1.0)。只取源码可以用下面的命令。
 
 ```sh
 git clone --single-branch --branch main https://github.com/taekchef/snowberry.git
@@ -71,7 +75,7 @@ cd snowberry
 
 ### 用自己的角色
 
-[下载 Cursor Kit](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-CursorKit.zip) 后，双击 `Snowberry-Maker.html` 即可把自己的透明图片做成指针。[开发说明](docs/ENGINE.md) 里还有批量生成的例子。用原创的小草莓示例生成一个 Windows 动态指针，只需 Python 3.10 或更新版本，无需 Blender。
+[下载 Cursor Kit](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-CursorKit.zip) 后，双击 `Snowberry-Maker.html` 即可把自己的透明图片做成指针。[开发说明](docs/ENGINE.md) 里还有批量生成的例子。用原创的小草莓示例生成一个 Windows 动态指针，只需 Python 3.10 或更新版本，无需 Blender。
 
 ```sh
 python -m pip install -r requirements.txt
@@ -84,7 +88,7 @@ python tests/validate.py build/windows --partial
 
 ### 从三维模型构建
 
-想直接看动作曲线，可以下载 [草莓装 Blender 工程](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry.blend) 或 [雏菊毛衣 Blender 工程](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Daisy.blend)。两套造型也可导入支持 glTF 动画的工具，选择 [草莓装 GLB](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry.glb) 或 [雏菊毛衣 GLB](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/Snowberry-Daisy.glb)。
+想直接看动作曲线，可以下载 [草莓装 Blender 工程](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry.blend) 或 [雏菊毛衣 Blender 工程](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Daisy.blend)。两套造型也可导入支持 glTF 动画的工具，选择 [草莓装 GLB](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry.glb) 或 [雏菊毛衣 GLB](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Daisy.glb)。
 
 建议使用 Blender 4.3.2 和 Python 3.12。依赖安装在虚拟环境中，确保 `blender` 可在命令行使用，或传入 `--blender` 的完整路径。建模、服装、表情、图鉴、花和蝴蝶均由代码生成。
 
@@ -102,7 +106,7 @@ python make.py windows linux macos
 
 再运行 `python make.py homepage` 可构建互动网页和可离线打开的预览包。运行 `python make.py pointers companions` 可构建三平台跟随版，需要 MinGW-w64。各系统可以独立打包，步骤见 [构建与验证](docs/VERIFY.md)。
 
-完整工程在 [art](art/)，指针编码与打包在 [src](src/)，官网在 [site](site/)，离线工作室在 [web](web/)。
+完整工程在 [art](art/)，指针编码与打包在 [src](src/)，官网在 [site](site/)，离线工作室在 [web](web/)。官网从 [gh-pages 分支](https://github.com/taekchef/snowberry/tree/gh-pages) 发布，详见[部署与复核](docs/PAGES.md)。
 
 ## 许可与来源
 

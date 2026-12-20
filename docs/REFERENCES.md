@@ -7,6 +7,7 @@ Snowberry 的造型与表演为独立制作的非官方同人创作。下面列�
 | [任天堂《集合啦！动物森友会》岛民名册，仓鼠](https://www.nintendo.com/jp/switch/acbaa/namelist/hamusuta.html) | 确认雪美，日文名 ゆきみ，英文名 Flurry |
 | [Nookipedia 雪美图集](https://nookipedia.com/wiki/Flurry/Gallery) · [正面图](https://dodo.ac/np/images/4/4f/Flurry_NH_Model.png) | 按头宽对齐，核对脸颊最宽的位置、眼尾上翘、扁圆薄荷眉和浅粉色口鼻 |
 | [角色立绘](https://dodo.ac/np/images/0/03/Flurry_NH.png) | 观察眼睛的一点高光、红毛衣花环、蓝色爪尖与毛发表面 |
+| [斜侧视图](https://dodo.ac/np/images/2/2c/Flurry_NH_2.png) · [岛上画面](https://cdn-ak.f.st-hatena.com/images/fotolife/a/akirapuch/20200805/20200805081754.jpg) | 对照前额到耳根的过渡、后脑弧度和下颌与领口交叠的位置 |
 | [桃子蛋糕](https://dodo.ac/np/images/3/38/NH_Flurry_Peach_Cake.jpg) · [流星](https://dodo.ac/np/images/f/fe/NH_Flurry_Shooting_Stars.jpg) | 对照笑眼与低垂眼皮的弧度 |
 | [仓鼠合照](https://dodo.ac/np/images/8/82/NH_Hamsters.jpg) | 校对侧身轮廓和迈步时手脚的位置 |
 | [草莓帽](https://nookipedia.com/wiki/Item%3AStrawberry_hat_%28New_Horizons%29) · [草莓裙](https://nookipedia.com/wiki/Item%3AStrawberry_dress_%28New_Horizons%29) | 核对帽檐、叶萼、领口和种子图案，适配仓鼠的头身比例 |
@@ -27,6 +28,10 @@ Snowberry 的造型与表演为独立制作的非官方同人创作。下面列�
 ## 怎么复核
 
 在离线工作室里选择「雏菊毛衣」，进入「模型展示」并回到正面。眼睛中心间距在模型中是 0.974，脸颊最宽处约为 2.14，比例约 45.5%。头部在眼睛以下最宽，下颌底部较平。只有草莓装带帽子，帽身和叶子会跟随头部动作。具体参数保存在 `art/face.py`、`art/body.py` 与 `art/outfit.py`。
+
+从正面慢慢转到侧面，观察额头、后脑和下巴下缘。3.1 加厚了后脑和下巴，收圆肩颈与领口相接的轮廓。再看[闻花香](https://taekchef.github.io/snowberry/?clip=inspect&outfit=daisy&rate=0.5#actions)的低头和[往上提](https://taekchef.github.io/snowberry/?clip=rise&outfit=daisy&rate=0.5#actions)的仰头。头部围绕靠近领口的支点转动，身体先承接动作，耳朵和帽叶稍晚停下。逐帧的几何检查见[构建与验证](VERIFY.md)。表情还可以对比[不可用时的垂眼](https://taekchef.github.io/snowberry/?clip=unavailable&outfit=daisy&frame=13#actions)、打盹时的闭眼和收到爱心时的笑眼。
+
+参考图来自不同画面。以耳尖到脚底的全高除以脸颊最宽处，正面模型图和项目的雏菊毛衣正面都约为 1.72。左转约 40° 时，斜面立绘约为 1.60，项目的中立姿势约为 1.80，显得更修长。图上的比例会受姿势和镜头影响，只用来观察差异。
 
 切换白模或网格可以检查侧脸的口鼻起伏、耳窝与手臂连接处。网页为小屏幕抽取部分网格线。要检查完整网格、顶点色和控制器，可在 Blender 中打开相应的 `.blend`。
 
