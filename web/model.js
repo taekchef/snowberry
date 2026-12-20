@@ -98,12 +98,10 @@
     if (job && syncProof) app.workshop.sync(frame,play);
   }
   const toolFor=clip=>states.includes(clip)?clip.id:'arrow';
-  let linkTimer;
-  function updateLinks(hash=location.hash) {
-    clearTimeout(linkTimer);
+  function choices(pinFrame) {
     const pair=new URLSearchParams({outfit,clip:current.id});
     if (pixels!==null) pair.set('px',pixels);
-    if (!play) pair.set('frame',frame+1);
+    if (pinFrame) pair.set('frame',frame+1);
     if (rate.value!=='1') pair.set('rate',rate.value);
     if (stage.dataset.paper!=='mint') pair.set('paper',stage.dataset.paper);
     if (requestedOS || platform.value!=='win') pair.set('os',systems[platform.value]);
@@ -122,6 +120,12 @@
         if (values.includes(params.get(key))) pair.set(key,params.get(key));
       }
     }
+    return pair;
+  }
+  let linkTimer;
+  function updateLinks(hash=location.hash) {
+    clearTimeout(linkTimer);
+    const pair=choices(!play);
     $('back').href=app.homepage?'index.html?'+pair+'#actions':'index.html?outfit='+outfit+'#collection';
     if (!app.scenes) {
       const suffix='?'+pair+(hash==='#maker'?hash:'');
@@ -129,6 +133,43 @@
         try { history.replaceState(null,'',suffix); } catch { /* file permission */ }
       }
     }
+  }
+  // Share the numbered pose, including during playback or a camera drag.
+  // A file path, a preview hostname and unknown query keys must stay local.
+  if (app.publicURL) {
+    const copy=$('copy-pose'), icon=copy.querySelector('use');
+    const field=$('pose-url'), note=$('copy-note');
+    let reset, attempt=0;
+    copy.hidden=false;
+    function clearNote() {
+      clearTimeout(reset);
+      icon.setAttribute('href','#chain');
+      note.textContent='';
+    }
+    field.onblur=()=>{field.hidden=true;};
+    field.onkeydown=e=>{if (e.key==='Escape') copy.focus();};
+    copy.onclick=async()=>{
+      const serial=++attempt;
+      const url=new URL('studio.html',app.publicURL);
+      const pose=choices(true);
+      if (useFlat) for (const key of ['yaw','pitch','zoom']) pose.delete(key);
+      url.search=pose;
+      clearNote();
+      field.hidden=true;
+      try {
+        await navigator.clipboard.writeText(url.href);
+        if (serial!==attempt) return;
+        icon.setAttribute('href','#check');
+        note.textContent='已复制第 '+pose.get('frame')+' 帧的链接';
+        reset=setTimeout(clearNote,2400);
+      } catch {
+        if (serial!==attempt) return;
+        field.value=url.href;
+        field.hidden=false;
+        field.focus({preventScroll:true});
+        field.select();
+      }
+    };
   }
   function pos(i) {
     // The homepage puts the six rows of thumbnails in reaction-first

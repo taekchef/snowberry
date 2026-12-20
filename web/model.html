@@ -35,6 +35,7 @@
     <symbol viewBox="0 0 24 24" id="minus"><path d="M5 12h14"/></symbol>
     <symbol viewBox="0 0 24 24" id="star"><path d="M12 1C11 9 9 11 1 12c8 1 10 3 11 11 1-8 3-10 11-11C15 11 13 9 12 1Z" fill="currentColor" stroke="none"/></symbol>
     <symbol viewBox="0 0 24 24" id="check"><path d="m5 12 5 5 9-10" stroke-width="3"/></symbol>
+    <symbol viewBox="0 0 24 24" id="chain"><path d="M10 14l4-4m-3-4 2-2a5 5 0 0 1 7 7l-3 3a5 5 0 0 1-5 1.2M13 18l-2 2a5 5 0 0 1-7-7l3-3a5 5 0 0 1 5-1.2"/></symbol>
     <symbol viewBox="0 0 24 24" id="orbit"><path d="M15 6C7 5 2 9 2 12s4 6 11 6m-3-3 3 3-3 3M18 7l2 1m2 3v2m-2 3-2 1"/></symbol>
   </svg>
   <header>
@@ -63,6 +64,7 @@
           <div class="camera-actions" role="group" aria-label="保存当前姿势">
             <button id="full-snap" title="按当前角度保存完整造型，1600 × 1600 透明 PNG" disabled>全身照</button>
             <button id="snap" class="round" title="按当前取景和缩放保存透明 PNG" aria-label="保存当前取景的透明 PNG" disabled><svg><use href="#camera"/></svg></button>
+            <button id="copy-pose" class="round" title="复制这一帧的链接" aria-label="复制这一帧的链接" hidden><svg><use href="#chain"/></svg></button>
           </div>
           <div id="pad">
             <div class="shadow" aria-hidden="true"><i></i><i></i><i></i></div>
@@ -82,7 +84,11 @@
             <button aria-label="奶白色" aria-pressed="false" data-paper="milk"></button>
             <button aria-label="夜空" aria-pressed="false" data-paper="night"></button>
           </div>
-          <p id="tip"><svg><use href="#orbit"/></svg>拖动旋转 · 点击后滚轮缩放</p>
+          <div id="hint">
+            <span id="copy-note" role="status"></span>
+            <input id="pose-url" aria-label="手动复制这一帧的链接" readonly hidden>
+            <p id="tip"><svg><use href="#orbit"/></svg>拖动旋转 · 点击后滚轮缩放</p>
+          </div>
         </div>
         <div class="controls">
           <div class="headline">

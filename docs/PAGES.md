@@ -22,7 +22,7 @@
 
 ## 分享工坊里的视角
 
-打开[雪美的斜侧面](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=arrow&frame=1&yaw=-40&pitch=10&paper=night)，点一下模型，按数字键 0 回正，或用方向键逐步转动。想把一个姿势发给朋友，在工坊里暂停动画，调整视角，再复制浏览器地址栏里的网址。拖动结束后，网址会自动更新。
+打开[雪美的斜侧面](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=arrow&frame=1&yaw=-40&pitch=10&paper=night)，点一下模型，按数字键 0 回正，或用方向键逐步转动。点相机旁的链接图标，就能复制这一帧的官网链接。你可以继续播放，朋友打开后会停在刚才的帧号和视角。浏览器禁止复制时，画面下方会选中链接，按复制键或长按即可。
 
 也可以直接打开[悬空踢腿的第 7 帧](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&frame=7&yaw=-15&pitch=10&tool=wait&figure=86&glyph=90&fps=15#maker)，调整雪美和沙漏的大小。选择系统会改变导出格式。回到图鉴仍保留跟随大小和间距，点「试试跟随」才会启用跟随。
 
@@ -39,7 +39,7 @@
 
 做正面指针时，在线工坊可以先用图鉴的动画绘制。[试试用雏菊毛衣翻图鉴的第 12 帧做指针](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=text&frame=12&px=48#maker)。此时就可以选帧和保存，三维模型载入后会保留你的选择。
 
-自选角度要等模型载入。浏览器不支持 WebGL 2 时，在线工坊可以改用预渲染的正面动画，无法切换到链接中的自选角度。分享视角请使用在线工坊，离线文件的网址只指向自己的电脑。
+自选角度要等模型载入。浏览器不支持 WebGL 2 时，官网工坊可以改用预渲染的正面动画，此时分享的是正面姿势。离线官网包也能生成公开链接，不会复制本机文件路径。
 
 ## 分享跟随体验
 

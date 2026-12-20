@@ -5,6 +5,7 @@ independent of WebGL and does not download either scene on startup.
 """
 from pathlib import Path
 import json
+import re
 import shutil
 
 from theme import ROOT, catalog
@@ -24,7 +25,10 @@ def code(dest):
     for name in SCRIPT_NAMES:
         shutil.copyfile(SOURCE/name,dest/name)
     shutil.copyfile(Path(__file__).with_name('front.js'),dest/'front.js')
-    data=dict(catalog(),columns=8,homepage=True)
+    # Clipboard links always point to the public site, even in an offline ZIP.
+    home=Path(__file__).with_name('index.html').read_text(encoding='utf-8')
+    public_url=re.search(r'<link rel="canonical" href="(https://[^"]+/)">',home)[1]
+    data=dict(catalog(),columns=8,homepage=True,publicURL=public_url)
     for name,variable,value in [('data','window.Snowberry',data),
                                 ('reactions','window.Snowberry.reactions',REACTIONS)]:
         encoded=json.dumps(value,ensure_ascii=False,separators=(',',':'))

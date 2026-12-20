@@ -309,7 +309,17 @@ def bookmark(page,url,dest):
                  fps='15',size='80',gap='4',threshold='0.8')
     if gl:
         choices.update(yaw='-15',zoom='1.16')
-    for link in [page.locator('#back').get_attribute('href')]+([] if url.startswith('file:') else [page.url]):
+    # Read only our own mocked clipboard. Nothing goes to the system clipboard.
+    page.evaluate("""() => Object.defineProperty(navigator,'clipboard',{value:{
+      writeText:async url=>{ window.__copied=url; }
+    }}) && true""")
+    page.locator('#copy-pose').click()
+    expect(page.locator('#copy-note')).to_have_text('已复制第 7 帧的链接')
+    shared=page.evaluate('window.__copied')
+    assert shared.startswith('https://taekchef.github.io/snowberry/studio.html?') and '#' not in shared
+    if dest:
+        page.screenshot(path=dest/'copy-pose.png')
+    for link in [shared,page.locator('#back').get_attribute('href')]+([] if url.startswith('file:') else [page.url]):
         qs=parse_qs(urlsplit(link).query)
         for name,value in choices.items():
             assert qs.get(name)==[value],(name,qs)
@@ -570,12 +580,29 @@ def flat_view(pw, chrome, url, errors):
     page.on('pageerror',lambda error:errors.append(str(error)))
     seen=[]
     page.on('request',lambda req:seen.append(req.url))
-    page.goto(url+'studio.html?clip=move&outfit=daisy&frame=8&px=48#maker')
+    page.goto(url+'studio.html?clip=move&outfit=daisy&frame=8&px=48&extra=unrelated&yaw=40#maker')
     expect(page.locator('#flat')).to_have_attribute('data-frame','7',timeout=12000)
     expect(page.locator('#pixel-label')).to_have_text('原尺寸 · 48 px')
     expect(page.locator('#return-view')).to_have_text('调整动作')
     expect(page.locator('#still-file')).to_be_enabled(timeout=35000)
     assert not any(urlsplit(s).path.endswith('/scene.js') for s in seen),seen
+    # Without clipboard access, select a clean public link inline. Do not
+    # reintroduce an angle the current device couldn't actually display.
+    page.evaluate("""() => {Object.defineProperty(navigator,'clipboard',{value:undefined});}""")
+    page.locator('#copy-pose').tap()
+    field=page.locator('#pose-url')
+    expect(field).to_be_focused()
+    assert field.evaluate('e=>e.selectionStart===0 && e.selectionEnd===e.value.length')
+    assert field.input_value()=='https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=move&px=48&frame=8'
+    field.press('Escape')
+    expect(field).to_be_hidden()
+    expect(page.locator('#tip')).to_be_visible()
+    # The copied frame is pinned, while playback continues for the sender.
+    page.locator('#toggle').tap()
+    page.locator('#copy-pose').tap()
+    expect(page.locator('#toggle')).to_have_attribute('aria-label','暂停')
+    assert 'frame' in parse_qs(urlsplit(field.input_value()).query)
+    field.press('Escape')
     # Loading the GLB is independent of the live renderer.
     with page.expect_download(timeout=30000) as file:
         page.locator('#get').tap()
