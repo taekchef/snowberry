@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 59 59"
+        width="100" height="100" stroke-linejoin="round" stroke-linecap="round">
+      <defs>
+        <linearGradient id="berry" x1="0%" x2="15%" y1="0%" y2="100%">
+          <stop stop-color="#FF7789"/><stop offset=".55" stop-color="#FA415E"/>
+          <stop offset="1" stop-color="#DA2744"/>
+        </linearGradient>
+        <linearGradient id="mint" x2="35%" y2="100%">
+          <stop stop-color="#B4E77D"/><stop offset="1" stop-color="#48A35D"/>
+        </linearGradient>
+      </defs><path d="M4.7 4.7 Q19.3 5.9 29.6 12.1 C40.2 18.7 38.5 26.3 31.6 32.8 C24.2 39.9 15.4 39.1 10.4 28.8 Q5.8 19.7 4.7 4.7 Z" fill="none" stroke="#FFFDF7" stroke-width="5.03"/><path d="M4.7 4.7 Q19.3 5.9 29.6 12.1 C40.2 18.7 38.5 26.3 31.6 32.8 C24.2 39.9 15.4 39.1 10.4 28.8 Q5.8 19.7 4.7 4.7 Z" fill="url(#berry)" stroke="#4E2B2A" stroke-width="1.97"/><path d="M10.2 10 Q15 10.2 19.1 12.1" fill="none" stroke="#FFAFB5" stroke-width="1.82"/><g transform="translate(14.2 17.75) rotate(-41)"><ellipse rx="1.42" ry="2.02" fill="#FFF3CC"/></g><g transform="translate(23.75 18.9) rotate(-41)"><ellipse rx="1.42" ry="2.02" fill="#FFF3CC"/></g><g transform="translate(16.75 26.61) rotate(-41)"><ellipse rx="1.42" ry="2.02" fill="#FFF3CC"/></g><path d="M25 22.7H40Q44.9 22.7 44.9 27.6V41Q44.9 46 40 46H25Q20.2 46 20.2 41V27.6Q20.2 22.7 25 22.7Z" fill="none" stroke="#FFFDF7" stroke-width="5.03"/><path d="M25 22.7H40Q44.9 22.7 44.9 27.6V41Q44.9 46 40 46H25Q20.2 46 20.2 41V27.6Q20.2 22.7 25 22.7Z" fill="#FFF3CC" stroke="#4E2B2A" stroke-width="1.97"/><path d="M26 29H39 M26 34.4H39 M26 39.8H39" fill="none" stroke="#4E2B2A" stroke-width="2.72"/></svg>
