@@ -45,8 +45,16 @@ def exercise(page,shots,folder,small=False,sweep=False):
     page.screenshot(path=shots/(label+'-live.png'))
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
     if small:
+        page.locator('.pose[tabindex="0"]').press('End')
         for width in (320,360,379,380,390,412,620,621,795,802,925,926,1024,1440):
             page.set_viewport_size({'width':width,'height':840})
+            assert page.evaluate("""async () => {
+              await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+              const tile=document.querySelector('.pose[aria-pressed=true]').getBoundingClientRect();
+              const rail=document.getElementById('actions').getBoundingClientRect();
+              return tile.left>=rail.left-.5 && tile.right<=rail.right+.5 &&
+                tile.top>=rail.top-.5 && tile.bottom<=rail.bottom+.5;
+            }"""),('pose lost on resize',width)
             assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),width
             assert page.evaluate("""() => document.querySelector('.camera-actions').getBoundingClientRect().left >
               document.querySelector('.wardrobe').getBoundingClientRect().right"""),width
@@ -76,6 +84,8 @@ def exercise(page,shots,folder,small=False,sweep=False):
             })""")
             assert rail==dict(horizontal=width<=925,vertical=width>925),(width,rail)
         page.set_viewport_size({'width':390,'height':840})
+        page.locator('.pose[tabindex="0"]').press('Home')
+        page.locator('#seek').fill('11')
         # The visible swatches are just 18px. Tapping outside the painted
         # disc must still change the background, without rotating the model.
         for paper in ('night','peach','milk','mint'):

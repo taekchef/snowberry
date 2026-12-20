@@ -177,6 +177,23 @@
     if (app.homepage) i=(i+reactions.length)%clips.length;
     return [(i%columns)*100/(columns-1)+'%',Math.floor(i/columns)*100/(rows-1)+'%'];
   }
+  const rail=$('actions');
+  function reveal(button, center=true) {
+    const tile=button.getBoundingClientRect(), area=rail.getBoundingClientRect();
+    // Highlight the same pose when the grid turns into a horizontal strip.
+    // Scroll only the strip itself, never the whole page or timeline.
+    if (rail.scrollWidth>rail.clientWidth+1 && (tile.left<area.left+10 || tile.right>area.right-10))
+      rail.scrollLeft+=tile.left-area.left+.5*(tile.width-area.width);
+    if (rail.scrollHeight>rail.clientHeight+1) {
+      const above=tile.top-area.top-10, below=tile.bottom-area.bottom+14;
+      if (above<0 || below>0)
+        rail.scrollTop+=center?tile.top-area.top+.5*(tile.height-area.height):above<0?above:below;
+    }
+  }
+  new ResizeObserver(()=>{
+    const selected=rail.querySelector('[aria-pressed=true]');
+    if (selected) reveal(selected);
+  }).observe(rail);
   function choose(item, center=true, first) {
     const kept=item===current && first==null;
     current=item;
@@ -195,16 +212,7 @@
       const yes=b.dataset.clip===current.id;
       pressed(b,yes);
       b.tabIndex=yes?0:-1;
-      if (yes) {
-        const holder=$('actions');
-        const r=b.getBoundingClientRect(), area=holder.getBoundingClientRect();
-        if (r.left<area.left || r.right>area.right) {
-          holder.scrollLeft+=r.left-area.left+(.5*r.width-.5*area.width);
-        }
-        if (center && (r.top<area.top || r.bottom>area.bottom)) {
-          holder.scrollTop+=r.top-area.top+(.5*r.height-.5*area.height);
-        }
-      }
+      if (yes) reveal(b,center);
     }
     // Refiltering or tapping the current tile only changes list position.
     // In particular it must not jump either paused playhead to frame 1.
