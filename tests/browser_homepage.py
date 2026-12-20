@@ -515,6 +515,47 @@ def fitting(page, url, dest):
         assert all('Windows' in a.get_attribute('href') for a in page.locator('#choices .fetch').all())
 
 
+def early_maker(page, url, dest):
+    """Hold the GLB until a real, downloadable front cursor is on screen."""
+    scene='**/media/daisy/scene.js'
+    pending=[]
+    page.route(scene,lambda route:pending.append(route))
+    try:
+        page.goto(url+'studio.html?clip=text&outfit=daisy&frame=11&px=48#maker',
+                  wait_until='domcontentloaded')
+        expect(page.locator('#still-file')).to_be_enabled(timeout=35000)
+        if page.locator('#flat').is_visible():
+            assert not pending
+            return  # This browser has no 3D context.
+        assert len(pending)==1
+        expect(page.locator('#doll')).to_be_hidden()
+        expect(page.locator('#loading')).to_be_visible()
+        expect(page.locator('#fallback')).to_be_visible()
+        expect(page.locator('#tiny')).to_be_in_viewport()
+        expect(page.locator('#work-seek')).to_have_value('10')
+        page.locator('#work-seek').press('ArrowRight')
+        expect(page.locator('#work-seek')).to_have_value('11')
+        tiny=page.locator('#tiny')
+        image=tiny.evaluate('c=>c.toDataURL()')
+        assert len(image)>500
+        with page.expect_download() as item:
+            page.locator('#still-file').click()
+        assert item.value.suggested_filename=='Snowberry-daisy-text-text-12.cur'
+        assert item.value.path().read_bytes()[:6]==struct.pack('<HHH',0,2,4)
+        item.value.delete()
+        if dest:
+            page.screenshot(path=dest/'early-export.png')
+    finally:
+        for route in pending:
+            route.continue_()
+        page.unroute(scene)
+    expect(page.locator('#doll')).to_have_attribute('data-frame','11',timeout=35000)
+    expect(page.locator('#loading')).to_be_hidden()
+    expect(page.locator('#fallback')).to_be_hidden()
+    expect(page.locator('#still-file')).to_be_enabled()
+    assert tiny.evaluate('c=>c.toDataURL()')==image
+
+
 def flat_view(pw, chrome, url, errors):
     """A phone without WebGL should not need a scene packet to show a front view."""
     browser=pw.chromium.launch(executable_path=chrome,headless=True,
@@ -579,6 +620,8 @@ def main():
                 page.set_viewport_size(dict(width=width,height=860))
                 gallery(page,url,catalog(folder),args.capture)
                 bookmark(page,url,args.capture)
+                if not args.offline:
+                    early_maker(page,url,args.capture)
             print(width,'OK',flush=True)
             page.context.close()
         browser.close()

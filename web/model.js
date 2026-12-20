@@ -298,6 +298,8 @@
     $('get').disabled=$('full-snap').disabled=$('snap').disabled=$('make').disabled=true;
     model=null;
     canvas.style.visibility='hidden';
+    shadow.hidden=true;
+    $('fallback').hidden=false;
     for (const b of all('[data-costume]')) pressed(b,b.dataset.costume===outfit);
     const thumb=app.thumbnails?.[outfit]||'media/'+outfit+'/'+(app.homepage?'thumbs.webp':'poses.webp');
     document.documentElement.style.setProperty('--thumbnails','url("'+thumb+'")');
@@ -314,6 +316,9 @@
         return;
       }
     }
+    // The same-origin gallery already has the exact front frames. A link
+    // to the maker can start drawing before either GLB has finished loading.
+    if (location.hash==='#maker') prepareProof();
     try {
       const data=await loadModel(next);
       if (seq!==request) return;
@@ -340,7 +345,9 @@
       canvas.dataset.outfit=outfit;
       changed=true;
       clock();
-      refreshProof();
+      // Preserve a front export (and any manually chosen frame) when the
+      // 3D model arrives. A change of angle, outfit or clip always resets it.
+      if (!job) refreshProof();
     } catch (e) {
       if (seq!==request) return;
       renderer=null;
@@ -486,12 +493,17 @@
       $('make').hidden=$('maker').hidden=unavailable;
       app.workshop.reset(unavailable?'当前仅能查看缩略图':'正在准备动作…');
     }
-    if ((proofVisible || controlsVisible) && !$('make').disabled) pending=setTimeout(prepareProof,180);
+    if ((proofVisible || controlsVisible) && (!$('make').disabled || earlyProof())) pending=setTimeout(prepareProof,180);
+  }
+  function earlyProof() {
+    return !!(app.front && app.workshop && app.toolAtlas && renderer && !model &&
+      !useFlat && yaw===0 && Math.abs(pitch-.069)<1e-7);
   }
   function prepareProof() {
     clearTimeout(pending);
-    if (job || $('make').disabled || (!(model && renderer) && !front)) return;
-    const clip=current,data=model||{outfit},flatOnly=useFlat;
+    const early=earlyProof();
+    if (job || (!early && ($('make').disabled || (!(model && renderer) && !front)))) return;
+    const clip=current,data=model||{outfit},flatOnly=useFlat || early;
     const y=flatOnly ? 0 : yaw,p=flatOnly ? .069 : pitch;
     job={clip,purpose:$('pick').value,useCurrent:true,captureLive:true,
       frame,play,save,title:$('make-spec').textContent,prefix:'Snowberry-'+outfit,
@@ -506,7 +518,14 @@
       },
       yieldEvery:app.front && !y && p===.069 ? 8 : 2,
       error:'当前视角无法完整绘制。请回到正面或换一个角度再试。',
-      failed(){job=null;}};
+      failed(){
+        if(job!==this)return;
+        job=null;
+        // An incomplete sheet may fail after the GLB has already arrived.
+        // Retry through the normal model-backed path exactly once.
+        if (early && model && renderer) refreshProof();
+        else if (early) app.workshop.reset('正在载入三维模型…');
+      }};
     app.workshop.show(job);
   }
   $('make').onclick=()=>{

@@ -88,7 +88,7 @@ main {margin-bottom:24px}
 #papers [data-paper=milk] {background:#fff9e8}
 #papers [data-paper=night] {background:#524860}
 #papers [aria-pressed=true] {outline:2px solid var(--text)}
-#loading {left:50%;top:50%;transform:translate(-50%,-50%);background:#fffdf6ee;border-radius:25px;padding:13px 20px;font-weight:600;font-size:14px;text-align:center;box-shadow:0 2px 10px #8362471c}
+#loading {left:50%;bottom:12%;transform:translateX(-50%);background:#fffdf6ee;border-radius:25px;padding:10px 18px;font-weight:600;font-size:14px;text-align:center;box-shadow:0 2px 10px #8362471c}
 .controls {padding:19px 29px 24px}
 .headline {margin-bottom:16px}
 .controls:has(.timeline[hidden]) .headline {margin-bottom:0}

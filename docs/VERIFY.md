@@ -93,6 +93,7 @@ NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage --s
 - 给静态资源检查加上 `--dist dist` 可核对三个平台的六个下载包与源码包的校验值。`site_motion.py` 使用合成图测试变速、转向、点按、镜像同帧、暂停和慢加载。
 - 给 `check_pose_bounds.js` 加上网页目录，会用两套 GLB 的逐帧三维变换核对官网中的脚底投影。地面阴影只在网页显示，导出的指针保留透明背景。
 - `browser_homepage.py` 在本机临时服务器的 `/snowberry/` 子路径上测试 17 种屏宽、人物和脚底阴影对齐、键盘和触摸操作、实际落点、图鉴与工坊之间的选帧和尺寸传递。它还会将斜侧视角、自定义比例和导出选择传回图鉴，重新打开工坊后逐像素比对预览。浏览器允许本地文件时，可在解压目录的测试命令后追加 `--offline`，以断网模式直接打开 `file://`。
+- 在支持 WebGL 2 的浏览器中，上述测试会暂停雏菊毛衣模型的请求，检查正面动画能否先行导出带四档尺寸的 CUR。恢复请求后核对模型选帧和指针像素。
 - 可选的 Node.js 测试需要 22.7 或更新版本，在离线 DOM 中点击 96 种动作和服装组合、试用每个尺寸和落点。把 `build/homepage` 换成解压后的 `build/portable/Snowberry-Preview` 可复测离线脚本。
 
 只有改动首页代码时，可用 `python site/build.py --pages-only` 快速更新已有的 `build/homepage/`。更新了姿态、衣服或工坊时要完整重建。重新生成分享图片用 `python src/cover.py`。公开发布见 [GitHub Pages](PAGES.md)。
