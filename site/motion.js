@@ -370,7 +370,12 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     if (!e.isPrimary || !canMove(e)) return;
     const previousContext=context;
     context = e.target.closest?.('[data-snowberry]')?.dataset.snowberry;
-    if (context === 'off') return hide();
+    if (context === 'off') {
+      // A control owns gestures that begin on it. Moving a held character
+      // across that control must not drop her in the middle of a drag.
+      if (!pressed || pressed.id !== e.pointerId || e.type === 'pointerdown') return hide();
+      context = undefined;
+    }
     const now = performance.now();
     touch = e.pointerType === 'touch';
     const changed = x !== e.clientX || y !== e.clientY;

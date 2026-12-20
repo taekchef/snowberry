@@ -111,6 +111,8 @@ footer{border-top:1px solid #efdfd3;background:#fffaf0}
 .following body,.following .hero,.following .scene{cursor:var(--berry-cursor,default)}
 .following button,.following a,.following .mascot{cursor:var(--berry-link,pointer)}
 .following .lead{cursor:var(--berry-text,text)}
+.following .hero{user-select:none;-webkit-user-select:none}
+.following .hero img{pointer-events:none}
 .following .scene,.following .mascot{touch-action:none;user-select:none;-webkit-user-select:none}
 .following .flight{opacity:0}
 .following .hello{color:var(--mint)}
