@@ -74,6 +74,10 @@ def check(file):
     for i in doc['scenes'][0]['nodes']:
         walk(i)
     assert len(seen)==len(nodes)
+    controls={node['name']:i for i,node in enumerate(nodes)}
+    neck=controls['CTRL · neck']
+    assert neck in nodes[controls['CTRL · hips']]['children']
+    assert controls['CTRL · head'] in nodes[neck]['children']
     faces=0
     for mesh in doc['meshes']:
         for p in mesh['primitives']:
@@ -125,6 +129,10 @@ def check(file):
             val=next(x[kind] for x in nodes if x['name']==name)
             return np.tile(val,(n,1))
         poses=[pose(state['id'],j/n) for j in range(n)]
+        stretch=np.array([s.squash**.2 for s in poses])
+        skull=values('CTRL · hips','scale')*values('CTRL · neck','scale')
+        expected=np.column_stack((stretch**-.32,stretch**-.15,stretch))
+        assert np.allclose(skull,expected,atol=1e-5), state['id']
         check_eyes(state['id'], poses, values)
         assert np.allclose(values('雪美 · Flurry','translation'),
                            [[s.dx,s.depth,s.jump] for s in poses],atol=1e-5)

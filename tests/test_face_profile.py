@@ -1,5 +1,5 @@
 """Regress the shape of the head without requiring Blender or reference images."""
-from math import sqrt
+from math import cos, radians, sin, sqrt
 from pathlib import Path
 import runpy
 import sys
@@ -49,6 +49,36 @@ class ProfileTests(unittest.TestCase):
             self.assertGreater(relief(x,-.40), .05)
         for z in (-.78,-.52,-.37,-.18,-.05,.06,.24,.48):
             self.assertAlmostEqual(forward(-.56,z),forward(.56,z))
+
+    def test_forehead_and_cheeks_wrap_in_opposite_directions(self):
+        # An ellipse can reproduce the outline facing forward but makes
+        # the cheek vanish on a turn. Check its off-axis projection too.
+        for x in (-.75, -.60, .60, .75):
+            self.assertGreater(relief(x, -.4), .15)
+            self.assertLess(relief(x, .335), -.016)
+        for z in (.12, .21):
+            self.assertGreater(face['depth'](z), face['depth'](z, rear=True)+.025)
+        self.assertLess(face['depth'](.78), face['depth'](.78, rear=True)-.026)
+
+    def test_oblique_brow_outline(self):
+        # A horizontal slice of the actual mesh projects to a single
+        # support value. The forehead should not fold inwards between
+        # consecutive slices as the head turns away from the camera.
+        rows = []
+        for j in range(68, 123):
+            row = [face['head_point'](i/192, j/136) for i in range(49)]
+            z = row[0][2]
+            if .22 <= z <= .825:
+                rows.append((z, row))
+        self.assertGreater(len(rows), 24)
+        for angle in (20, 35, 45, 55, 70, 90):
+            a, b = cos(radians(angle)), -sin(radians(angle))
+            profile = [(z, max(a*x+b*y for x,y,_ in row)) for z,row in rows]
+            dent = max(y0+(y2-y0)*(z1-z0)/(z2-z0)-y1
+                       for i,(z0,y0) in enumerate(profile)
+                       for j,(z1,y1) in enumerate(profile[i+1:], i+1)
+                       for z2,y2 in profile[j+1:])
+            self.assertLess(dent, .0015, f'{angle}°')
 
     def test_rear_cheek_turns_up_without_denting(self):
         point = face['head_point']

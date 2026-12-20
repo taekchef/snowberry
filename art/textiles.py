@@ -26,7 +26,7 @@ def painted(name, col, vertex=False):
     return m
 
 
-def fleece(name, col, *, vertex=True, glow=.247, density=62, spread=.233):
+def fleece(name, col, *, vertex=True, glow=.247, density=62, spread=.233, loft=.118):
     m = material(name, col, .81, .148, vertex=vertex)
     tree = m.node_tree
     shader = tree.nodes.get('Principled BSDF')
@@ -63,7 +63,7 @@ def fleece(name, col, *, vertex=True, glow=.247, density=62, spread=.233):
     shader.inputs['Emission Strength'].default_value = glow
     bump = tree.nodes.new('ShaderNodeBump')
     bump.location = (-525, -146)
-    bump.inputs["Strength"].default_value = .118
+    bump.inputs["Strength"].default_value = loft
     bump.inputs["Distance"].default_value = .011
     tree.links.new(grain.outputs['Fac'], bump.inputs['Height'])
     tree.links.new(bump.outputs['Normal'], shader.inputs['Normal'])

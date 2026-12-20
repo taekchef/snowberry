@@ -28,6 +28,8 @@ markers = {m.frame: m.name for m in scene.timeline_markers}
 root = bpy.data.objects['雪美 · Flurry']
 head = bpy.data.objects['CTRL · head']
 body = bpy.data.objects['CTRL · hips']
+neck = bpy.data.objects['CTRL · neck']
+assert head.parent == neck and neck.parent == body
 props = [o for o in bpy.data.objects if o.name.startswith("PROP · ")]
 assert len(props) == 22
 frame = 1
@@ -48,6 +50,10 @@ for state in states:
         match(head.rotation_euler,(p.pitch,p.tilt,p.yaw))
         match(body.rotation_euler,(p.forward,p.lean,0.))
         match(body.scale,(1/p.squash**.32,1/p.squash**.15,p.squash))
+        # The skull follows the jump without inheriting the full torso squash.
+        stretch = p.squash**.2
+        match([a*b for a,b in zip(body.scale, neck.scale)],
+              (stretch**-.32, stretch**-.15, stretch))
         for obj in props:
             prop = obj.name.split(' · ')[-1]
             if prop in p.props:

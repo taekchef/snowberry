@@ -231,8 +231,9 @@
       // Local coordinates keep soft contact attached to the head, collar
       // and hat through turns and non-uniform squashes.
       jawSpace=garment ? (inverse(head)*vec4(p,1.)).xyz : vec3(0.);
-      coatSpace=kind==2 ? (inverse(coat)*vec4(p,1.)).xyz : vec3(0.);
-      hatSpace=hasHat && kind==2 ? (inverse(hat)*vec4(p,1.)).xyz : vec3(0.,0.,2.);
+      bool velvet=kind==2 || kind>=6;
+      coatSpace=velvet ? (inverse(coat)*vec4(p,1.)).xyz : vec3(0.);
+      hatSpace=hasHat && velvet ? (inverse(hat)*vec4(p,1.)).xyz : vec3(0.,0.,2.);
       normal=normalize(camera*transpose(inverse(mat3(transform)))*nrm);
       albedo=pigment.rgb;
       uvw=kind==5 ? (inverse(head)*vec4(p,1.)).xyz : pos;
@@ -280,7 +281,7 @@
         vec3 bounce=vec3(.154,.099,.094)*max(0.,-n.y);
         vec3 rim=vec3(.235,.206,.195)*max(0.,dot(n,normalize(vec3(.2,1.,-.7))));
         c*=vec3(.644,.62,.63)+key+fill+bounce+rim;
-        if (kind==2 || kind==5) {
+        if (kind==2 || kind>=5) {
           // Let the white fleece turn away from the light before lifting
           // just the tips along the silhouette.
           c=albedo*(vec3(.493,.463,.49)+key*1.46+fill*1.01+1.25*bounce+1.22*rim);
@@ -291,11 +292,30 @@
           // and average to a solid tone at cursor scale.
           float down=texture(fleece,uvw*vec3(1.86,1.86,1.59)).r-.5;
           float tip=texture(fleece,uvw.zxy*vec3(3.34,3.88,3.88)).r-.5;
-          c*=1.+.168*down+.201*tip;
-          if (kind==2) {
+          c*=1.+(.168*down+.201*tip)*(kind==2 ? 1. : .58);
+          if (kind==2 || kind>=6) {
             // Let the cast shadow move with the cap.
             float cap=max(length(hatSpace.xy)-.557,abs(hatSpace.z-.196)-.234);
             c*=coatLight(coatSpace)*mix(.78,1.,smoothstep(-.02,.145,cap));
+          }
+          if (kind==5 || kind==6) {
+            // Soften the overhead key. Restore warm bounce lost where
+            // art/face.py paints beyond the normalized GLB colour range.
+            float sky=smoothstep(.08,.81,n.y)*(1.-.9*smoothstep(.02,.48,n.x));
+            c*=1.-sky*vec3(.086,.168,.204);
+            float cheek=smoothstep(.06,.69,-uvw.z), chin=smoothstep(.69,.94,-uvw.z);
+            float side=smoothstep(.35,.94,abs(uvw.x));
+            float peach=smoothstep(.15,.4,albedo.r-albedo.g);
+            vec3 warm=cheek*vec3(.114,.092,.067)+chin*vec3(.142,-.047,-.074);
+            warm.r+=.036+.105*side+.183*cheek*peach;
+            warm.gb*=1.-.52*peach;
+            c+=albedo*warm*smoothstep(.63,.96,albedo.r);
+          }
+          if (kind==7) {
+            // Warm the lining without tinting the cream rim.
+            float pink=smoothstep(.15,.50,albedo.r-albedo.g);
+            c.r=mix(c.r,1.13,.39*pink);
+            c.gb*=1.+pink*(.045-.24*smoothstep(-.03,.17,-uvw.y));
           }
           vec3 high=max(vec3(0.),c-.85);
           c-=.70*high*high/(high+.18);
@@ -304,6 +324,9 @@
           if (kind==5) {
             float coverage=.68*smoothstep(.18,.54,albedo.r)+.32*smoothstep(.1,.26,albedo.g);
             c=mix(albedo,c,coverage);
+            // Tint the mint centres only after feathering into the fleece.
+            float mint=smoothstep(.32,.5,albedo.g-albedo.r);
+            c*=1.+mint*mix(-.13,.025,smoothstep(-.24,.24,n.x));
           }
         }
         if (kind==0 || kind==3) {
@@ -403,6 +426,9 @@
           let kind=kinds.indexOf(model.doc.materials[primitive.material].name);
           // Paint that feathers into the fleece should share its texture space.
           if (kind===1 && /^CTRL · (brow|blush|sleeping eye)/.test(node.name)) kind=5;
+          // Keep the face and ear lining separate from the body fleece.
+          if (kind===2 && node===head) kind=6;
+          if (kind===2 && node.name.startsWith('CTRL · ear ')) kind=7;
           const garment=!!head && /^CTRL · (hem|collar|shoulder)/.test(node.name);
           commands.push({vao,node,kind,garment,index:model.records[primitive.indices]});
         }

@@ -1,7 +1,7 @@
 """Project an evaluated pose onto the named pivots and soft leg hooks."""
 from mathutils import Quaternion, Vector
 from body import SHOULDER, FOOT
-from face import ear_angles, front, CENTER, BROW_X, BROW_Z, IRIS_X, IRIS_Z
+from face import ear_angles, front, smooth, CENTER, BROW_X, BROW_Z, IRIS_X, IRIS_Z
 from props import Props
 
 
@@ -12,7 +12,7 @@ def surface_normal(x, z):
                    front(x, z+h)-front(x, z-h))).normalized()
 
 
-def place_brow(brow, x, z, angle):
+def place_brow(brow, x, z, angle, pinch):
     # After the expressive tilt, align the patch with the new forehead
     # tangent. Translation alone cuts the inner edge off a raised brow.
     tilt = Quaternion((0., 1., 0.), angle)
@@ -20,7 +20,9 @@ def place_brow(brow, x, z, angle):
     align = normal.rotation_difference(surface_normal(x, z))
     # The wider optical brow spans two curvatures. When the tips slope
     # down steeply, give the fading rim a little more room to turn.
-    lift = .022*max(0., abs(angle)-.306)
+    lift = .022*max(0., abs(angle)-.306)+.0065*pinch
+    lift += .0026*smooth((abs(angle)-.124)/.185)*(1.-.56*pinch)
+    brow.scale = (1.-.205*pinch,)*3
     brow.location = (x, front(x, z)-.0015-lift, z)
     brow.rotation_euler = (align @ tilt).to_euler()
 
@@ -33,7 +35,7 @@ class Rig:
     def __init__(self, model):
         self.f = model
         self.props = Props(model)
-        self.controls = [model.root, model.body, model.head, model.skirt, model.collar,
+        self.controls = [model.root, model.body, model.neck, model.head, model.skirt, model.collar,
                          *model.ears, *model.arms, *model.feet, model.smile,
                          model.mouth, model.oh, model.pout, model.frown, model.gasp, model.blush,
                          *self.props.nodes.values(), self.props.rotor]
@@ -53,11 +55,13 @@ class Rig:
         f.skirt.rotation_euler = (0, .161*p.curl, p.swing*.21)
         f.collar.rotation_euler = (0, .059*p.swing, 0)
         f.head.rotation_euler = (p.pitch, p.tilt, p.yaw)
-        # Rotate about the upper neck. A centred rotation would slide the
-        # chin across the collar on each nod and make the skull look detached.
-        neck = Vector((0, 0, -.703))
-        base = Vector((0., -.013, CENTER+.009*(p.happy+p.oh)))
-        f.head.location = base + neck - f.head.rotation_euler.to_matrix() @ neck
+        # Keep most of the squash in the torso. Counter-scale in the
+        # hips' axes, before the head rotates, so a sideways glance cannot
+        # shear the cheeks. Keep the pivot attached to the upper neck.
+        rebound = p.squash**.8
+        f.neck.scale = (rebound**.32, rebound**.15, 1/rebound)
+        f.neck.location = (0., -.013, CENTER-.703+.009*(p.happy+p.oh))
+        f.head.location = f.head.rotation_euler.to_matrix() @ Vector((0, 0, .703))
         if f.hat:
             f.hat.rotation_euler = (.044+.096*p.curl, -.21*p.curl, p.swing*.21)
             f.top.rotation_euler = (0, .4*p.flutter+.49*p.curl, .41*p.swing)
@@ -74,8 +78,13 @@ class Rig:
             show(rest, shut >= .785 and p.sleep and not p.squeeze)
             show(tight, shut >= .785 and p.squeeze)
             bx = BROW_X*s
+            # Concern draws the two round markings into shorter sloped
+            # strokes. Keep their inside corners clear of the eyelids.
+            pinch = smooth((p.worry-.49)/.20)
             bz = BROW_Z+.68*p.brow+.014*shut+.018*p.worry*s
-            place_brow(brow, bx, bz, s*(.262*p.worry+.239*max(0., p.worry)-.412*p.brow))
+            bz += pinch*(.026-.021*s)
+            angle = .262*p.worry+.239*max(0., p.worry)-.412*p.brow
+            place_brow(brow, bx, bz, s*(angle+.146*pinch), pinch)
             x = .027*p.look
             z = .024*p.look_z
             glance.location = (x, front(s*IRIS_X+x, IRIS_Z+z)-front(s*IRIS_X, IRIS_Z), z)

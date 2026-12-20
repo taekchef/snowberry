@@ -15,13 +15,13 @@ from textiles import fleece, jersey, painted, threadwork, eyebrows
 def palette(small=False):
     return dict(
         cream=fleece("Snow · fur", "fff7f4", vertex=False),
-        face=fleece("Snow · peach", "fff8f4", glow=.213, density=46, spread=.346),
-        inner=fleece("Ear · velvet", "ff61a3", glow=.254, density=46, spread=.248),
+        face=fleece("Snow · peach", "fff8f4", glow=.203, density=57, spread=.176, loft=.045),
+        inner=fleece("Ear · velvet", "ff61a3", glow=.218, density=54, spread=.176, loft=.061),
         dark=painted("Plum ink", "55152e"),
         glass=painted("Eye · painted gradient", "411631", vertex=True),
         iris=painted("Violet", "43192a"),
         catch=painted("Eye · white", "ffffff", vertex=True),
-        lip=painted("Chestnut", "783136" if small else "a95151"),
+        lip=painted("Chestnut", "762e31" if small else "903c3d"),
         frown=painted("Mouth · frown shade", "942e29", vertex=True),
         mouth=painted("Mouth · inside", "6a2531"),
         tongue=painted("Tongue", "ff9691"),
@@ -91,7 +91,8 @@ class Flurry:
         self.feet = body_mesh(self.body, m)
         self.skirt, self.collar = dress(self.body, m, sweater)
         self.arms = [arm(self.body, m, side, sweater) for side in (-1, 1)]
-        self.head = pivot("CTRL · head", self.body, (0, -.013, CENTER))
+        self.neck = pivot("CTRL · neck", self.body, (0, -.013, CENTER-.703))
+        self.head = pivot("CTRL · head", self.neck, (0, 0, .703))
         grid("Flurry · sculpt", 192, 136, head_point, m['face'], self.head, color=fur_color)
         self.ears = [ear(self.head, m, side) for side in (-1, 1)]
         self.eyes = [eye(self.head, m, side,small) for side in (-1, 1)]

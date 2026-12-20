@@ -21,9 +21,9 @@ MOUTH_Z = -.486
 # Use a smooth cubic spline for radius squared, which also rounds the poles.
 PROFILE = [
     (1.336, .001), (1.359, .34), (1.398, .539), (1.461, .717),
-    (1.537, .847), (1.633, .956), (1.749, 1.028), (1.875, 1.063),
-    (1.978, 1.070), (2.085, 1.060), (2.22, 1.028), (2.382, .97),
-    (2.582, .901), (2.747, .841), (2.87, .787), (2.993, .716),
+    (1.537, .851), (1.633, .956), (1.749, 1.025), (1.875, 1.060),
+    (1.978, 1.070), (2.085, 1.059), (2.22, 1.026), (2.382, .968),
+    (2.582, .895), (2.747, .835), (2.87, .784), (2.993, .716),
     (3.096, .631), (3.181, .525), (3.263, .388), (3.318, .233),
     (3.343, .001)]
 Z = [z-CENTER for z, _ in PROFILE]
@@ -63,9 +63,9 @@ def face_depth(x, z, raw):
     if raw >= 0:
         # A hamster's occiput is fuller and higher than its cheeks. Fade
         # toward the ears and the coronal plane to keep a smooth silhouette.
-        crown = (.136*exp(-((z-.093)/.424)**2)
-                 - .047*smooth((-z-.26)/.48)
-                 - .028*smooth((z-.34)/.41))
+        crown = ((.178+.040*x*x)*exp(-((z-.093)/.424)**2)
+                 - .060*smooth((-z-.26)/.48)
+                 - .020*smooth((z-.34)/.41))
         return raw*(1+crown*smooth(raw/.643))
     # The plane from the brow to the cheek dips under each eye. Its
     # central ridge is left fuller so the two sockets never form a trench.
@@ -75,27 +75,39 @@ def face_depth(x, z, raw):
     socket = .022*(pad(.415, -.055, .224, .19)+pad(-.415, -.055, .224, .19))
     bridge = .027*pad(0, -.089, .223, .17)
     cheeks = .028*(pad(.603, -.409, .242, .243)+pad(-.603, -.409, .242, .243))
-    snout = .096*pad(0, -.431, .535, .353)
+    snout = .114*pad(0, -.431, .535, .353)
     # A second, low and broad crest rounds over the mouth into the chin.
     tip = .098*exp(-((x/.416)**2+((z+.394)/.271)**2)**1.27)
     chin = .096*exp(-(x/.518)**2)*smooth((-z-.498)/.366)
-    return raw - (bridge+snout+tip+cheeks+chin-socket)*smooth(-raw/.33)
+    # Roll each cheek forward between the muzzle and the ear. Keep
+    # the central profile and the widest edge fixed. Above the eyes the
+    # sign reverses, so the forehead rounds away from the temples.
+    side = (x/radius(z))**2
+    fullness = (.418*exp(-((z+.396)/.343)**2)
+                - .227*smooth((z+.421)/1.591))
+    turn = side*fullness*(1-smooth((z-.60)/.428))
+    return raw*(1+turn) - (bridge+snout+tip+cheeks+chin-socket)*smooth(-raw/.33)
 
 
-def depth(z):
-    # Support the forehead in three-quarter view without moving the muzzle.
-    return .894 + .054*smooth((z+.097)/.678)
+def depth(z, rear=False):
+    if rear:
+        return .894 + .054*smooth((z+.097)/.678)
+    # The brow projects over the shallow eye sockets. Turn the forehead
+    # back sooner above it, and round the jaw into the base of the chin.
+    return (.894 + .059*exp(-((z-.210)/.386)**2)
+            + .026*exp(-((z+.609)/.452)**2))
 
 
 def head_point(u, v):
     z = Z[0]+(Z[-1]-Z[0])*(.5-.5*cos(pi*v))
     r = radius(z)
     x = r*sin(tau*u)
-    y = face_depth(x, z, -depth(z)*r*cos(tau*u))
+    axis = -cos(tau*u)
+    y = face_depth(x, z, depth(z, rear=axis > 0)*r*axis)
     # Sweep the rear cheek into the neck. The lift fades out before
     # the central chin, muzzle and fullest part of the occiput.
     lift = (1-exp(-(x/.43)**2))*smooth(y/.662)*smooth((-z-.195)/.78)
-    return x, y, z+.061*lift
+    return x, y, z+.071*lift
 
 
 def front(x, z):
@@ -106,26 +118,33 @@ def fur_color(x, y, z):
     white = rgb('fff5f1')
     # A diffuse under-chin bounce, graduated in local coordinates so it
     # travels with the fleece. Leave a warm contact shadow at the collar.
-    bounce = .192*smooth((-z-.585)/.366)
-    white = tuple(channel*(1+bounce) for channel in white[:3])+(1.,)
+    bounce = .272*smooth((-z-.52)/.413)
+    rim = smooth((abs(x)-.35)/.59)
+    white = (white[0]*(1.028+bounce+.143*rim),
+             white[1]*(1+bounce), white[2]*(1.012+bounce), 1.)
     if y > -.001:
         return white
     # Rose at the mouth, a little apricot on the upward-facing roll.
     # Let the white and peach fibres overlap along the outer edge.
-    v = (z+.434)/.367
-    u = x/(.452*(1-.128*max(-1, min(1, v))))
-    rad = sqrt(u*u+v*v)
-    pink = mix(rgb('ffafa3'), rgb('ffc5b6'), smooth((v+.47)/1.09))
-    fade = .312+.129*smooth(v+.11)
-    return mix(white,pink,smooth((1.146-rad)/fade))
+    v = (z+.415)/.353
+    u = x/(.439*(1-.111*max(-1, min(1, v))))
+    # Round top, flatter underside. Keep some white fur below the lip.
+    power = 2.+.47*smooth(-v/.75)
+    rad = (abs(u)**power+abs(v)**power)**(1./power)
+    pink = mix(rgb('ffb5ad'), rgb('ffc7bc'), smooth((v+.548)/1.14))
+    low = smooth((.262-v)/1.113)
+    pink = (pink[0]*(1.025+.257*low), pink[1]*(1+.409*low),
+            pink[2]*(1.026+.366*low), 1.)
+    fade = .233+.071*smooth(v+.09)
+    return mix(white,pink,smooth((1.106-rad)/fade))
 
 
 def ear_color(x, y, z):
-    d = sqrt(x*x+((y+.012)*.95)**2)
-    pink = mix(rgb('e44984'), rgb('ff9de0'), smooth(.468-1.1*y+(.245-d)*1.12))
+    d = sqrt(x*x+((y+.018)*.930)**2)
+    pink = mix(rgb('e2498a'), rgb('ffa3ea'), smooth(.506-1.06*y+(.245-d)*1.12))
     pink = mix(pink, rgb('cc4376'), .242*smooth((d-.187)/.066))
-    t = smooth((.263-d)*72) if z > -.025 else 0
-    return mix(rgb('fff5f0'), pink, t)
+    t = smooth((.264-d)*71) if z > -.025 else 0
+    return mix(rgb('ffefec'), pink, t)
 
 
 def ear_angles(side, flutter=0., curl=0.):
@@ -270,15 +289,22 @@ def eye(head, m, side, small=False):
     glance = pivot('CTRL · glance', lid)
     # At native 32 px the standard glint covers less than half a pixel.
     # Paint a wider spot on the moving, curved surface for the small sizes.
-    rx,rz=(.108,.110) if small else (.067,.074)
+    rx,rz=(.108,.110) if small else (.067,.071)
+    # Keep the white spot close to round as the curved eye turns away.
+    # Inset the enlarged spot slightly to keep it inside the cheek in profile.
+    spot_x = -.006 if small else -.002
+    spot_z = .034
+    shear = .112
+
     def glint(u, v, w):
-        r = sqrt(((u*side+.006+.234*(w-.034))/rx)**2+((w-.034)/rz)**2)
+        r = sqrt(((u*side-spot_x+shear*(w-spot_z))/rx)**2+((w-spot_z)/rz)**2)
         shade=smooth((r-.774)*4.425) if small else smooth((r-.60)*2.53)
         return mix(rgb('fffefb'), dark, shade)
+
     def spot(target):
         ink('Eye · catchlight', target, anchor, m['catch'],
-            [(x-.234*(z-.034),z) for x,z in ellipse(rx, rz, -.006, .034)], side=side,
-            gap=.013, color=glint, center=(-.006, .034), rings=12)
+            [(x-shear*(z-spot_z),z) for x,z in ellipse(rx, rz, spot_x, spot_z)], side=side,
+            gap=.013, color=glint, center=(spot_x, spot_z), rings=12)
     spot(glance)
     lowered = pivot('CTRL · lowered eyelid', target)
     half = outline(
@@ -292,20 +318,29 @@ def eye(head, m, side, small=False):
     ink('Eye · sleepy glint', lowered, anchor, m['catch'],
         ellipse(.047, .031, -.02, -.043), side=side, gap=.01,
         center=(-.02, -.043), color=lambda *args: rgb('fff8f1'))
-    # A worried look has a diagonal upper lid, a downturned outer lash and
-    # a low glint. Keep these as one pose so the highlight never floats.
+    # A worried look has a diagonal upper lid running into a tapered,
+    # downturned lash. The light stays high in the smaller visible iris.
     worried = pivot('CTRL · worried eye', target)
     droop = outline(
-        (-.168, .133), (-.101, .053, .098, -.023, .236, -.048),
-        (.267, -.084, .24, -.117, .191, -.112),
-        (.145, -.183, .039, -.218, -.071, -.166),
-        (-.161, -.123, -.214, -.022, -.168, .133))
+        (-.147, .105), (-.078, .077, .018, .025, .111, -.006),
+        (.183, -.030, .207, -.093, .264, -.134),
+        (.278, -.150, .229, -.155, .182, -.134),
+        (.154, -.126, .165, -.131, .132, -.157),
+        (.091, -.201, -.028, -.201, -.099, -.157),
+        (-.183, -.116, -.228, .017, -.147, .105))
     ink('Eye · worried', worried, anchor, m['glass'], droop, side=side,
-        center=(-.008, -.076), color=iris, rings=12)
-    w, h = (.073, .061) if small else (.056, .048)
+        center=(.035, -.044), color=iris, rings=14)
+    gx, gz = -.047, -.030
+    w, h = (.078, .067) if small else (.060, .061)
+
+    def gleam(u, v, z):
+        r = sqrt(((u*side-gx+.16*(z-gz))/w)**2+((z-gz)/h)**2)
+        shade = smooth((r-.80)*5) if small else smooth((r-.60)*2.5)
+        return mix(rgb('fff5f2'), iris(u, v, z), shade)
+
     ink('Eye · worried glint', worried, anchor, m['catch'],
-        ellipse(w, h, -.021, -.071), side=side, gap=.012,
-        center=(-.021, -.071), color=lambda *args: rgb('fffaf4'))
+        [(x-.16*(z-gz), z) for x, z in ellipse(w, h, gx, gz)],
+        side=side, gap=.012, center=(gx, gz), color=gleam, rings=12)
     # A startled Flurry loses the pupil entirely. Retain the lash and a
     # plum line about one sixth of the eye diameter on either side.
     startled = pivot('CTRL · startled eye', target)
@@ -332,7 +367,8 @@ def eye(head, m, side, small=False):
                            (.184, -.078, .218, -.146, .256, -.175),
                            (.188, -.159, .132, -.124, .103, -.079))
         ink('Eye · closed lash', node, anchor, m['dark'], tail, side=side,
-            gap=.01, center=(.176, .017 if sign>0 else -.093), rings=8)
+            gap=.0106 if sign<0 else .010,
+            center=(.176, .017 if sign>0 else -.093), rings=8)
     squeeze = pivot('CTRL · squeezed eye', target)
     tight = [(-.154+.327*abs(i/20-1), .125*(i/20-1)-.022) for i in range(41)]
     paint_line('Eye · squeezed', squeeze, anchor, m['dark'],
