@@ -98,6 +98,11 @@ h2 {font-size:24px}
 #count,#frame,#work-frame {font:600 14px/1.3 Arial,sans-serif;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}
 .headline button {width:34px;height:34px;border-radius:50%;background:var(--paper);display:grid;place-items:center}
 .timeline {gap:17px}
+.timeline label {font-size:13px;font-weight:650;color:var(--soft);white-space:nowrap}
+@media (max-width:520px) {
+  .timeline label {font-size:12px}
+  .timeline label span {display:none}
+}
 #toggle,#make-play {background:var(--pink);color:white;box-shadow:0 3px 0 var(--berry);flex:none}
 .timeline input {margin:0;accent-color:var(--pink);flex:1;width:0;height:34px;cursor:pointer}
 #rate {font:inherit;font-size:14px;font-weight:650;color:#964337;background:#fff3ec;

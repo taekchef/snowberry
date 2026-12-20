@@ -168,7 +168,7 @@ def run(page,dest,small,sweep=False,flat=False,straight=False):
     frozen.value.delete()
     expect(page.locator('#make-play')).to_have_attribute('aria-label','播放预览')
     # The chosen workshop frame can cross the clip's last/first boundary.
-    # It should not move the frame selected on the 3D stage.
+    # A deliberate selection also pins the stage, without changing its rate.
     selected=pos-3
     page.locator('#work-seek').fill(str(selected))
     expect(page.locator('#make-state')).to_contain_text('静态取第 '+str(selected+1)+' 帧')
@@ -190,8 +190,8 @@ def run(page,dest,small,sweep=False,flat=False,straight=False):
         custom.append(capture(page,folder,size_list,purpose,clip,15,selected))
     (folder/'catalog.json').write_text(json.dumps(dict(sizes=size_list,states=custom,fps=15)),encoding='utf-8')
     back_to_model(page)
-    expect(canvas).to_have_attribute('data-frame',str(pos))
-    assert page.locator('#seek').input_value()==str(pos)
+    expect(canvas).to_have_attribute('data-frame',str(selected))
+    assert page.locator('#seek').input_value()==str(selected)
     companion_export(page,folder,canvas,follow['land' if small else 'tug'],names,size_list,flat)
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
 
@@ -223,7 +223,7 @@ def main():
                     page.context.set_offline(True)
                     page.set_content(args.standalone.read_text('utf-8'),wait_until='load')
                 else:
-                    page.goto(url+'model.html')
+                    page.goto(url+('model.html' if (args.site/'model.html').is_file() else 'studio.html'))
                 run(page,args.dest,small,args.all,args.no_gl,args.straight)
             except Exception:
                 print('Page errors:',errors,flush=True)

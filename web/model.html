@@ -95,6 +95,7 @@
           </div>
           <div class="timeline">
             <button id="toggle" class="round" aria-label="暂停"><svg><use href="#pause"/></svg></button>
+            <label for="seek">模型<span>预览</span></label>
             <input id="seek" type="range" min="0" max="59" value="0" step="1" aria-label="逐帧查看">
             <output id="frame" for="seek" aria-live="off">01 / 60</output>
             <select id="rate" aria-label="动作预览速度" title="调整预览速度。导出速度在「做成指针」里选择。">
@@ -120,7 +121,7 @@
       <div class="maker-head">
         <h2 id="make-title" tabindex="-1"><svg aria-hidden="true"><use href="#pointer"/></svg>做成指针</h2>
         <p id="make-spec"></p>
-        <button id="return-view"><svg aria-hidden="true"><use href="#up"/></svg>调整动作与角度</button>
+        <button id="return-view"><svg aria-hidden="true"><use href="#up"/></svg><span>调整动作与角度</span></button>
       </div>
       <div class="proof">
         <div class="samples">
@@ -137,6 +138,7 @@
         </div>
         <div class="timeline">
           <button id="make-play" class="round" disabled aria-label="暂停预览"><svg><use href="#pause"/></svg></button>
+          <label for="work-seek">导出<span>预览</span></label>
           <input id="work-seek" type="range" min="0" max="59" value="0" step="1" aria-label="选择静态帧和动画起点" disabled>
           <output id="work-frame" for="work-seek" aria-live="off">01 / 60</output>
         </div>
@@ -176,7 +178,7 @@
           <label><input type="radio" name="speed" value="2"><span>30</span></label>
         </fieldset>
         <p id="target-warn" role="status" hidden></p>
-        <p id="make-state" role="status">暂停预览，选一帧作为静态图和动画起点。</p>
+        <p id="make-state" role="status">正在准备动作…</p>
         <div class="make-downloads">
           <button id="motion-file" class="save" disabled><svg><use href="#download"/></svg>动态 .ani</button>
           <button id="still-file" class="save plain" disabled><svg><use href="#download"/></svg>静态 .cur</button>

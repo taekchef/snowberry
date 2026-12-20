@@ -104,7 +104,7 @@
       seek.setAttribute('aria-valuetext','第 '+(position+1)+' 帧，共 '+clip.frames+' 帧');
     }
     if (counter) counter.textContent=pad(position+1)+' / '+clip.frames;
-    compose(big,base[index],tool,index/clip.frames,active.scale);
+    compose(big,base[index],tool,position/clip.frames,active.scale);
     tiny.putImageData(planes[index][sizes.indexOf(px)],0,0);
     last=index;
   }
@@ -123,6 +123,11 @@
     playback(enabled);
     describe();
   }
+  function pin(position) {
+    if (!active?.planes) return;
+    sync(position,false);
+    active.onPick?.(position);
+  }
   function setVisible(value) {
     visible=value;
     if (active?.planes) playback(playing);
@@ -134,7 +139,7 @@
     job.tool=tool;
     const count=job.clip.frames;
     job.scale={...layout(job.base,tool),figure:value(figure),glyph:value(glyph)};
-    job.planes=sizesFor(job.base,tool,job.scale);
+    job.planes=sizesFor(job.base,tool,job.scale,job.frame);
     pixels(px);
     if (!job.useCurrent) index=0;
     playback(playing);
@@ -173,7 +178,7 @@
     const job=active;
     if (!job?.planes || job.saving || output[animated?0:1].disabled) return;
     // The frame the user sees is the one they just clicked to save.
-    if (job.captureLive && !animated && playing) sync(absolute(index),false);
+    if (job.captureLive && !animated && playing) pin(absolute(index));
     const {tool,clip,frame,planes}=job;
     const startAt=offset();
     const ordered=startAt ? planes.slice(startAt).concat(planes.slice(0,startAt)) : planes;
@@ -229,7 +234,7 @@
     if (drawing) {
       drawing.hidden=false;
       drawing.textContent=message;
-      tell('暂停预览，选一帧作为静态图和动画起点。');
+      tell(message);
     } else tell(message);
     formatOptions();
   }
@@ -266,6 +271,7 @@
     b.onclick=()=>pixels(n);
     $('pixel-tabs').append(b);
   }
+  pixels(px);
   for (const s of states) {
     const item=document.createElement('option');
     item.value=s.id;
@@ -279,10 +285,11 @@
   figure.onchange=glyph.onchange=()=>{if(active)prepare(active);};
   pace.onchange=()=>playback(playing);
   $('make-play').onclick=()=>{
+    if (active?.useCurrent && playing) return pin(absolute(index));
     if (active?.useCurrent && !playing) active.start=index;
     playback(!playing);
     if (active?.useCurrent) describe();
   };
-  if (seek) seek.oninput=()=>sync(Number(seek.value),false);
+  if (seek) seek.oninput=()=>pin(Number(seek.value));
   app.workshop={show,reset,sync,setVisible};
 })();

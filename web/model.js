@@ -65,12 +65,12 @@
     $('frame').textContent=label(frame+1)+' / '+current.frames;
     changed=true;
   }
-  function playback(enabled) {
+  function playback(enabled, syncProof=true) {
     play=enabled;
     $('toggle').querySelector('use').setAttribute('href',play?'#pause':'#resume');
     $('toggle').setAttribute('aria-label',play?'暂停':'播放');
     clock();
-    if (job) app.workshop.sync(frame,play);
+    if (job && syncProof) app.workshop.sync(frame,play);
   }
   function updateLinks(hash=location.hash) {
     let pair='outfit='+outfit+'&clip='+current.id;
@@ -88,8 +88,8 @@
     if (app.homepage) i=(i+reactions.length)%clips.length;
     return [(i%columns)*100/(columns-1)+'%',Math.floor(i/columns)*100/(rows-1)+'%'];
   }
-  function choose(item, center=true, first=0) {
-    const kept=item===current && Boolean(front || (renderer && model));
+  function choose(item, center=true, first) {
+    const kept=item===current && first==null;
     current=item;
     if (assigned!==item) {
       assigned=item;
@@ -116,13 +116,17 @@
         }
       }
     }
+    // Refiltering or tapping the current tile only changes list position.
+    // In particular it must not jump either paused playhead to frame 1.
+    if (kept) {
+      if (useFlat && !front && loading.hidden) frontView();
+      return;
+    }
     seek.max=item.frames-1;
-    seekTo(first);
+    seekTo(first??0);
     clock();
     updateLinks();
-    if (kept) {
-      if (job) app.workshop.sync(frame,play);
-    } else if (useFlat) frontView();
+    if (useFlat) frontView();
     else refreshProof();
   }
   function cycle(dir) {
@@ -221,6 +225,19 @@
     useFlat=!!app.front;
     if (useFlat) frontView();
   }
+  async function loadModel(name) {
+    const data=await geometry.load(name);
+    if (clips.some(clip=>data.clips.get(clip.id)?.count!==clip.frames)) {
+      throw new Error('Mismatched animation catalog');
+    }
+    return data;
+  }
+  function downloadLabel(busy=false) {
+    const button=$('get');
+    button.querySelector('span').textContent=busy?'正在读取':'下载模型';
+    button.setAttribute('aria-label',busy?'正在读取模型':'下载当前模型 .glb');
+    button.setAttribute('aria-busy',String(busy));
+  }
   async function wear(next) {
     outfit=next;
     useFlat=false;
@@ -229,6 +246,7 @@
     flat.hidden=true;
     const seq=++request;
     loading.hidden=false;
+    downloadLabel();
     $('get').disabled=$('full-snap').disabled=$('snap').disabled=$('make').disabled=true;
     model=null;
     canvas.style.visibility='hidden';
@@ -237,15 +255,22 @@
     document.documentElement.style.setProperty('--thumbnails','url("'+thumb+'")');
     updateLinks();
     refreshProof();
-    try {
-      const data=await geometry.load(next);
-      if (seq!==request) return;
-      if (clips.some(clip=>data.clips.get(clip.id)?.count!==clip.frames)) {
-        throw new Error('Mismatched animation catalog');
+    // If the browser cannot create a 3D context, fetch the small front atlas
+    // immediately. The full scene is still available on explicit download.
+    if (!renderer) {
+      try {
+        renderer=geometry.viewer(canvas);
+      } catch {
+        $('get').disabled=typeof DecompressionStream==='undefined';
+        fallback('WebGL 2 不可用，当前显示姿势缩略图');
+        return;
       }
+    }
+    try {
+      const data=await loadModel(next);
+      if (seq!==request) return;
       model=data;
       $('get').disabled=false;
-      if (!renderer) renderer=geometry.viewer(canvas);
       renderer.upload(model);
       canvas.hidden=false;
       $('fallback').hidden=true;
@@ -271,6 +296,7 @@
     } catch (e) {
       if (seq!==request) return;
       renderer=null;
+      $('get').disabled=typeof DecompressionStream==='undefined';
       fallback(model?'WebGL 2 不可用，当前显示姿势缩略图':'未能载入模型，当前显示姿势缩略图');
     }
   }
@@ -339,8 +365,26 @@
     changed=true;
     canvas.setAttribute('aria-label','雪美，水平 '+Math.round(yaw*180/Math.PI)+' 度，俯仰 '+Math.round(pitch*180/Math.PI)+' 度，缩放 '+Math.round(zoom*100)+'%。方向键旋转，加减键缩放，零键回正');
   }
-  $('get').onclick=()=>{
-    if (model) save(new Blob([model.bytes],{type:'model/gltf-binary'}),outfit==='berry'?'Snowberry.glb':'Snowberry-Daisy.glb');
+  $('get').onclick=async()=>{
+    const seq=request;
+    if (!model) {
+      $('get').disabled=true;
+      downloadLabel(true);
+      try {
+        const data=await loadModel(outfit);
+        if (seq!==request) return;
+        model=data;
+      } catch {
+        if (seq===request) $('tip').textContent='未能下载模型，请检查网络后重试。';
+        return;
+      } finally {
+        if (seq===request) {
+          downloadLabel();
+          $('get').disabled=false;
+        }
+      }
+    }
+    save(new Blob([model.bytes],{type:'model/gltf-binary'}),outfit==='berry'?'Snowberry.glb':'Snowberry-Daisy.glb');
   };
   let studio=null;
   async function cursorSource(clip,data,y,p,flatOnly) {
@@ -368,6 +412,9 @@
   // angle immediately invalidates exports, even if the next job is deferred.
   function refreshProof(rotating=false) {
     clearTimeout(pending);
+    const backLabel=useFlat?'调整动作':'调整动作与角度';
+    const back=$('return-view').querySelector('span');
+    if (back.textContent!==backLabel) back.textContent=backLabel;
     const name=outfit==='berry'?'草莓装':'雏菊毛衣';
     const degree=r=>Math.round(r*180/Math.PI)+'°';
     const angle=useFlat || (!yaw && pitch===.069)?'正面':'水平 '+degree(yaw)+' / 俯仰 '+degree(pitch);
@@ -393,6 +440,14 @@
     job={clip,purpose:$('pick').value,useCurrent:true,captureLive:true,
       frame,play,save,title:$('make-spec').textContent,prefix:'Snowberry-'+outfit,
       source:()=>cursorSource(clip,data,y,p,flatOnly),
+      // The live model and the export can run at different rates. Explicit
+      // frame choices are shared so rotating or changing outfits keeps one pose.
+      onPick(position) {
+        if (job!==this) return;
+        seekTo(position);
+        playback(false,false);
+        updateLinks();
+      },
       yieldEvery:app.front && !y && p===.069 ? 8 : 2,
       error:'当前视角无法完整绘制。请回到正面或换一个角度再试。',
       failed(){job=null;}};
@@ -510,6 +565,9 @@
   canvas.onpointercancel=canvas.onlostpointercapture=canvas.onpointerup=e=>contacts.delete(e.pointerId);
   canvas.addEventListener('webglcontextlost',e=>{
     e.preventDefault();
+    ++request;
+    downloadLabel();
+    $('get').disabled=!model && typeof DecompressionStream==='undefined';
     renderer=null;
     fallback('3D 视图暂停，请刷新页面重新载入');
   });
