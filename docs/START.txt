@@ -14,11 +14,13 @@ Snowberry · 雪美的草莓指针
   打开 Snowberry-Fit.webp 可同时比较小巧、默认和放大的效果。
   普通指针包会把角色绘制在指针里。使用跟随模式时，建议用系统默认指针
   或独立的 Strawberry 草莓工具图案，画面中就只有一只雪美。
+  独立图案的压缩包名含 Pointers，跟随版里也有一份。
 
 想看每一个动作
   解压 Snowberry-Preview.zip，打开里面的 index.html，试试跟随、急停、连击和换装。
   打开预览包里的 studio.html，旋转模型，分别调整角色和工具的比例，按系统导出单项指针。
-  在动作图鉴的“指针状态”里选像素尺寸，移动鼠标，在深浅背景上试用实际指针。
+  在动作图鉴的「系统指针」里选像素尺寸，在深浅背景上试用，点一下可以确认落点。
+  拖动进度条停在喜欢的一帧，再点「用这个动作做指针」进入工坊。
   打开总目录的 index.html 浏览离线工作室，可切换服装、逐帧查看、制作自己的指针组合。
   打开 Snowberry-3D.html 可单独使用三维工坊。打开 .blend 查看全部 48 个动作标记。
   Snowberry-WebP.zip 包含两套装扮共 96 段透明动画，解压后可在浏览器里单独播放。
@@ -26,5 +28,8 @@ Snowberry · 雪美的草莓指针
   Snowberry-CursorKit.zip 是独立工具包。
 
 分享和改编
+  如果想把下载页发给朋友，Snowberry-Guide.pdf 里的按钮可以直接点。
+  也可以用手机扫描 Snowberry-Guide.png 上的二维码打开官网。
   工具代码按 MIT 开放。角色和衍生美术权利归原权利人，代码许可不含角色授权。
-  非官方同人项目。源代码见 https://github.com/taekchef/snowberry
+  非官方同人项目。官网 https://taekchef.github.io/snowberry/
+  源代码 https://github.com/taekchef/snowberry

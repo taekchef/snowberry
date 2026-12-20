@@ -106,6 +106,18 @@ def verify(root,renders):
         for line in sums:
             digest,name=line.split('  ',1)
             assert sha256(z.read('Snowberry/'+name)).hexdigest()==digest,name
+        for name in ('Snowberry-Guide.pdf','Snowberry-Guide.png','Snowberry-Expressions.png',
+                     'Snowberry-Pointers-Windows.zip','Snowberry-Pointers-macOS.zip',
+                     'Snowberry-Pointers-Linux.tar.gz'):
+            if (root/name).is_file():
+                data=z.read('Snowberry/'+name)
+                assert data==(root/name).read_bytes(),name
+                if name.endswith('.pdf'):
+                    assert data.startswith(b'%PDF-') and b'%%EOF' in data[-100:]
+                elif name.endswith('.png'):
+                    with Image.open(BytesIO(data)) as image:
+                        assert image.format=='PNG' and min(image.size)>=960
+                        image.verify()
         with ZipFile(root/'Snowberry-Album.zip') as album:
             validate_names(album,'Snowberry-Album')
             assert len(album.namelist())==5
