@@ -279,6 +279,89 @@ class AnimationTests(unittest.TestCase):
 
 
 class GeometryTests(unittest.TestCase):
+    def trace(self, points, bounds, size, gap, fps=60):
+        """Check every displayed frame, including the two corners of a detour."""
+        left, top, width, height = bounds
+        place = Position(gap).place
+        path = []
+        for i, (x, y, action) in enumerate(points):
+            px, py = place(i/fps, x, y, size, bounds, pose=action)
+            self.assertTrue(left <= px <= left+width-size and top <= py <= top+height-size)
+            self.assertTrue(px >= x+gap or px+size <= x-gap or py >= y+gap or py+size <= y-gap)
+            if path:
+                dx, dy = px-path[-1][0], py-path[-1][1]
+                self.assertLessEqual(max(abs(dx), abs(dy)), 16, (i, x, y, action, dx, dy))
+            path.append((px, py))
+        return path
+
+    def test_tug_into_both_lower_corners_and_back(self):
+        # The old route changed sides at x=1295 in the 64 px, gap 8 case.
+        # Also traverse a second monitor above and to the left of the origin.
+        for size, gap, direction in product(SIZES, GAPS, (-1, 0, 1)):
+            with self.subTest(size=size, gap=gap, direction=direction):
+                left, top = (-1366, -768) if direction < 0 else (0, 0)
+                bounds = left, top, 1366, 768
+                points = []
+                for d in range(280, -1, -2):
+                    x = 1365-d if direction > 0 else d if direction < 0 else 683
+                    points.append((left+x, top+767-d, 'tug'))
+                # Let the normal follow lag settle before checking the anchor.
+                returning = points[-2::-1]
+                points += [points[-1]]*20
+                turn = len(points)-1
+                points += returning + [points[0]]*20
+                path = self.trace(points, bounds, size, gap)
+                x, y, _ = points[turn]
+                self.assertEqual(path[turn], (min(max(x-size//2, left), left+1366-size),
+                                              y-size-gap))
+                x, y, _ = points[-1]
+                self.assertEqual(path[-1][0], x-size//2)
+                self.assertGreaterEqual(path[-1][1], y+gap)
+                for indexes in (range(turn), range(turn, len(points))):
+                    sides = set()
+                    for i in indexes:
+                        x, y, _ = points[i]
+                        px, py = path[i]
+                        if py-gap < y < py+size+gap:
+                            sides.add(1 if px >= x+gap else -1)
+                    self.assertEqual(len(sides), 1)
+                    if direction:
+                        self.assertEqual(sides, {-direction})
+
+    def test_reverse_or_release_mid_swing(self):
+        bounds = 0, 0, 1366, 768
+        for size, gap in product(SIZES, GAPS):
+            with self.subTest(size=size, gap=gap):
+                down = [(1365-d, 767-d, 'tug') for d in range(240, -1, -2)]
+                path = self.trace(down, bounds, size, gap)
+                middle = [i for i, ((_, y, _), (_, py)) in enumerate(zip(down, path))
+                          if py-gap < y < py+size+gap]
+                i = middle[len(middle)//2]
+                x, y, _ = down[i]
+                # Neither a reversal nor a one-frame pause should restart
+                # the crossing from its original side.
+                self.trace(down[:i+1] + down[i::-1], bounds, size, gap)
+                points = down[:i+1] + [(x, y, 'land')]*48 + [(x, y, 'arrow')]*40
+                released = self.trace(points, bounds, size, gap)
+                self.assertEqual(released[i+1:i+49], [path[i]]*48)
+
+    def test_corner_drag_handoff_and_edge_retreat(self):
+        for size, gap in product(SIZES, GAPS):
+            with self.subTest(size=size, gap=gap):
+                start = size+gap+16
+                points = [(1365-d, 767-d, 'grabbing' if start-d < 12 else 'tug')
+                          for d in range(start, -1, -2)]
+                points += [(1365, 767, 'land')]*8
+                points += [(1365-d, 767-d, 'arrow') for d in range(0, 280, 2)]
+                self.trace(points, (0, 0, 1366, 768), size, gap)
+
+    def test_horizontal_retreat_along_top_and_bottom(self):
+        for y, action in product((-768, -1), ('arrow', 'tug')):
+            with self.subTest(y=y, action=action):
+                points = [(x, y, action) for x in range(-301, 0, 2)]
+                points += points[-2::-1]
+                self.trace(points, (-1366, -768, 1366, 768), 96, 16)
+
     def test_suspension_landing_and_return(self):
         p = Position()
         bounds = 0, 0, 800, 600

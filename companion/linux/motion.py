@@ -289,7 +289,35 @@ class Position:
         self.on_right = self.below = True
         self.hanging = False
         self.slide_until = 0.
-        self.crossed = -1.
+        self.arc = None
+
+    def _detour(self, start, end, size, side):
+        # Offsets are relative to the pointer, so a drag can keep moving and
+        # even reverse mid-swing. Turn a corner only on a clear axis.
+        x, y = start
+        target_y = end[1]
+        lo, hi = -size-self.gap, self.gap
+        corners = [start]
+        if (target_y <= lo < y) or (target_y >= hi > y):
+            if lo < y < hi:
+                # A reversal during the vertical leg must stay on that side.
+                side = hi if x >= hi else lo
+            corners.extend(((side, y), (side, target_y)))
+        corners.append(end)
+        return corners
+
+    def _follow_arc(self, now):
+        start, path = self.arc
+        # At 60 Hz each eased segment peaks at 11 logical pixels per frame.
+        distance = max(0., now-start)*440
+        for (x, y), (end_x, end_y) in zip(path, path[1:]):
+            length = hypot(end_x-x, end_y-y)
+            if distance < length:
+                p = ease(distance/length)
+                return x+(end_x-x)*p, y+(end_y-y)*p
+            distance -= length
+        self.arc = None
+        return path[-1]
 
     def place(self, now, x, y, size, bounds, panel=None, pose='arrow'):
         sx, sy, width, height = bounds
@@ -298,24 +326,39 @@ class Position:
         if right < sx or bottom < sy:
             return None
         gap, hysteresis = self.gap, 18
+        pointer = x, y, size, bounds
+        continuous = False
+        if self.last:
+            stamp, px, py, previous = self.last
+            old_x, old_y, old_size, old_bounds = previous
+            continuous = (old_size == size and old_bounds == bounds and 0 <= now-stamp < .09
+                          and hypot(x-old_x, y-old_y) <= size/2)
+        if not continuous:
+            self.arc = None
         hanging = pose == 'tug' or (pose == 'land' and self.hanging)
-        if self.hanging != hanging:
+        changed = self.hanging != hanging
+        if changed:
             self.slide_until = now+.25
             self.hanging = hanging
         sliding = now < self.slide_until
         # Keep the landing exactly where the last suspended frame appeared,
         # unless a monitor change or a moving pointer needs the space.
         if self.last and hanging and pose == 'land':
-            _, px, py = self.last
             if (sx <= px <= right and sy <= py <= bottom
-                    and (py >= y+gap or py+size <= y-gap)):
-                self.last = now, px, py
+                    and (py >= y+gap or py+size <= y-gap
+                         or px >= x+gap or px+size <= x-gap)):
+                self.arc = None
+                self.last = now, px, py, pointer
                 return round(px), round(py)
 
         old_side = self.on_right
-        if self.on_right and x+gap > right:
+        # Near the bottom-right corner, let the normal side switch finish
+        # while the sprite can still pass underneath the pointer.
+        near_bottom = y+size*1.5-bottom
+        margin = 0 if hanging else clamp(near_bottom, 0, size*.75)
+        if self.on_right and x+gap+margin > right:
             self.on_right = False
-        elif not self.on_right and x+gap+hysteresis <= right:
+        elif not self.on_right and x+gap+margin+hysteresis <= right:
             self.on_right = True
         if not self.on_right and x-size-gap < sx and x+gap <= right:
             self.on_right = True
@@ -325,23 +368,23 @@ class Position:
         if size >= 80:
             clearance = max(clearance, 20)
         suspension = max(gap+round(size*5/32), 24 if size >= 80 else 18)
+        # Allow time to move sideways before the bottom clips the gap.
+        # On a short monitor preserve the upper anchor and its hysteresis.
+        reserve = min(max(16, size/3), max(0, height-2*size-gap-suspension-hysteresis))
+        threshold = suspension + reserve
         old_below = self.below
-        if self.below and y+suspension > bottom:
+        if self.below and y+threshold > bottom:
             self.below = False
-        elif not self.below and y+suspension+hysteresis <= bottom:
+        elif not self.below and y+threshold+hysteresis <= bottom:
             self.below = True
         if y-size-gap < sy and y+suspension <= bottom:
             self.below = True
-        if self.last and self.below != old_below:
-            stamp, _, py = self.last
-            self.crossed = now if now-stamp < .09 and abs(py-y) < size*1.5 else -1.
         side = x+gap if self.on_right else x-size-gap
         ideal_x = x-size/2 if hanging else side
         pad = suspension if hanging else clearance
         ideal_y = y+pad if self.below else y-size-gap
         tx, ty = ideal_x, ideal_y
         if self.last and (old_side == self.on_right or hanging):
-            stamp, px, py = self.last
             damping = exp(-max(0., now-stamp)/(.065 if sliding and not hanging else .038))
             limit = size if sliding else size*(.20 if hanging else .35)
             tx += clamp((px-tx)*damping, -limit, limit)
@@ -351,19 +394,24 @@ class Position:
         if not hanging and not sliding:
             tx = max(tx, ideal_x) if self.on_right else min(tx, ideal_x)
         ty = max(ty, ideal_y) if self.below else min(ty, ideal_y)
-        # At the lower screen edge, swing to the side, cross beside the
-        # hotspot, then settle over it.
-        crossing = (now-self.crossed)/.28
-        if 0 <= crossing < 1:
-            phase = crossing
+        switching = old_below != self.below or (not hanging and old_side != self.on_right)
+        if continuous and (switching or (changed and (near_bottom > 0 or self.arc))):
+            # Pick the roomier lane for the whole swing, never reselect it
+            # while a diagonal drag crosses the ordinary side threshold.
+            via = side-x
             if hanging:
-                tx = ideal_x+(side-ideal_x)*ease(4*min(phase, 1-phase))
-                phase = 2*phase-.5
-            start_y = y-size-gap if self.below else y+pad
-            ty = start_y+(ideal_y-start_y)*ease(phase)
+                via = gap if x <= sx+width/2 else -size-gap
+            path = self._detour((px-old_x, py-old_y), (ideal_x-x, ideal_y-y), size, via)
+            self.arc = stamp, path
+        if self.arc:
+            # Keep the planned side if a fast flick consumes the reserve.
+            _, path = self.arc
+            side = x+path[1][0]
+            dx, dy = self._follow_arc(now)
+            tx, ty = x+dx, y+dy
         tx, ty = clamp(tx, sx, right), clamp(ty, sy, bottom)
         if tx-gap < x < tx+size+gap and ty-gap < y < ty+size+gap:
-            if 0 <= crossing < 1 and sx <= side <= right:
+            if self.arc and sx <= side <= right and (side >= x+gap or side+size <= x-gap):
                 tx = side
             elif y-size-gap >= sy:
                 ty = y-size-gap
@@ -383,5 +431,5 @@ class Position:
                     tx = ax+w+gap
                 elif ax-gap-size >= sx:
                     tx = ax-gap-size
-        self.last = now, tx, ty
+        self.last = now, tx, ty, pointer
         return round(tx), round(ty)
