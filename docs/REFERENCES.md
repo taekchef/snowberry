@@ -12,6 +12,8 @@ Snowberry 的造型与表演为独立制作的非官方同人创作。下面列�
 | [仓鼠合照](https://dodo.ac/np/images/8/82/NH_Hamsters.jpg) | 校对侧身轮廓和迈步时手脚的位置 |
 | [草莓帽](https://nookipedia.com/wiki/Item%3AStrawberry_hat_%28New_Horizons%29) · [草莓裙](https://nookipedia.com/wiki/Item%3AStrawberry_dress_%28New_Horizons%29) | 核对帽檐、叶萼、领口和种子图案，适配仓鼠的头身比例 |
 
+观察口鼻的起伏时，分别用[跑动](https://assets.st-note.com/production/uploads/images/22118569/picture_pc_ee841c342335954fba51b4b9a2e26295.png?width=1200)、[转身](https://www.crystal-dreams.us/Random/ACNH/2878.png)、[对话](https://cdn-ak.f.st-hatena.com/images/fotolife/a/akirapuch/20200805/20200805081754.jpg)和[唱歌](https://blog-imgs-148.fc2.com/9/8/4/9849beemaku/20210531170047084.jpg)的侧面画面互相核对。头部位置根据眼睛、眉毛、耳根与外轮廓估计，不能从单张图确定完整的三维形状。
+
 ## 动作观察
 
 | 参考画面 | 造型和表演 |
@@ -29,7 +31,11 @@ Snowberry 的造型与表演为独立制作的非官方同人创作。下面列�
 
 在离线工作室里选择「雏菊毛衣」，进入「模型展示」并回到正面。眼睛中心间距在模型中是 0.974，脸颊最宽处约为 2.14，比例约 45.5%。头部在眼睛以下最宽，下颌底部较平。只有草莓装带帽子，帽身和叶子会跟随头部动作。具体参数保存在 `art/face.py`、`art/body.py` 与 `art/outfit.py`。
 
-从正面慢慢转到侧面，观察额头、后脑和下巴下缘。3.1 加厚了后脑和下巴，收圆肩颈与领口相接的轮廓。再看[闻花香](https://taekchef.github.io/snowberry/?clip=inspect&outfit=daisy&rate=0.5#actions)的低头和[往上提](https://taekchef.github.io/snowberry/?clip=rise&outfit=daisy&rate=0.5#actions)的仰头。头部围绕靠近领口的支点转动，身体先承接动作，耳朵和帽叶稍晚停下。逐帧的几何检查见[构建与验证](VERIFY.md)。表情还可以对比[不可用时的垂眼](https://taekchef.github.io/snowberry/?clip=unavailable&outfit=daisy&frame=13#actions)、打盹时的闭眼和收到爱心时的笑眼。
+想看侧脸，可以把[闻花的第 21 帧](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=inspect&frame=21&yaw=-58&pitch=2&rate=0.5)拖到[接近正侧面](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=inspect&frame=21&yaw=-85&pitch=4&rate=0.5)。眼下微微向内，两颊留着圆度。沿着额头往下，口鼻向前鼓起，下唇再收回下巴。嘴角贴合这段弧面，嘴边的粉色沿着毛色渐隐。按播放，她会闭着眼睛轻嗅两次，再抬头睁眼。
+
+3.1 加厚了后脑和下巴，收圆肩颈与领口相接的轮廓。再看[往上提](https://taekchef.github.io/snowberry/?clip=rise&outfit=daisy&rate=0.5#actions)的仰头。头部绕着靠近领口的支点转动，身体先承接动作，耳朵和帽叶稍晚停下。逐帧的几何检查见[构建与验证](VERIFY.md)。
+
+「不可用」的两秒里有几次表情变化。第 13 帧[举爪摇头](https://taekchef.github.io/snowberry/?clip=unavailable&outfit=daisy&frame=13#actions)，第 22 帧[仰脸抗议](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=unavailable&frame=22&yaw=44&pitch=-6&rate=0.25)，第 37 帧[垂下眼尾](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=unavailable&frame=37&yaw=-6&pitch=9&rate=0.5)，放下爪子，嘴巴收回小小的 W 形。
 
 在[悬空踢腿的第 17 帧](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&frame=17)放大看看眉毛。抬眉时，眉毛会顺着额头曲面转动，保留内侧的圆弧。把进度条拉回第 7 帧，可以对比她摆向另一边、睁着眼睛时的表情。
 
@@ -37,7 +43,7 @@ Snowberry 的造型与表演为独立制作的非官方同人创作。下面列�
 
 侧面仍有差异。游戏的斜面立绘约向左转 39°，全高约为脸宽的 1.60 倍。3.1 的转台第 44 帧向左转 37.5°，全高约为脸宽的 1.79 倍，显得更修长。参考图与项目的姿势和镜头不同，这组数值只能用来观察轮廓。可在[工坊中转动模型](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=arrow&frame=1&yaw=-40&pitch=10&paper=night)，看看抬头和转身时脸颊与耳根的变化。
 
-切换白模或网格可以检查侧脸的口鼻起伏、耳窝与手臂连接处。网页为小屏幕抽取部分网格线。要检查完整网格、顶点色和控制器，可在 Blender 中打开相应的 `.blend`。
+切换白模或网格可以检查侧脸的口鼻起伏、耳窝与手臂连接处。网页为小屏幕抽取部分网格线。切回彩色，可以对照帽檐下方和衣领处随头部动作变化的阴影。要检查完整网格、顶点色和控制器，可在 Blender 中打开相应的 `.blend`。
 
 两套服装共用 32 段指针动作和 16 段跟随反应。上移踮脚、下移探路、斜上扑腾、斜下滑翔、悬空踢腿和落地回弹是为鼠标轨迹设计的动作。上抬时先转脸再蹬脚，悬挂时身体和脚尖错开节拍，松手后先屈膝再站稳。32、48 像素的预制指针使用单独渲染的小尺寸造型，加粗眼尾、嘴角和深色线条，放大高光，保留爪尖的蓝色。自选视角使用 WebGL 着色，柔光、绒毛和针织细节与 Cycles 画面会有差异。图标均由本项目的 SVG 路径绘制。
 

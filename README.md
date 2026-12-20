@@ -52,7 +52,7 @@ Windows 包包含 17 个系统位置和 15 个可选工具。Linux 有 32 个基
 
 点「用这个动作做指针」进入工坊，选好的衣服、动作、暂停帧、预览速度和像素尺寸会一起带过去。拖动模型可以换角度，角色和图标各有三档大小。工坊给整段动画留出一致的空间，角色伸手时，工具和点击点会留在原处。
 
-点官网工坊里相机旁的链接图标，可以分享当前帧、视角和比例。试试[雏菊毛衣的斜侧面](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=arrow&frame=1&yaw=-40&pitch=10&paper=night)，或[在沙漏旁晃脚丫](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&frame=7&yaw=-15&pitch=10&tool=wait&figure=86&glyph=90&fps=15#maker)。[网址参数](docs/PAGES.md)也可以手动调整。
+点官网工坊里相机旁的链接图标，可以分享当前帧、视角和比例。试试[雏菊毛衣的斜侧面](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=arrow&frame=1&yaw=-40&pitch=10&paper=night)、[侧身闻花](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=inspect&frame=21&yaw=-58&pitch=2&rate=0.5)或[在沙漏旁晃脚丫](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&frame=7&yaw=-15&pitch=10&tool=wait&figure=86&glyph=90&fps=15#maker)。[网址参数](docs/PAGES.md)也可以手动调整。
 
 两个进度条都能选帧。暂停在喜欢的动作上，转身、换装或切换分类时，同一个动作会保留选好的姿势。[用四分之一速看悬空踢腿](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&rate=0.25&yaw=-24&pitch=9)，模型预览会在关键帧间平滑转动关节。导出预览按文件的帧率播放。导出时可选每秒 10、15、20 或 30 帧，或者只保存选中的姿势。每次只导出当前用途，想直接安装全套请用上方系统指针包。
 

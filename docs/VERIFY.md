@@ -13,6 +13,7 @@
 ```sh
 python -m unittest discover -s tests -p 'test_*.py'
 python make.py model glb
+blender -b --disable-autoexec --factory-startup --python-exit-code 1 -t 1 -P tests/check_mouth.py -- --art art dist/Snowberry.blend dist/Snowberry-Daisy.blend
 blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P tests/check_brows.py -- dist/Snowberry.glb dist/Snowberry-Daisy.glb
 blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P tests/check_neck.py -- --smooth dist/Snowberry.glb dist/Snowberry-Daisy.glb
 blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P tests/import_glb.py -- dist/Snowberry.glb dist/Snowberry-Daisy.glb
@@ -20,6 +21,8 @@ node tests/check_pose_bounds.js build/model --smooth
 ```
 
 `model` 会用独立的 Blender 进程重新打开工程，对照控制器检查时间轴上每一帧的位移、头部和身体旋转、缩放和道具显隐。GLB 读回检查关键帧、蒙皮、转向和动作总时长。几何测试覆盖 48 个片段，按可见顶点相对相机中心的最大半径计算旋转视角下的取景范围。
+
+[test_face_profile.py](../tests/test_face_profile.py) 直接检查前额、眼下、脸颊和下巴的曲线。[check_mouth.py](../tests/check_mouth.py) 检查五种口形，分别测量嘴线与脸部、舌头与口腔之间的间距。可见部分要留出间隙，嘴角边缘还需要向内折回皮肤，避免侧面露出缝隙。上面的命令会同时检查两份工程和由源码生成的常规版、小尺寸版。
 
 `glb` 还会调用 [check_neck.py](../tests/check_neck.py)。每套衣服有 1,856 个姿势，先在下巴中央及周围 12 个点测量头与身体、衣领的交叠，再从正面、斜侧、侧面、背面和俯仰共八个视角检查头宽中央 40% 的五条纵线。两套合计 29,696 次姿势投影。它能发现交叠丢失、下颌过平和转头时下巴偏移过大的情况。灯光形成的暗线和脸型是否自然仍要看成片。
 
@@ -30,7 +33,7 @@ node tests/check_pose_bounds.js build/model --smooth
 只看关键动作时，可以先做这组小图。
 
 ```sh
-blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P art/build.py -- --costume daisy --states walk run brake joy shy curious sing --fraction 0.15 0.38 0.68 --out build/sample --size 384 --samples 12
+blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P art/build.py -- --costume daisy --states walk run brake joy shy curious inspect unavailable sing --fraction 0.15 0.38 0.68 --out build/sample --size 384 --samples 12
 ```
 
 ## 生成与核对各平台文件
@@ -86,6 +89,7 @@ python make.py homepage
 python tests/check_homepage.py build/homepage --cache build --build build
 node tests/check_pose_bounds.js build/model build/homepage
 python tests/site_motion.py --chrome /usr/bin/chromium
+python tests/browser_studio_start.py build/homepage
 python tests/browser_homepage.py build/homepage --capture build/layout
 python -m zipfile -e dist/Snowberry-Preview.zip build/portable
 python tests/browser_homepage.py build/portable/Snowberry-Preview
