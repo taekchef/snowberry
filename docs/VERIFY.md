@@ -60,6 +60,18 @@ python tests/check_linux.py --build build --archive dist/Snowberry-Linux.tar.gz
 
 ## 可选跟随程序
 
+从仓库根目录运行 [跟随轨迹测试](../tests/follow/check.py)，无需先渲染模型。它用同一组坐标、按键状态和时钟驱动 Windows、macOS、Linux 和网页各自的动作与定位代码。测试进程不读取真实鼠标，也不创建桌面窗口。
+
+```sh
+python tests/follow/check.py
+python tests/follow/check.py --engines linux web
+python tests/follow/check.py --json > follow.json
+```
+
+第一条命令同时测试四端，需要 Python、Pillow、C11 编译器 `cc`、Swift 编译器 `swiftc` 和 Node.js。只装了部分工具时可以用第二条命令选平台。第三条命令将输入和逐帧结果写入 JSON。每条记录依次是动作、从 0 起算的帧号、是否镜像、角色画布左上角的横纵坐标。macOS 从屏幕左下角换算为左上角原点，单位为点。
+
+测试以 60 Hz 回放 19 条轨迹。每端共 2,307 个样本，覆盖八个方向、连续点击、缓慢斜移、停步后轻颤、长拖、换向和落地。贴近下边缘和右下角的两条路径会报告相邻采样间最大的横向位移。另用四种尺寸重测边角，检查角色不会越界、盖住点击点或突然跳过半个身位。这里测的是动作逻辑，原生窗口和安装流程仍需另测。
+
 `python tests/check_renders.py build/berry/reactions --mode reactions` 会逐帧检查「悬空踢腿」的换向。把透明度加权的角色重心投影到 64 像素画布，分别衡量直接翻转、错开半个摆动周期翻转，以及翻转时恰好往前播放一帧的水平位移。后两项分别要求小于 2 和 3 像素。把 `berry` 换成 `daisy` 可以检查另一套衣服。此数值仅反映姿势切换，不含鼠标移动和窗口跟随距离。
 
 完成 `reactions`、`render` 和 `pointers` 后即可独立构建。Windows 需要 MinGW-w64，macOS 的源码包由最终用户在本机完成最后一步编译。各目录的 README 列出依赖和使用方式。
