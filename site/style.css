@@ -22,7 +22,7 @@ img,canvas,svg{display:block;max-width:100%;user-select:none;-webkit-user-drag:n
 .bar,.sample-heading,.foot,.links{justify-content:space-between}
 .links{gap:6px 14px;flex-wrap:wrap}
 .bar{height:80px}
-.brand{gap:9px;transform:rotate(-1deg)}
+.brand{gap:9px;transform:rotate(-1deg);min-height:36px}
 .brand img{height:auto}
 .brand img:last-child{margin-top:6px}
 .bar nav{gap:clamp(22px,3.2vw,48px);font-size:1rem}
@@ -50,7 +50,7 @@ h1 img{width:100%;height:auto}
 .calls{grid-area:5/1;gap:17px;margin:32px 0 0 1px}
 .big{display:inline-flex;align-items:center;justify-content:center;font-size:1.13rem;min-height:58px;padding:12px 32px;gap:10px;border-radius:42px;line-height:1.3;transition:transform .17s,box-shadow .17s,background .17s}
 .big .icon{width:24px;height:24px;stroke-width:2.45}
-.primary{background:linear-gradient(#e53957,#d32346);color:white;border:1px solid #d6304b;box-shadow:inset 0 2px 1px #ffffff30,0 4px #b22943,0 10px 18px #c335522b;padding-inline:38px}
+.primary{background:linear-gradient(#d93150,#cd2144);color:white;border:1px solid #d6304b;box-shadow:inset 0 2px 1px #ffffff30,0 4px #b22943,0 10px 18px #c335522b;padding-inline:38px}
 .try{background:#fffef6f5;color:var(--jam);box-shadow:0 3px #edb4a8;border:2px solid #f7afa4}
 .try[aria-pressed=true]{background:#e4f9e8;color:#23684e;box-shadow:0 3px #9dccaf;border-color:#98d4b0}
 .systems{grid-area:6/1;margin:21px 0 0 3px;gap:23px}
@@ -105,7 +105,7 @@ h2{font-size:clamp(1.45rem,2vw,1.88rem);font-weight:900;letter-spacing:.02em;lin
 footer{border-top:1px solid #efdfd3;background:#fffaf0}
 .foot{font-size:.875rem;color:#80645a;gap:17px;padding:23px 0;line-height:1.9}
 .foot div{gap:24px;flex-shrink:0}
-.foot a{font-weight:600}
+.foot a{display:inline-flex;align-items:center;min-height:36px;font-weight:600}
 #follower,#fit-pet{width:var(--pet-edge,64px);height:var(--pet-edge,64px);filter:drop-shadow(0 1px 0 #fff) drop-shadow(1px -1px 0 white) drop-shadow(-1px -.5px 0 white) drop-shadow(0 2px 2px #5e352b32)}
 #follower{position:fixed;left:0;top:0;z-index:50;pointer-events:none;visibility:hidden;will-change:transform}
 .following body,.following .hero,.following .scene{cursor:var(--berry-cursor,default)}
@@ -124,7 +124,7 @@ footer{border-top:1px solid #efdfd3;background:#fffaf0}
 .tabs,.os-tabs,.reels{display:flex;gap:5px;align-items:center}
 .tabs,.os-tabs{border-radius:40px;padding:5px;background:#f9ece2}
 .tabs button,.os-tabs button,.reels button{min-height:37px;border-radius:28px;padding:5px 18px;color:var(--mute);font-size:.95rem;white-space:nowrap;transition:background-color .15s}
-.tabs span{font:700 .85rem ui-rounded,system-ui,sans-serif;font-variant-numeric:tabular-nums;opacity:.79}
+.tabs span{font:700 .85rem ui-rounded,system-ui,sans-serif;font-variant-numeric:tabular-nums}
 .tabs [aria-pressed=true],.os-tabs [aria-pressed=true]{color:var(--jam);background:#fff;box-shadow:0 2px 8px #8b413214}
 .catalog{display:grid;grid-template-columns:40% minmax(0,1fr);column-gap:clamp(28px,4vw,66px);align-items:start;margin-top:26px}
 .browse{display:contents}
@@ -166,7 +166,7 @@ footer{border-top:1px solid #efdfd3;background:#fffaf0}
 h3{font-size:1.09rem;font-weight:800;letter-spacing:.01em}
 #now{font-size:1.22rem}
 #custom,#fit-share,.links a,.steps a{font-weight:700;color:var(--jam)}
-#custom{font-size:.93rem;padding-block:5px}
+#custom{display:inline-flex;align-items:center;gap:.25em;font-size:.93rem;padding-block:5px;min-height:36px}
 #cue,.steps,.single,#video-caption,#fit-hint{font-size:.93rem;color:var(--mute);line-height:1.72}
 #cue{margin-top:3px;min-height:3.5em}
 #list{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:9px 4px}
@@ -226,7 +226,7 @@ h3{font-size:1.09rem;font-weight:800;letter-spacing:.01em}
 .blurb{font-size:.93rem;line-height:1.6;align-self:start;color:#734b40}
 .steps{grid-column:2/-1;margin-top:7px;overflow-wrap:anywhere}
 .links{margin-top:21px;font-size:.91rem;justify-content:flex-start;gap:8px 22px}
-.links a{padding-block:5px}
+.links a{display:inline-flex;align-items:center;min-height:36px;padding-block:5px}
 #recording{grid-column:2;grid-row:1/3;display:flex;flex-direction:column;align-items:center;min-width:0}
 .reels{margin-bottom:18px;justify-content:center;gap:2px;width:100%;min-height:49px;flex-wrap:wrap}
 .reels h3{font-size:1.03rem;margin-right:6px}
@@ -290,7 +290,7 @@ video{display:block;max-height:348px;max-width:100%;width:auto;height:auto;backg
   .enlarged{height:clamp(250px,28vw,290px)}
   .turn{top:auto;bottom:10px;width:34px;height:34px}
   #position{top:13px;right:11px;font-size:.72rem}
-  #toggle-look{left:8px;top:7px;padding:2px 7px;min-height:30px;font-size:.77rem}
+  #toggle-look{left:8px;top:7px;padding:2px 7px;font-size:.77rem}
   #toggle-look img{width:22px}
   #toggle-look span{display:none}
   .player{gap:8px}
@@ -422,6 +422,8 @@ video{display:block;max-height:348px;max-width:100%;width:auto;height:auto;backg
   .bar nav{gap:12px}
 }
 @media (max-width:415px){
+  .bar nav{gap:9px}
+  .bar nav a{min-width:36px;justify-content:center}
   .tabs span{display:none}
   .tabs button{font-size:.81rem;gap:0;padding:4px 9px}
   .systems [data-platform]{font-size:.87rem}
@@ -444,7 +446,7 @@ video{display:block;max-height:348px;max-width:100%;width:auto;height:auto;backg
 @media (max-width:379px){
   .big{font-size:.95rem;gap:4px}.systems{gap:14px}
   .layout{padding-top:12px}
-  .github{padding:3px}.bar nav{gap:9px;font-size:.8rem}
+  .github{padding:3px}.bar nav{gap:7px;font-size:.8rem}
   .tile{font-size:.75rem}
   .tune-body{flex-direction:column;align-items:stretch}
   .swatch{width:100%}
@@ -453,12 +455,11 @@ video{display:block;max-height:348px;max-width:100%;width:auto;height:auto;backg
   .os-tabs button{padding-inline:5px}
   .os-tabs button .icon{width:14px;height:14px}
   .sample-heading h2 img{display:none}
-  .bar nav{gap:12px}
   .foot div{gap:9px}
 }
 @media (max-width:345px){
   .brand{gap:4px}.brand img:first-child{width:26px}.brand img:last-child{width:105px}
-  .bar nav{gap:10px}.layout{padding-bottom:35px}.calls{gap:8px}
+  .layout{padding-bottom:35px}.calls{gap:8px}
   .wardrobe button{padding-inline:10px;gap:4px}
   .big{font-size:.93rem;padding-inline:4px}.big .icon{width:19px}
   .systems [data-platform]{font-size:.82rem;gap:4px}.systems{gap:12px}

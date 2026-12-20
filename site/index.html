@@ -72,7 +72,7 @@
           <a class="big primary" data-download href="#get"><svg class="icon"><use href="#download"/></svg>免费下载</a>
           <button class="big try" id="try" aria-pressed="false"><svg class="icon"><use href="#cursor"/></svg><span>试试跟随</span></button>
         </div>
-        <div class="systems" aria-label="按系统下载">
+        <div class="systems" role="group" aria-label="按系统下载">
           <a data-platform="Windows" href="?os=Windows#get"><svg class="icon"><use href="#win"/></svg>Windows</a>
           <a data-platform="macOS" href="?os=macOS#get"><svg class="icon"><use href="#mac"/></svg>macOS</a>
           <a data-platform="Linux" href="?os=Linux#get"><svg class="icon"><use href="#linux"/></svg>Linux</a>
@@ -224,7 +224,7 @@
             <button data-video="wine" aria-pressed="false">Windows</button>
             <button data-video="x11" aria-pressed="false">Linux</button>
           </div>
-          <video controls muted playsinline preload="none" width="1080" height="1350" aria-label="八向跟随" aria-describedby="video-caption" poster="media/flight.jpg" src="media/flight.mp4"></video>
+          <video controls muted playsinline preload="none" width="1080" height="1350" aria-label="八向跟随，无声演示" aria-describedby="video-caption" poster="media/flight.jpg" src="media/flight.mp4"></video>
           <p id="video-caption">模拟鼠标轨迹并放大跟随动作。第 10 秒起，按住拖动，再松手看雪美落地。</p>
         </div>
       </div>

@@ -135,6 +135,10 @@ def screen(page, widths):
           }
           const brand=box(document.querySelector('.brand'));
           if (brand.right>box(document.querySelector('nav')).left+1) errors.push('brand');
+          for (const a of document.querySelectorAll('.bar a,.foot a,.links a,#custom')) {
+            if (visible(a) && Math.min(box(a).width,box(a).height)<32)
+              errors.push('small touch target '+a.textContent);
+          }
           // SVG and canvas intrinsic sizes follow different CSS layout rules.
           // The same 1000-unit pose must map to the same box at each breakpoint.
           for (const [a,b] of [['floor','mascot'],['gallery-floor','detail']]) {

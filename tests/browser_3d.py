@@ -62,6 +62,9 @@ def exercise(page,shots,folder,small=False,sweep=False):
               )).map(e=>e.id || e.className);
             }""")
             assert not clipped,(width,clipped)
+            targets=page.locator('#papers button,.wardrobe button,.headline button,#get,#back')
+            assert targets.evaluate_all("""items=>items.every(el=>!el.offsetWidth ||
+              Math.min(el.offsetWidth, el.offsetHeight)>=32)"""),width
             assert page.evaluate("""() => ['#title','#total'].every(selector=>{
               const el=document.querySelector(selector);
               const range=document.createRange();
@@ -73,6 +76,11 @@ def exercise(page,shots,folder,small=False,sweep=False):
             })""")
             assert rail==dict(horizontal=width<=925,vertical=width>925),(width,rail)
         page.set_viewport_size({'width':390,'height':840})
+        # The visible swatches are just 18px. Tapping outside the painted
+        # disc must still change the background, without rotating the model.
+        for paper in ('night','peach','milk','mint'):
+            page.locator('#papers [data-paper='+paper+']').tap(position=dict(x=3,y=17))
+            expect(page.locator('.stage')).to_have_attribute('data-paper',paper)
         page.locator('[data-costume="daisy"]').tap()
         expect(canvas).to_have_attribute('data-outfit','daisy',timeout=25000)
         page.locator('#groups [data-group="拖放"]').tap()

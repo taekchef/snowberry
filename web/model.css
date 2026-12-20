@@ -1,5 +1,5 @@
 :root {
-  --pink: #dd3452; --berry: #be2e48; --ink: #57352e; --soft: #815c53;
+  --pink: #d93150; --berry: #be2e48; --ink: #57352e; --soft: #815c53;
   --paper: #fffcf5; --line: #f1dfd3; --mint:#267a5f;
   font-family: ui-rounded,"Arial Rounded MT Bold","PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",system-ui,sans-serif;
   color: var(--ink); background: var(--paper); font-synthesis: weight;
@@ -27,7 +27,7 @@ svg {width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 
 .glb svg {margin-right:2px}
 #get,#back {min-height:42px}
 #back {gap: 8px}
-.save {background: linear-gradient(#e53957,#d32346); border-radius: 30px; color: white; padding: 10px 19px; box-shadow: 0 3px 0 #b22943; font-weight:700}
+.save {background: linear-gradient(#d93150,#cd2144); border-radius: 30px; color: white; padding: 10px 19px; box-shadow: 0 3px 0 #b22943; font-weight:700}
 .save svg {margin-right: 8px}
 #back:hover,.headline button:hover,.round:hover {color: var(--berry)}
 .save:hover {background: var(--berry)}
@@ -38,9 +38,9 @@ main {margin-bottom:24px}
 .player,.index {height:clamp(570px,calc(100dvh - 155px),816px);min-width:0}
 .player {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
 .stage {isolation: isolate; overflow: hidden; position: relative;
-  --sky: #b5e6d6; --end: #f4f4d7; --disc: #fffced57; --text: #447567; --dot: #5bb89e;
+  --sky: #b5e6d6; --end: #f4f4d7; --disc: #fffced57; --text: #386956; --dot: #5bb89e;
   background: radial-gradient(ellipse at 50% 43%,#ffffff32,transparent 66%),linear-gradient(var(--sky),var(--end));}
-.stage[data-paper=peach] {--sky:#ffcdd5;--end:#fff1d4;--disc:#fff4d572;--text:#995957;--dot:#e88f89}
+.stage[data-paper=peach] {--sky:#ffcdd5;--end:#fff1d4;--disc:#fff4d572;--text:#894849;--dot:#e88f89}
 .stage[data-paper=milk] {--sky:#fffbf2;--end:#fff8e9;--disc:#ffe2cb4d;--text:#805b48;--dot:#e3b993}
 .stage[data-paper=night] {--sky:#342f48;--end:#65546b;--disc:#f0f0ff0b;--text:#fff6e4;--dot:#bdb3de}
 .stage::before {content:""; position:absolute; inset:0; z-index:-2; opacity:.212;
@@ -82,12 +82,14 @@ main {margin-bottom:24px}
 .tools {display:grid;gap:8px;bottom:24px;right:23px}
 .tools button {width:38px;height:38px}
 #tip {font-size:13px;left:50%;transform:translateX(-50%);color:var(--text);bottom:18px;gap:7px;font-weight:550;white-space:nowrap;pointer-events:none}
-#papers {gap:9px;left:23px;bottom:22px}
-#papers button {width:24px;height:24px;border:2px solid #fff;border-radius:50%;background:#7fcdb2;outline-offset:2px;box-shadow:0 1px 3px #7454402a}
-#papers [data-paper=peach] {background:#ffaaba}
-#papers [data-paper=milk] {background:#fff9e8}
-#papers [data-paper=night] {background:#524860}
-#papers [aria-pressed=true] {outline:2px solid var(--text)}
+/* Keep the colour dots small and give each its own full touch target. */
+#papers {--dot-size:24px;left:18px;bottom:17px}
+#papers button {display:grid;place-items:center;width:34px;height:34px;border-radius:50%}
+#papers button::before {content:"";box-sizing:border-box;width:var(--dot-size);height:var(--dot-size);border:2px solid #fff;border-radius:50%;background:var(--swatch,#7fcdb2);outline-offset:2px;box-shadow:0 1px 3px #7454402a}
+#papers [data-paper=peach] {--swatch:#ffaaba}
+#papers [data-paper=milk] {--swatch:#fff9e8}
+#papers [data-paper=night] {--swatch:#524860}
+#papers [aria-pressed=true]::before {outline:2px solid var(--text)}
 #loading {left:50%;bottom:12%;transform:translateX(-50%);background:#fffdf6ee;border-radius:25px;padding:10px 18px;font-weight:600;font-size:14px;text-align:center;box-shadow:0 2px 10px #8362471c}
 .controls {padding:19px 29px 24px}
 .headline {margin-bottom:16px}
@@ -135,11 +137,10 @@ footer {padding:2px 0 21px;gap:10px;color:#8d675c;font-size:12px}
   .index {padding:20px 15px 0}
   #actions {gap:7px}
   .pose span {font-size:12px}
-  .wardrobe,#papers {left:17px}
+  .wardrobe {left:17px}
   .camera-actions,.tools {right:17px}
   .tools button {width:36px;height:36px}
-  #papers {gap:8px;bottom:17px}
-  #papers button {width:21px;height:21px}
+  #papers {--dot-size:21px;left:11px;bottom:11px}
   #tip {bottom:20px;left:55%;font-size:12px}
   .controls {padding:17px 21px 21px}
   .headline>div {gap:6px}
@@ -161,6 +162,7 @@ footer {padding:2px 0 21px;gap:10px;color:#8d675c;font-size:12px}
 }
 @media(max-width:700px) {
   .head-tools {gap:15px}
+  #back,#get {min-width:34px;justify-content:center}
   .head-tools .glb span,#back span {display:none}
   #back svg {width:22px;height:22px}
   #make {padding:9px 13px}
@@ -177,7 +179,7 @@ footer {padding:2px 0 21px;gap:10px;color:#8d675c;font-size:12px}
   #viewer {border-radius:22px}
   .player {height:clamp(392px,58dvh,558px)}
   .wardrobe {left:13px;top:13px;padding:3px}
-  .wardrobe button {font-size:12px;padding:4px 10px;gap:3px}
+  .wardrobe button {font-size:12px;padding:6px 10px;gap:3px}
   .wardrobe button img {width:23px;height:22px}
   .camera-actions {top:14px;right:14px;gap:5px}
   #snap {width:34px;height:34px}
@@ -186,12 +188,10 @@ footer {padding:2px 0 21px;gap:10px;color:#8d675c;font-size:12px}
   .tools button {width:33px;height:33px}
   .tools svg,#snap svg {height:18px;width:18px}
   #pad {inset:42px 0 29px}
-  #papers {left:14px;bottom:18px;gap:9px;flex-direction:column}
-  #papers button {width:18px;height:18px}
+  #papers {--dot-size:18px;left:6px;bottom:10px;flex-direction:column}
   #tip {bottom:10px;font-size:11px;gap:3px}
   .controls {padding:12px 16px 17px}
   .headline {margin-bottom:9px}
-  .headline button {height:30px;width:30px}
   h2 {font-size:18px}
   #meaning {font-size:11px;padding:3px 8px}
   #frame,#count,#work-frame {font-size:12px}
@@ -220,7 +220,7 @@ footer {padding:2px 0 21px;gap:10px;color:#8d675c;font-size:12px}
   .wardrobe button img {width:18px;height:22px}
   #full-snap {padding:0 7px;font-size:11px}
   .camera-actions {right:10px}
-  .head-tools {gap:8px}
+  .head-tools {gap:5px}
   .save {padding:8px}
   .brand img:last-child {width:90px}
   .head:has(#back:not([hidden])) .brand img:last-child {width:77px}

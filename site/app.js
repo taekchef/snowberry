@@ -370,7 +370,7 @@ for(const button of all('[data-video]')){
     video.pause();
     video.setAttribute('width',w);
     video.setAttribute('height',h);
-    video.setAttribute('aria-label',button.textContent+' 跟随演示');
+    video.setAttribute('aria-label',button.textContent+' 跟随演示，无声视频');
     video.setAttribute('poster','media/'+name+'.jpg'+mediaQuery);
     video.setAttribute('src','media/'+name+'.mp4'+mediaQuery);
     $('video-caption').textContent=caption;
