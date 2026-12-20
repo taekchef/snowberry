@@ -25,6 +25,7 @@ from compose import shrink
 from package_windows import archive
 from ani import load as read_ani
 import studio
+import studio_card
 import asset_urls
 from contact import footprints
 
@@ -125,6 +126,7 @@ def assets(cache, build, out, resume, native_only=False):
         shutil.copyfile(ROOT/'docs'/(name+'.mp4'),out/(name+'.mp4'))
         shutil.copyfile(ROOT/'docs'/(name+'.jpg'),out/(name+'.jpg'))
     shutil.copyfile(ROOT/'docs'/'share.jpg',out/'share.jpg')
+    studio_card.paint(cache,out/'studio.jpg')
     for prop in ('stage','flower','berry'):
         with Image.open(cache/'set'/(prop+'.png')) as picture:
             picture.save(out/(prop+'.webp'), quality=92, method=5)

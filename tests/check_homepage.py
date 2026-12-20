@@ -75,7 +75,13 @@ class Page(HTMLParser):
 
 def check_studio(folder, build):
     page = Page()
-    page.feed((folder/'studio.html').read_text('utf-8'))
+    html=(folder/'studio.html').read_text('utf-8')
+    page.feed(html)
+    assert '<meta property="og:image" content="https://taekchef.github.io/snowberry/media/studio.jpg">' in html
+    assert 'property="og:url"' not in html and 'rel="canonical"' not in html
+    with Image.open(folder/'media/studio.jpg') as card:
+        assert card.size==(1200,630) and card.format=='JPEG'
+        card.verify()
     for name in ('mesh.js','model.js','model.css','cursor-encode.js','cape-encode.js','xcursor-encode.js','compositor.js','workshop.js','front.js'):
         source=ROOT/('site' if name=='front.js' else 'web')/name
         assert (folder/name).read_bytes()==source.read_bytes(), name
@@ -88,6 +94,7 @@ def check_studio(folder, build):
         data=json.loads(js.split(' = ',1)[1].removesuffix(';\n'))
         if name=='data':
             assert data['homepage'] and data['columns']==8
+            assert data['publicURL']=='https://taekchef.github.io/snowberry/'
             assert [s['id'] for s in data['states']]==[s['id'] for s in STATES]
         else:
             assert [s['id'] for s in data]==[s['id'] for s in REACTIONS]
