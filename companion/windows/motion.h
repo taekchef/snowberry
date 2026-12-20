@@ -38,8 +38,11 @@ typedef struct {
 } Motion;
 
 typedef struct {
-    bool ready, left, above, hanging;
-    double x, y, weight;
+    bool ready, left, above, hanging, turn_left;
+    double x, y;
+    double pull;   /* Press/release envelope, independent of the screen edge. */
+    double lift;   /* Route from below (0) to above (1) the pointer. */
+    double weight; /* Actual horizontal centering after the detour. */
     Millis at;
 } Follow;
 
@@ -341,6 +344,22 @@ static double anchor(int p, int low, int high, int edge, int pad, bool *neg) {
     return bounded(n, low, high - edge);
 }
 
+/* While suspended, take the long way around the pointer. Use a quarter
+ * of the turn to swing out, half to rise, and a quarter to swing back.
+ * Normally the clock carries the turn through even if dragging stops.
+ * A fast approach to either edge can advance it to keep the tip clear,
+ * leaving the final swing back to the clock. */
+static double turn_limit(double room, double start, double clear) {
+    return .25*bounded((start-room)/(start-clear), 0., 1.)
+         + .45*bounded(1.-room/clear, 0., 1.);
+}
+
+/* If the screen clips the preferred exit, use the opposite face. */
+static double clear_face(int p, int low, int high, int edge, double safe, bool neg) {
+    double before = p-edge-safe, after = p+safe;
+    return before >= low && (neg || after > high-edge) ? before : after;
+}
+
 static void follow(Follow *f, Input i, Clip clip, int edge, int left, int top, int right, int bottom) {
     double ms = (double)(i.now - f->at);
     bool jump = !f->ready || ms > 250;
@@ -348,37 +367,65 @@ static void follow(Follow *f, Input i, Clip clip, int edge, int left, int top, i
      * glide back to the usual side. A vertical sprint also lands, but never
      * hangs, so it keeps its regular offset throughout. */
     f->hanging = clip == SNOW_TUG || (f->ready && f->hanging && clip == SNOW_LAND);
-    f->weight = jump ? (double)f->hanging :
-        bounded(f->weight + (f->hanging ? ms/115. : -ms/170.), 0., 1.);
-    double centered = smooth(f->weight, 0., 1.);
+    f->pull = jump ? (double)f->hanging :
+        bounded(f->pull + (f->hanging ? ms/115. : -ms/170.), 0., 1.);
+    double centered = smooth(f->pull, 0., 1.);
     int pad = i.padding > 0 ? i.padding : (int)lround(10 * i.scale);
+    double safe = fmin(pad, 2*i.scale);
     double x = anchor(i.x, left, right, edge, pad, &f->left);
-    x += centered * (bounded(i.x-edge*.5, left, right-edge) - x);
     int drop = pad + (int)lround(10*i.scale*centered);
-    double y = anchor(i.y, top, bottom, edge, drop, &f->above);
+    bool turning = f->lift > 0. && f->lift < 1.;
+    if (jump || (!f->hanging && (!turning || f->pull == 0.))) {
+        anchor(i.y, top, bottom, edge, drop, &f->above);
+        f->lift = f->above;
+    } else {
+        double room = bottom-i.y, head = i.y-top, start = 1.5*edge+pad;
+        /* Pick the roomier side once. A tremor at the monitor midpoint or
+         * a horizontal anchor flip near a corner must not reverse the arc. */
+        if (!turning) f->turn_left = i.x-left > right-i.x;
+        if (room < start && head > room) f->above = true;
+        else if (room > start+edge*.5 || head < fmin(start, room)) f->above = false;
+        double low = turn_limit(room, start, edge+safe);
+        double high = 1. - turn_limit(head, start, edge+safe);
+        f->lift = bounded(f->lift + (f->above ? ms : -ms)/640., low, high);
+    }
+    double rise = smooth(f->lift, .25, .75);
+    double y = bounded(i.y+drop - rise*(edge+2*drop), top, bottom-edge);
+    double side = smooth(fmin(f->lift, 1.-f->lift), 0., .25);
+    f->weight = centered*(1.-side);
+    double aside = bounded(i.x+(f->turn_left ? -edge-pad : pad), left, right-edge);
+    x += f->weight * (bounded(i.x-edge*.5, left, right-edge) - x)
+       + side * (aside - x);
     double blend = jump || hypot(f->x-x, f->y-y) > edge*3.5
         ? 1. : 1. - exp(-ms/(49.-8.*centered));
     f->x = bounded(f->x+(x-f->x)*blend, left, right-edge);
     f->y = bounded(f->y+(y-f->y)*blend, top, bottom-edge);
-    if (centered > 0.) {
+    double engaged = fmax(centered, side);
+    if (engaged > 0.) {
         /* Limit the trailing distance during very fast drags and leave the
          * pointer tip accessible even when diving toward the bottom edge. */
-        double swing = edge*(1.25 - centered);
-        f->x = bounded(f->x, x-swing, x+swing);
-        f->y = bounded(f->y, y-swing, y+swing);
-        double slack = swing*(1.-centered) + 4*i.scale;
-        f->y = f->above ? fmin(f->y, y+slack) : fmax(f->y, y-slack);
+        double swing = edge*(1.25 - engaged);
+        double trail = swing - side*fmax(0., swing-(pad-safe));
+        f->x = bounded(f->x, x-trail, x+trail);
+        /* Move the tighter vertical limit continuously with the turn. */
+        double slack = fmin(swing, swing*(1.-engaged) + 4*i.scale);
+        f->y = bounded(f->y, y-slack-rise*(swing-slack), y+swing-rise*(swing-slack));
     }
     /* A south-east flick can catch the trailing character. In that case
      * move only the nearer axis clear, keeping the actual point exposed. */
-    double safe = fmin(pad, 2*i.scale);
     if (i.x > f->x-safe && i.x < f->x+edge+safe &&
         i.y > f->y-safe && i.y < f->y+edge+safe) {
-        double px = i.x + (f->left ? -edge-safe : safe);
-        double py = i.y + (f->above ? -edge-safe : safe);
+        /* During the turn the intended resting side may be a full width
+         * away. Clear the nearer face of the current rectangle instead. */
+        bool west = side > 0. ? f->x+edge*.5 < i.x : f->left;
+        bool north = side > 0. ? f->y+edge*.5 < i.y : f->above;
+        double px = clear_face(i.x, left, right, edge, safe, west);
+        double py = clear_face(i.y, top, bottom, edge, safe, north);
         bool xfits = px >= left && px <= right-edge;
         bool yfits = py >= top && py <= bottom-edge;
-        if (xfits && (!yfits || fabs(px-f->x) <= fabs(py-f->y))) f->x = px;
+        /* Don't pin a new tug to the wrong side while it swings across. */
+        bool crossing = side > 0. && west != f->turn_left && north == (py < i.y);
+        if (xfits && (!yfits || (!crossing && fabs(px-f->x) <= fabs(py-f->y)))) f->x = px;
         else if (yfits) f->y = py;
     }
     f->at = i.now;

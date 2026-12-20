@@ -445,8 +445,68 @@ static void suspended(Input i, int edge) {
     assert(f.above && f.y+edge<i.y);
 }
 
+/* Replay the actual press, tug and release on the way to both bottom
+ * corners and straight down. At 120 Hz add a one-pixel tremor across
+ * the midline to verify that a turn never switches shoulders halfway. */
+static void bottom_turn(Input i, int edge, int dir, int speed, int hz, bool early) {
+    int width=(int)lround(1366*i.scale), height=(int)lround(768*i.scale);
+    int left=hz==60?0:-width, top=hz==60?0:-height;
+    int right=left+width, bottom=top+height;
+    int end=dir>0?right-1:dir<0?left:left+width/2;
+    int stride=(int)lround(speed*i.scale*60/hz);
+    int distance=(int)fmax(240*i.scale, 2*edge+16*stride);
+    int stop=early?edge:0; /* Let go mid-turn, or at the very last pixel. */
+    int drag=(distance-stop+stride-1)/stride;
+    Millis frame_ms=(1000+hz-1)/hz;
+    Motion m={0};
+    Follow f={0};
+    Millis released=0;
+    int shoulder=0;
+    bool below=false, landed=false;
+    for(int n=-1;n<drag+2*hz;++n) {
+        int room=(int)fmax(stop, distance-stride*(n>0?n:0));
+        int old_x=i.x, old_y=i.y;
+        i.now=1000+(Millis)lround((n+1)*1000./hz);
+        i.primary=n>=0 && n<=drag;
+        i.x=end-dir*room;
+        if(!dir && hz==120 && n>=0 && n<drag) i.x+=n%2?1:-1;
+        i.y=bottom-1-room;
+        step(&m,i);
+        double x=f.x, y=f.y;
+        follow(&f,i,m.clip,edge,left,top,right,bottom);
+        /* present() rounds the top-left corner before drawing the HWND. */
+        int px=(int)lround(f.x), py=(int)lround(f.y);
+        assert(px>=left && px+edge<=right && py>=top && py+edge<=bottom);
+        assert(i.x<px || i.x>px+edge || i.y<py || i.y>py+edge);
+        if(m.clip==SNOW_TUG && py>i.y) below=true;
+        if(f.hanging && room<=1.5*edge+i.padding) {
+            double travel=hypot(f.x-x,f.y-y);
+            double pointer_travel=hypot(i.x-old_x,i.y-old_y);
+            assert(travel<=.25*edge+(speed>2?pointer_travel:0.));
+            if(i.y>=py && i.y<=py+edge) {
+                int side=px>i.x?1:-1;
+                assert(!shoulder || shoulder==side);
+                assert(!dir || side==-dir);
+                shoulder=side;
+            }
+        }
+        if(n==drag+1) released=i.now;
+        if(released && i.now-released<duration(SNOW_LAND)) {
+            assert(m.clip==SNOW_LAND && f.hanging);
+            if(i.now-released+frame_ms>=duration(SNOW_LAND)) {
+                assert(f.above && py+edge<i.y);
+                assert(fabs(f.x-bounded(i.x-edge*.5,left,right-edge))<1.);
+                landed=true;
+            }
+        }
+    }
+    assert(below && shoulder && landed && !f.hanging && m.clip==SNOW_ARROW);
+    assert(fabs(f.x-(i.x+(dir>0?-edge-i.padding:i.padding)))<1.);
+}
+
 static void clearance(void) {
     const int sizes[]={40,48,64,80,96};
+    const int speeds[]={2,16};
     const double scales[]={1,1.25,1.5,2,3};
     for(unsigned d=0;d<5;++d) {
         double scale=scales[d];
@@ -460,6 +520,12 @@ static void clearance(void) {
                 assert(tool_padding(40*scale,edge,scale,gap)>i.padding);
                 previous=i.padding;
                 suspended(i,edge);
+                for(int dir=-1;dir<=1;++dir)
+                    for(int hz=60;hz<=120;hz*=2)
+                        for(unsigned v=0;v<2;++v) {
+                            bottom_turn(i,edge,dir,speeds[v],hz,false);
+                            bottom_turn(i,edge,dir,speeds[v],hz,true);
+                        }
                 Follow f={0};
                 for(int n=0;n<105;++n) {
                     i.x=-1850+17*n;
@@ -515,6 +581,6 @@ int main(void) {
     clearance();
     puts("Companion: 50 motion cases, 170 gait transitions, eight directions, adaptive pace, "
          "72 vertical paths, 48 swing reversals, taps, drag, landing, "
-         "75 size/spacing/DPI cases, idle cycle and monitor bounds passed.");
+         "75 size/spacing/DPI cases, 1800 bottom turns, idle cycle and monitor bounds passed.");
     return 0;
 }
