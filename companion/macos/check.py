@@ -143,7 +143,7 @@ def check(dist, build, pointers, swiftc):
         config = plistlib.loads(read('Info.plist'))
         assert config['CFBundleExecutable'] == 'Snowberry'
         assert config['LSUIElement'] and config['LSMinimumSystemVersion'] == '12.0'
-        assert config['CFBundleShortVersionString'] == '3.0.0'
+        assert config['CFBundleShortVersionString'] == '3.1.0'
         assert config['CFBundlePackageType'] == 'APPL'
         with Image.open(BytesIO(read('Resources/'+config['CFBundleIconFile']))) as icon:
             assert icon.format == 'ICNS' and icon.size == (1024, 1024)
