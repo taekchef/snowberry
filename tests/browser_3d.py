@@ -7,6 +7,56 @@ from playwright.sync_api import sync_playwright, expect
 from browser_utils import serve
 
 
+def check_face_edges(page):
+    """The painted features should not float outside the fleece at grazing angles."""
+    samples=page.evaluate("""async () => {
+      const {load,viewer}=window.Snowberry.geometry;
+      const canvas=document.createElement('canvas');
+      canvas.width=canvas.height=384;
+      const view=viewer(canvas), gl=canvas.getContext('webgl2');
+      const stats=[];
+      for (const look of ['berry','daisy']) {
+        const model=await load(look);
+        const head=model.order.find(n=>n.name==='CTRL · head');
+        let paint;
+        // Isolate the painted head from the ears, hat, hands and props.
+        view.upload({...model,update(id,t) {
+          model.update(id,t);
+          for (const n of model.order) {
+            if (n===head) continue;
+            const child=n.parent===head || n.name.startsWith('CTRL · glance');
+            if (!paint || !child || /^CTRL · (ear |strawberry hat)/.test(n.name)) n.hidden=true;
+          }
+        }});
+        function image(id,t,yaw,pitch,withPaint) {
+          paint=withPaint;
+          view.draw(id,t,yaw,pitch,1.15);
+          const px=new Uint8Array(384*384*4);
+          gl.readPixels(0,0,384,384,gl.RGBA,gl.UNSIGNED_BYTE,px);
+          if (gl.isEnabled(gl.STENCIL_TEST) || gl.getError()) throw Error('WebGL state leak');
+          return px;
+        }
+        for (const pose of [['arrow',0,0,0],['unavailable',21,-1.05,-.26],
+                            ['shy',13,1.02,.12],['inspect',22,-1.48,.2]]) {
+          const plain=image(...pose,false), ink=image(...pose,true);
+          let color=0, alpha=0;
+          for (let i=0;i<ink.length;i+=4) {
+            if (plain[i]!==ink[i]) color++;
+            if (plain[i+3]!==ink[i+3]) alpha++;
+          }
+          stats.push([look,pose[0],color,alpha,gl.getContextAttributes().stencil]);
+        }
+        model.update('arrow',0);
+      }
+      view.release();
+      return stats;
+    }""")
+    assert len(samples)==8
+    for look,clip,color,alpha,stencil in samples:
+        assert color>10 and (not stencil or alpha==0), (look,clip,color,alpha,stencil)
+    return samples
+
+
 def exercise(page,shots,folder,small=False,sweep=False):
     canvas=page.locator('#doll')
     expect(canvas).to_have_attribute('data-outfit','berry',timeout=30000)
@@ -167,6 +217,7 @@ def exercise(page,shots,folder,small=False,sweep=False):
         page.locator('#groups [data-group="调整"]').click()
         assert 0<page.locator('.pose:visible').count()<len(clips)
         page.locator('#groups button').first.click()
+    check_face_edges(page)
     # Sample the actual model, without relying on a machine-specific frame
     # rate. The playback cursor can be fractional, saved poses must be exact.
     page.evaluate("""async () => {

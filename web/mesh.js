@@ -365,7 +365,7 @@
     gl.generateMipmap(gl.TEXTURE_3D);
   }
   function viewer(canvas) {
-    const gl=canvas.getContext('webgl2',{antialias:true,alpha:true,preserveDrawingBuffer:true});
+    const gl=canvas.getContext('webgl2',{antialias:true,alpha:true,stencil:true,preserveDrawingBuffer:true});
     if (!gl) throw new Error('WebGL 2');
     function compile(type,text) {
       const handle=gl.createShader(type);
@@ -374,6 +374,7 @@
       if (!gl.getShaderParameter(handle,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(handle));
       return handle;
     }
+    const mask=gl.getContextAttributes()?.stencil;
     const program=gl.createProgram();
     gl.attachShader(program,compile(gl.VERTEX_SHADER,vertex));
     gl.attachShader(program,compile(gl.FRAGMENT_SHADER,fragment));
@@ -385,7 +386,7 @@
     gl.depthFunc(gl.LEQUAL);
     const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind','head','coat','garment','hasHat','hat']
         .map(k=>[k,gl.getUniformLocation(program,k)]));
-    // Five GLB materials and a sixth pass for paint on the fur.
+    // Five GLB materials with separate shading for the face, paint and ears.
     const kinds=['Cotton','Ink','Velvet','Knit','Polish'];
     const channels=['POSITION','NORMAL','COLOR_0','JOINTS_0','WEIGHTS_0'];
     let model=null, head=null, coat=null, hat=null, vbo=null, ebo=null, commands=[];
@@ -430,7 +431,13 @@
           if (kind===2 && node===head) kind=6;
           if (kind===2 && node.name.startsWith('CTRL · ear ')) kind=7;
           const garment=!!head && /^CTRL · (hem|collar|shoulder)/.test(node.name);
-          commands.push({vao,node,kind,garment,index:model.records[primitive.indices]});
+          // The head precedes its painted children in scene order. At a
+          // grazing angle, ink raised above the fleece can project past it.
+          // Blush includes both the feathered patch and three fine strokes.
+          const paint=(kind===1 || kind===5 || node.name==='CTRL · blush') && head &&
+            (node.parent===head || node.parent?.parent===head);
+          const stencil=node===head?1:paint?2:0;
+          commands.push({vao,node,kind,garment,stencil,index:model.records[primitive.indices]});
         }
       }
       gl.bindVertexArray(null);
@@ -442,7 +449,7 @@
       const cw=Math.cos(yaw), sw=Math.sin(yaw), cu=Math.cos(pitch), su=Math.sin(pitch);
       gl.viewport(0,0,w,h);
       gl.clearColor(0,0,0,0);
-      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+      gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT|gl.STENCIL_BUFFER_BIT);
       const mat=new Float32Array([cw,su*sw,-cu*sw,0,cu,su,sw,-su*cw,cu*cw]);
       gl.uniformMatrix3fv(uni.camera,false,mat);
       const k=zoom*2/framing.edge;
@@ -451,9 +458,18 @@
       if (head) gl.uniformMatrix4fv(uni.head,false,head.world);
       if (coat) gl.uniformMatrix4fv(uni.coat,false,coat.world);
       if (hat) gl.uniformMatrix4fv(uni.hat,false,hat.world);
-      let garment=null;
+      let garment=null, stencil=0;
       for (const c of commands) {
         if (c.node.hidden) continue;
+        if (mask && stencil!==c.stencil) {
+          stencil=c.stencil;
+          if (stencil) {
+            gl.enable(gl.STENCIL_TEST);
+            // Write only visible head samples. Keep antialiasing at the rim.
+            gl.stencilFunc(stencil===1?gl.ALWAYS:gl.EQUAL,1,0xff);
+            gl.stencilOp(gl.KEEP,gl.KEEP,stencil===1?gl.REPLACE:gl.KEEP);
+          } else gl.disable(gl.STENCIL_TEST);
+        }
         if (garment!==c.garment) {
           garment=c.garment;
           gl.uniform1i(uni.garment,garment?1:0);
@@ -464,6 +480,7 @@
         gl.bindVertexArray(c.vao);
         gl.drawElements(gl.TRIANGLES,c.index.count,c.index.type,c.index.start);
       }
+      if (stencil) gl.disable(gl.STENCIL_TEST);
       gl.bindVertexArray(null);
     }
     return {upload,draw,release};
