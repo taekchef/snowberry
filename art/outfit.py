@@ -19,7 +19,8 @@ def pip(parent, m, count, off, z, r, dr, depth, w, h, seed):
 
 
 def berry_hat(head, m):
-    hat = pivot('CTRL · strawberry hat', head, (0, -.038, .854))
+    hat = pivot('CTRL · strawberry hat', head, (0, -.115, .904))
+    hat.scale = (.883, .941, .95)
     lathe('Hat · berry', [
           (.001, -.058), (.458, -.058), (.507, -.029), (.546, .019),
           (.569, .084), (.581, .195), (.555, .315), (.498, .401),
@@ -47,8 +48,8 @@ def berry_hat(head, m):
 # Shared profile for the cloth and its printed or embroidered details.
 PROFILE = [(.001, -.559), (.771, -.558), (.885, -.559), (.914, -.568),
            (.92, -.555), (.912, -.518), (.904, -.492), (.902, -.42),
-           (.89, -.281), (.866, -.154), (.828, -.03), (.775, .1),
-           (.689, .182), (.521, .242), (.001, .243)]
+           (.89, -.281), (.866, -.154), (.828, -.03), (.79, .1),
+           (.767, .186), (.723, .216), (.537, .242), (.001, .243)]
 
 
 @lru_cache(2048)
@@ -104,7 +105,10 @@ def dress(body, m, sweater=False):
     # The in-game hamster cut leaves the lower belly visible.
     def sweep(r,z,ang,i):
         return r,z+.071*(r*sin(ang))**2*min(1,max(0,-z/.43))
-    lathe('Embroidered sweater' if sweater else 'Strawberry dress', PROFILE,
+    # A padded yoke beneath the neck. Its outer seam still meets the sleeve
+    # at the same radius, even during a deep sideways tilt.
+    cloth = PROFILE[:-3]+[(.723, .253), (.537, .306), (.001, .307)] if sweater else PROFILE
+    lathe('Embroidered sweater' if sweater else 'Strawberry dress', cloth,
           m['knit' if sweater else 'berry'], hem, depth=.846, n=96, subdivision=2,modify=sweep if sweater else None)
     collar = pivot('CTRL · collar', hem)
     if sweater:
@@ -123,10 +127,10 @@ def dress(body, m, sweater=False):
         def points(r, z, angle, i):
             curve = (.5+.5*cos(10*angle))**.716
             fall = (.013, .081, .125, .132, .118, .068, .013, 0, 0)[i]
-            return r+.022+.34*fall*curve, z-.778*fall*curve+.034
+            return r+.024+.34*fall*curve, z-.77*fall*curve+.007+.054*sin(angle)**2
         lathe('Tunic · leaf collar', [
               (.657, .049), (.779, .038), (.797, .036), (.809, .038),
-              (.812, .05), (.793, .096), (.755, .147), (.58, .23), (.001, .227)],
+              (.812, .05), (.808, .096), (.794, .17), (.715, .251), (.001, .276)],
               m['calyx'], collar, depth=.846, n=200, modify=points, subdivision=1)
         # A small flare at the strawberry tunic hem, preserving the top fit.
         for obj in hem.children:

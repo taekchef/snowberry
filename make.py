@@ -105,6 +105,7 @@ def main():
             blender('gltf.py','--costume',outfit,'--out',folder)
             file=folder/'Snowberry.glb'
             python('tests/check_gltf.py',file)
+            blender('../tests/check_neck.py',file)
             shutil.copyfile(file,release/(OUTFITS[outfit][3]+'.glb'))
 
     def render():

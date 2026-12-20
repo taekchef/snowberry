@@ -1,5 +1,4 @@
 """Project an evaluated pose onto the named pivots and soft leg hooks."""
-from math import sin
 from mathutils import Vector
 from body import SHOULDER, FOOT
 from face import front, CENTER, BROW_X, BROW_Z, IRIS_X, IRIS_Z
@@ -34,15 +33,21 @@ class Rig:
         f.skirt.rotation_euler = (0, .161*p.curl, p.swing*.21)
         f.collar.rotation_euler = (0, .059*p.swing, 0)
         f.head.rotation_euler = (p.pitch, p.tilt, p.yaw)
-        f.head.location = (.035*sin(p.tilt), -.013-.133*p.pitch, CENTER+.019*(p.happy+p.oh))
+        # Rotate about the upper neck. A centred rotation would slide the
+        # chin across the collar on each nod and make the skull look detached.
+        neck = Vector((0, 0, -.703))
+        base = Vector((0., -.013, CENTER+.009*(p.happy+p.oh)))
+        f.head.location = base + neck - f.head.rotation_euler.to_matrix() @ neck
         if f.hat:
             f.hat.rotation_euler = (.044+.096*p.curl, -.21*p.curl, p.swing*.21)
             f.top.rotation_euler = (0, .4*p.flutter+.49*p.curl, .41*p.swing)
         for i, s in enumerate((-1, 1)):
             f.ears[i].rotation_euler = (1.48+p.flutter, .07*s+p.curl, s*(.29+p.flutter))
-            lid, curved, brow, glance, lowered, rest, wide, tight = f.eyes[i]
+            lid, curved, brow, glance, lowered, rest, wide, tight, worried = f.eyes[i]
             shut = p.blink_l if s == -1 else p.blink_r
-            show(lid, shut < .34 and not p.startled)
+            open_eye = shut < .34 and not p.startled
+            show(lid, open_eye and p.worry <= .52)
+            show(worried, open_eye and p.worry > .52)
             show(wide, shut < .34 and p.startled)
             show(lowered, .34 <= shut < .785)
             show(curved, shut >= .785 and not (p.sleep or p.squeeze))

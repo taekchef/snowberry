@@ -5,7 +5,7 @@ from forms import lathe, mix, ring, pivot, rgb, surface
 from face import smooth
 
 FOOT = (.386, -.036, .156)
-SHOULDER = (.706, -.048, 1.277)
+SHOULDER = (.706, -.048, 1.303)
 
 
 def body_mesh(body, m):
@@ -15,7 +15,7 @@ def body_mesh(body, m):
         if key not in known:
             known[key] = len(verts)
             verts.append((x, y, z))
-            colors.append(mix(rgb('fff7f4'), rgb('d5eeed'), smooth((.168-z-.019*((abs(x)-.38)/.164)**2)*22)))
+            colors.append(mix(rgb('fff7f4'), rgb('c5e8eb'), smooth((.203-z-.03*((abs(x)-.38)/.164)**2)*24)))
         return known[key]
 
     def join(first, second, side):
@@ -99,7 +99,7 @@ def arm(body, m, side, sweater=False):
     node = pivot('CTRL · shoulder '+('R' if side > 0 else 'L'), body,
                  (SHOULDER[0]*side, SHOULDER[1], SHOULDER[2]))
     def dye(x, y, z):
-        return mix(rgb('fff8f3'), rgb('d5eeed'), smooth((-z-.476)/.048))
+        return mix(rgb('fff8f3'), rgb('bee7e9'), smooth((-z-.476)/.048))
     lathe('Arm · blue fingertips', [(.001, -.80), (.073, -.778), (.111, -.74),
           (.128, -.66), (.13, -.55), (.131, -.515), (.132, -.49), (.133, -.463),
           (.14, -.382), (.15, -.229), (.158, -.081), (.137, .052), (.001, .106)],

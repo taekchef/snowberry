@@ -66,6 +66,7 @@ def studio(scene, size, samples):
     lamp("B · sky fill", (4.51, -3.5, 4.13), (.976, .982, 1), 4.564, 153)
     lamp("C · sun rim", (2, 2.7, 5.31), (1, .83, .65), 3.8, 154)
     lamp("D · bounce", (-1, -3.2, -.6), (1, .66, .54), 5, 36)
+    lamp("E · velvet edge", (-2.96, 3.79, 3.1), (1, .784, .72), 1.8, 143)
     return camera
 
 

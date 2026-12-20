@@ -173,7 +173,7 @@ def pose(name, t):
         p.sleep = True
         p.blink_l = p.blink_r = sat(1.27-1.48*stir)
         p.pitch = .066+.217*nod-.157*stir
-        p.tilt = .138+.127*nod-.228*stir
+        p.tilt = .125+.099*nod-.228*stir
         p.yaw = -.111+.147*stir
         p.brow = -.034+.078*stir
         p.oh = .53+.197*s+.292*stir
@@ -192,7 +192,7 @@ def pose(name, t):
         p.squash -= .031*stop
     elif name == 'help':
         think = pulse(t, .457, .389)
-        p.tilt = -.141+.446*think
+        p.tilt = -.127+.395*think
         p.pitch = -.134*think
         p.yaw = -.188-.163*think
         p.look, p.look_z = -think, think
@@ -245,6 +245,8 @@ def pose(name, t):
             p.dx = .105*lift
             p.yaw = -.326+.179*twice
             p.worry, p.oh = .56, .72*lift
+            # Close the worried lids downwards during the final blink.
+            p.sleep = True
             p.pout = True
             p.startled = .335 < t < .533
             p.foot_l, p.foot_r = .131*max(0, s), .131*max(0, -s)
@@ -384,4 +386,11 @@ def pose(name, t):
     else:
         from reactions import act
         act(p, name, t)
+        return p
+    # Balance the head over the planted feet. At cursor sizes a head-only
+    # tilt can push an ear into the active tool or beyond the outer border.
+    # The walking and airborne clips above have their own weight transfers.
+    p.lean -= .162*p.tilt
+    if name in ('wait', 'help'):
+        p.lean -= .067*p.tilt
     return p

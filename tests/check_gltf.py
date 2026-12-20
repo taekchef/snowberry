@@ -16,6 +16,33 @@ def quaternion(rx,ry,rz):
     return np.array((x*b*c-a*y*z, a*y*c+x*b*z, a*b*z-x*y*c, a*b*c+x*y*z))
 
 
+def check_eyes(name, poses, values):
+    """Exactly one eyelid per side. An anxious blink must not turn into a smile."""
+    kinds = ('open eye', 'worried eye', 'startled eye', 'lowered eyelid',
+             'sleeping eye', 'squeezed eye', 'laughing eye')
+    for suffix, attr in (('', 'blink_l'), ('.001', 'blink_r')):
+        scales = np.stack([values('CTRL · '+key+suffix, 'scale') for key in kinds],axis=1)
+        active = scales[:,:,0] > .5
+        assert np.allclose(scales, np.where(active[:,:,None], 1., .00001), atol=.0001)
+        assert (active.sum(axis=1)==1).all(), (name, attr, 'overlapping or missing eyelids')
+        shown = [kinds[i] for i in active.argmax(axis=1)]
+        for j, (p, actual) in enumerate(zip(poses, shown)):
+            closed = getattr(p, attr)
+            if closed >= .785:
+                expected = 'squeezed eye' if p.squeeze else 'sleeping eye' if p.sleep else 'laughing eye'
+            elif closed >= .34:
+                expected = 'lowered eyelid'
+            elif p.startled:
+                expected = 'startled eye'
+            elif p.worry > .52:
+                expected = 'worried eye'
+            else:
+                expected = 'open eye'
+            assert actual==expected, (name, attr, j, actual, expected)
+        if name in ('unavailable', 'no-drop'):
+            assert 'worried eye' in shown and 'laughing eye' not in shown, (name, attr)
+
+
 def check(file):
     blob=file.read_bytes()
     header=struct.unpack_from('<4sIII4s',blob)
@@ -98,6 +125,7 @@ def check(file):
             val=next(x[kind] for x in nodes if x['name']==name)
             return np.tile(val,(n,1))
         poses=[pose(state['id'],j/n) for j in range(n)]
+        check_eyes(state['id'], poses, values)
         assert np.allclose(values('雪美 · Flurry','translation'),
                            [[s.dx,s.depth,s.jump] for s in poses],atol=1e-5)
         expected=[quaternion(s.pitch,s.tilt,s.yaw) for s in poses]

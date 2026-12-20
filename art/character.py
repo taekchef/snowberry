@@ -15,8 +15,8 @@ from textiles import fleece, jersey, painted, threadwork, eyebrows
 def palette(small=False):
     return dict(
         cream=fleece("Snow · fur", "fff7f4", vertex=False),
-        face=fleece("Snow · peach", "fff8f4",glow=.262,spread=.182),
-        inner=fleece("Ear · velvet", "ff61a3", glow=.254,spread=.175),
+        face=fleece("Snow · peach", "fff8f4", glow=.259, density=44, spread=.281),
+        inner=fleece("Ear · velvet", "ff61a3", glow=.254, density=46, spread=.248),
         dark=painted("Plum ink", "55152e"),
         glass=painted("Eye · painted gradient", "411631", vertex=True),
         iris=painted("Violet", "43192a"),
@@ -25,7 +25,7 @@ def palette(small=False):
         mouth=painted("Mouth · inside", "6a2531"),
         tongue=painted("Tongue", "ff9691"),
         mint=eyebrows(),
-        mitten=fleece("Snow · blue paws", "a4eeee",glow=.361,spread=.165),
+        mitten=fleece("Snow · blue paws", "a4eeee", glow=.361, density=42, spread=.25),
         calyx=fleece("Calyx · emerald", "0a9b57", vertex=False, glow=.216),
         pip=fleece("Cream pip", "ffb8ab", vertex=False, glow=.248),
         pink_pip=fleece("Pink pip", "ff869e", vertex=False, glow=.248),
@@ -115,4 +115,7 @@ class Flurry:
         if sweater:
             self.hat = self.top = None
         else:
+            for side, ear_node in zip((-1, 1), self.ears):
+                ear_node.location.x += .032*side
+                ear_node.location.y += .05
             self.hat, self.top = berry_hat(self.head, m)

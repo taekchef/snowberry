@@ -2,7 +2,7 @@
 
 All coordinates are in model units. Bilateral contours are defined once on the
 right, with x pointing outwards. A single white spot sits on each dark iris.
-The animation switches between open, lowered, closed and sleeping eyes.
+Eye poses include open, worried, lowered, closed and sleeping expressions.
 """
 from bisect import bisect_right
 from math import cos, exp, pi, sin, sqrt, tau
@@ -20,11 +20,11 @@ MOUTH_Z = -.486
 # A meridian from chin to crown. The broadest point is below the eyes.
 # Use a smooth cubic spline for radius squared, which also rounds the poles.
 PROFILE = [
-    (1.378, .001), (1.386, .36), (1.408, .554), (1.457, .724),
-    (1.529, .833), (1.625, .953), (1.749, 1.030), (1.875, 1.064),
-    (1.978, 1.070), (2.085, 1.060), (2.22, 1.028), (2.382, .968),
-    (2.582, .897), (2.747, .831), (2.87, .775), (2.993, .706),
-    (3.096, .623), (3.181, .52), (3.263, .386), (3.318, .237),
+    (1.336, .001), (1.359, .34), (1.398, .539), (1.461, .717),
+    (1.537, .847), (1.633, .956), (1.749, 1.028), (1.875, 1.063),
+    (1.978, 1.070), (2.085, 1.060), (2.22, 1.028), (2.382, .97),
+    (2.582, .901), (2.747, .841), (2.87, .787), (2.993, .716),
+    (3.096, .631), (3.181, .525), (3.263, .388), (3.318, .233),
     (3.343, .001)]
 Z = [z-CENTER for z, _ in PROFILE]
 R2 = [r*r for _, r in PROFILE]
@@ -38,7 +38,7 @@ def smooth(t):
 def tangent(i):
     slope = lambda j: (R2[j+1]-R2[j])/(Z[j+1]-Z[j])
     if i == 0:
-        return slope(0)*1.28
+        return slope(0)*1.06
     if i == len(Z)-1:
         return slope(i-1)
     a, b = slope(i-1), slope(i)
@@ -61,23 +61,40 @@ def radius(z):
 def face_depth(x, z, raw):
     # The snout is part of the cheek volume, not a second sphere.
     if raw >= 0:
-        return raw
-    return raw - .161*exp(-((x/.464)**2+((z+.417)/.338)**2))
+        # A hamster's occiput is fuller and higher than its cheeks. Fade
+        # toward the ears and the coronal plane to keep a smooth silhouette.
+        crown = (.136*exp(-((z-.093)/.424)**2)
+                 - .047*smooth((-z-.26)/.48)
+                 - .028*smooth((z-.34)/.41))
+        return raw*(1+crown*smooth(raw/.643))
+    snout = .162*exp(-((x/.488)**2+((z+.417)/.346)**2))
+    # Continue the snout down under the chin, rounding the edge over the bib.
+    chin = .047*exp(-(x/.535)**2)*smooth((-z-.58)/.295)
+    return raw - (snout+chin)*smooth(-raw/.33)
+
+
+def depth(z):
+    # Support the forehead in three-quarter view without moving the muzzle.
+    return .894 + .054*smooth((z+.097)/.678)
 
 
 def head_point(u, v):
     z = Z[0]+(Z[-1]-Z[0])*(.5-.5*cos(pi*v))
     r = radius(z)
     x = r*sin(tau*u)
-    return x, face_depth(x, z, -.894*r*cos(tau*u)), z
+    return x, face_depth(x, z, -depth(z)*r*cos(tau*u)), z
 
 
 def front(x, z):
-    return face_depth(x, z, -.894*sqrt(max(.0001, radius(z)**2-x*x)))
+    return face_depth(x, z, -depth(z)*sqrt(max(.0001, radius(z)**2-x*x)))
 
 
 def fur_color(x, y, z):
     white = rgb('fff3ef')
+    # A diffuse under-chin bounce, graduated in local coordinates so it
+    # travels with the fleece. Leave a warm contact shadow at the collar.
+    bounce = .198*smooth((-z-.57)/.356)
+    white = tuple(channel*(1+bounce) for channel in white[:3])+(1.,)
     if y > -.001:
         return white
     # Irregular pear-shaped peach marking. The vertical fade is softer
@@ -92,10 +109,10 @@ def fur_color(x, y, z):
 
 
 def ear_color(x, y, z):
-    d = sqrt(x*x+(y*.965)**2)
-    pink = mix(rgb('e84b91'), rgb('ffabea'), smooth(.468-1.1*y+(.245-d)*1.12))
+    d = sqrt(x*x+((y+.012)*.95)**2)
+    pink = mix(rgb('e44984'), rgb('ff9de0'), smooth(.468-1.1*y+(.245-d)*1.12))
     pink = mix(pink, rgb('cc4376'), .242*smooth((d-.187)/.066))
-    t = smooth((.259-d)*65) if z > -.025 else 0
+    t = smooth((.263-d)*72) if z > -.025 else 0
     return mix(rgb('fff5f0'), pink, t)
 
 
@@ -121,6 +138,10 @@ def ear(head, m, side):
         vertex.co.x -= side*.039*(edge-.33)*weight
         vertex.co.x *= 1-.098*weight*edge
         vertex.co.y -= .018*weight*edge
+        # The pink teardrop narrows towards the temple, inside the round rim.
+        tuck = weight*smooth((.025-vertex.co.y)/.22)
+        vertex.co.x -= side*.041*tuck
+        vertex.co.z += .015*tuck
     return node
 
 
@@ -228,6 +249,20 @@ def eye(head, m, side, small=False):
     ink('Eye · sleepy glint', lowered, anchor, m['catch'],
         ellipse(.047, .031, -.02, -.043), side=side, gap=.01,
         center=(-.02, -.043), color=lambda *args: rgb('fff8f1'))
+    # A worried look has a diagonal upper lid, a downturned outer lash and
+    # a low glint. Keep these as one pose so the highlight never floats.
+    worried = pivot('CTRL · worried eye', target)
+    droop = outline(
+        (-.168, .133), (-.101, .053, .098, -.023, .236, -.048),
+        (.267, -.084, .24, -.117, .191, -.112),
+        (.145, -.183, .039, -.218, -.071, -.166),
+        (-.161, -.123, -.214, -.022, -.168, .133))
+    ink('Eye · worried', worried, anchor, m['glass'], droop, side=side,
+        center=(-.008, -.076), color=iris, rings=12)
+    w, h = (.073, .061) if small else (.056, .048)
+    ink('Eye · worried glint', worried, anchor, m['catch'],
+        ellipse(w, h, -.021, -.071), side=side, gap=.012,
+        center=(-.021, -.071), color=lambda *args: rgb('fffaf4'))
     # A startled Flurry loses the pupil entirely. Retain the lash and a
     # plum line about one sixth of the eye diameter on either side.
     startled = pivot('CTRL · startled eye', target)
@@ -239,20 +274,20 @@ def eye(head, m, side, small=False):
     smile = pivot('CTRL · laughing eye', target)
     rest = pivot('CTRL · sleeping eye', target)
     for node, sign in ((smile, 1), (rest, -1)):
-        rise, base = (.116, -.038) if sign > 0 else (-.052, -.055)
-        line = [(-.186+.369*i/40, base+rise*(1-(2*i/40-1)**2))
+        rise, base = (.143, -.061) if sign > 0 else (-.067, -.04)
+        line = [(-.187+.377*i/40, base+rise*(1-(2*i/40-1)**2))
                 for i in range(41)]
-        strength = (.044 if sign > 0 else .035)*(1.28 if small else 1.)
+        strength = (.052 if sign > 0 else .038)*(1.20 if small else 1.)
         paint_line('Eye · crescent', node, anchor, m['dark'],
                    [(side*u, w) for u, w in line], lambda t: .004+strength*sin(pi*t)**.63)
         tail = outline(
-            (.079, .052), (.137, .016, .191, .034, .219, .091),
-            (.235, .057, .222, -.003, .18, -.042),
-            (.149, -.013, .122, .025, .079, .052))
+            (.076, .047), (.142, .006, .192, .023, .225, .109),
+            (.242, .063, .227, -.024, .186, -.062),
+            (.149, -.023, .122, .021, .076, .047))
         if sign < 0:
-            tail = outline((.103, -.085), (.141, -.071, .17, -.048, .179, -.023),
-                           (.181, -.075, .21, -.133, .239, -.154),
-                           (.188, -.151, .133, -.121, .103, -.085))
+            tail = outline((.103, -.079), (.141, -.067, .17, -.043, .185, -.022),
+                           (.184, -.078, .218, -.146, .256, -.175),
+                           (.188, -.159, .132, -.124, .103, -.079))
         ink('Eye · closed lash', node, anchor, m['dark'], tail, side=side,
             gap=.01, center=(.176, .017 if sign>0 else -.093), rings=8)
     squeeze = pivot('CTRL · squeezed eye', target)
@@ -282,7 +317,7 @@ def eye(head, m, side, small=False):
     def mint(u, v, w):
         if small:
             return rgb('48c5b9')
-        return mix(rgb('7bd9d5'), rgb('9aeeec'), .925 if side>0 else .077)
+        return mix(rgb('79d7ce'), rgb('94e8e3'), .925 if side>0 else .077)
     patch=ink('Brow · mint', brow, brow_center, m['mint'], arch,
         gap=.005, color=mint, side=side, rings=22)
     # Alpha is a radial attribute so the edges disappear into the same fleece.
@@ -291,7 +326,7 @@ def eye(head, m, side, small=False):
         u=(i//len(arch))/22.
         alpha=1.-smooth((u-.709)/.291)
         v.color=tuple(v.color[:3])+(alpha,)
-    return lid, smile, brow, glance, lowered, rest, startled, squeeze
+    return lid, smile, brow, glance, lowered, rest, startled, squeeze, worried
 
 
 def expression(head, m, small=False):
