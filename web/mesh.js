@@ -63,13 +63,29 @@
   function parse(bytes, outfit) {
     const view=new DataView(bytes);
     const get=pos => view.getUint32(pos,true);
-    if (get(0)!==0x46546c67 || get(4)!==2 || get(8)!==bytes.byteLength || get(16)!==0x4e4f534a)
+    const packed=get(0)===0x32314253; // SB12, see src/scene_packet.py
+    if ((!packed && get(0)!==0x46546c67) || get(4)!==2 || get(8)!==bytes.byteLength || get(16)!==0x4e4f534a)
       throw new Error('Invalid scene');
     const len=get(12);
     const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,len)));
-    if (doc.extras.outfit!==outfit || get(24+len)!==0x004e4942 || doc.animations.length!==48)
+    if (doc.extras.outfit!==outfit || len%4 || get(20+len)!==bytes.byteLength-28-len ||
+        get(24+len)!==0x004e4942 || doc.animations.length!==48)
       throw new Error('Unexpected clip set');
     const binary=new Uint8Array(bytes,28+len);
+    if (packed) {
+      // Restore the original bytes, including the GLB used by the download
+      // button. The last incomplete row was stored verbatim.
+      const count=binary.length-binary.length%12, planes=binary.slice(0,count);
+      let k=0;
+      for (let lane=0; lane<12; lane++) {
+        let value=0;
+        for (let j=lane; j<count; j+=12) {
+          value=(value+planes[k++])&255;
+          binary[j]=value;
+        }
+      }
+      view.setUint32(0,0x46546c67,true);
+    }
     const arrays={5121:Uint8Array,5123:Uint16Array,5125:Uint32Array,5126:Float32Array};
     const counts={SCALAR:1,VEC3:3,VEC4:4,MAT4:16};
     const records=doc.accessors.map(a => {

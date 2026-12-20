@@ -15,8 +15,14 @@ const app=window.Snowberry;
 const {center,edge,exportZoom,width}=app.geometry.framing;
 async function check(outfit) {
   const glb=fs.readFileSync(path.join(root,outfit,'Snowberry.glb'));
-  app.scenes[outfit]=zlib.gzipSync(glb,{level:1}).toString('base64');
+  if (home) {
+    const script=fs.readFileSync(path.join(home,'media',outfit,'scene.js'),'ascii');
+    app.scenes[outfit]=script.split('"')[3];
+  } else {
+    app.scenes[outfit]=zlib.gzipSync(glb,{level:1}).toString('base64');
+  }
   const scene=await app.geometry.load(outfit);
+  assert.ok(Buffer.from(scene.bytes).equals(glb),outfit+' GLB bytes changed in transit');
   const {records,order,palette,doc}=scene;
   const supports=['hips','foot L','foot R'].map(part=>order.find(n=>n.name==='CTRL · '+part));
   const pitch=Math.atan2(.975,14);

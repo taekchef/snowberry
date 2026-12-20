@@ -1,7 +1,7 @@
 """Decode the local WebGL and Cycles resources used to make custom cursors."""
 import argparse
 from base64 import b64decode
-import gzip
+import sys
 from hashlib import sha256
 from io import BytesIO
 import json
@@ -9,6 +9,9 @@ from pathlib import Path
 import re
 import struct
 from PIL import Image
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
+from scene_packet import decode as unpack_scene
 
 
 def payload(path, prefix, suffix='");\n'):
@@ -71,7 +74,7 @@ def verify(site,models,standalone):
     for key in ('berry','daisy'):
         root=media/key
         data=payload(root/'scene.js',f'window.Snowberry.modelData("{key}","')
-        glb=gzip.decompress(data)
+        glb=unpack_scene(data)
         assert glb==(models/key/'Snowberry.glb').read_bytes()
         length,kind=struct.unpack_from('<I4s',glb,12)
         assert glb[:4]==b'glTF' and kind==b'JSON'

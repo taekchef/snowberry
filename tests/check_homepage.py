@@ -5,7 +5,6 @@ from pathlib import Path
 from xml.etree import ElementTree
 from urllib.parse import urlsplit
 import base64
-import gzip
 import hashlib
 import json
 import re
@@ -24,6 +23,7 @@ from compose import shrink
 from pointer import hotspot
 from theme import STATES
 from ani import load as read_ani
+from scene_packet import decode as unpack_scene
 
 REACTIONS = json.loads((ROOT/'art/reactions.json').read_text('utf-8'))
 SMALL = {s['id'] for s in REACTIONS} | {'arrow','grab','grabbing','context','person','text','help','link'}
@@ -92,7 +92,7 @@ def check_studio(folder, build):
     for look in ('berry','daisy'):
         js=(folder/'media'/look/'scene.js').read_text('ascii')
         payload=js.removeprefix(f'window.Snowberry.modelData("{look}","').removesuffix('");\n')
-        scene=gzip.decompress(base64.b64decode(payload,validate=True))
+        scene=unpack_scene(base64.b64decode(payload,validate=True))
         assert scene.startswith(b'glTF') and int.from_bytes(scene[8:12],'little')==len(scene), look
         if build:
             assert scene==(build/'model'/look/'Snowberry.glb').read_bytes(),look
