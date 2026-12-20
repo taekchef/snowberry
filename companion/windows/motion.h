@@ -43,6 +43,7 @@ typedef struct {
     double pull;   /* Press/release envelope, independent of the screen edge. */
     double lift;   /* Route from below (0) to above (1) the pointer. */
     double weight; /* Actual horizontal centering after the detour. */
+    double slide_x, slide_y; /* Ordinary offset, 0 = right/below, 1 = left/above. */
     Millis at;
 } Follow;
 
@@ -360,6 +361,54 @@ static double clear_face(int p, int low, int high, int edge, double safe, bool n
     return before >= low && (neg || after > high-edge) ? before : after;
 }
 
+/* Finish the first leg before the supporting side runs out of space. */
+static double slide(double phase, bool neg, double ms, double room, double start, double clear) {
+    double minimum = bounded((start-room)/(start-clear), 0., 1.);
+    double time = (neg ? phase : 1.-phase) + ms/260.;
+    double amount = bounded(time, minimum, 1.);
+    return neg ? amount : 1.-amount;
+}
+
+/* Apply only the eased change of offset, without overshooting if the
+ * lag already carried the character part of the way to the other side. */
+static double slide_target(double *position, int p, int low, int high, int edge, int pad,
+                           double previous, double phase) {
+    double span = edge+2*pad;
+    double to = bounded(p+pad-span*smooth(phase,0.,1.), low, high-edge);
+    if (phase == previous) return to;
+    double from = bounded(p+pad-span*smooth(previous,0.,1.), low, high-edge);
+    *position += bounded(to-*position, fmin(0.,to-from), fmax(0.,to-from));
+    return to;
+}
+
+/* Sweep just one axis at a time. Reserve a wider corner so the first
+ * sweep can finish while the other axis still protects the hotspot. */
+static void sweep(Follow *f, Input i, int edge, int pad, double safe, double ms, bool jump,
+                  int left, int top, int right, int bottom, double *x, double *y) {
+    double start = 1.5*edge+pad;
+    if (!f->left && !f->above && right-i.x < start && bottom-i.y < start &&
+        i.x-left >= edge+pad && i.y-top >= edge+pad) {
+        if (right-i.x > bottom-i.y) f->above = true;
+        else f->left = true;
+    }
+    if (jump || hypot(f->x-*x, f->y-*y) > edge*3.5) {
+        f->slide_x = f->left;
+        f->slide_y = f->above;
+    }
+    double old_x = f->slide_x, old_y = f->slide_y;
+    if (old_x != f->left && (old_y == 0. || old_y == 1.)) {
+        double room = old_y > 0. ? i.y-top : bottom-i.y;
+        f->slide_x = slide(old_x, f->left, ms, room, start, edge+safe);
+    } else if (old_y != f->above) {
+        double room = old_x > 0. ? i.x-left : right-i.x;
+        f->slide_y = slide(old_y, f->above, ms, room, start, edge+safe);
+    }
+    *x = slide_target(&f->x, i.x, left, right, edge, pad, old_x, f->slide_x);
+    *y = slide_target(&f->y, i.y, top, bottom, edge, pad, old_y, f->slide_y);
+    /* A tug starting mid-sweep picks up the nearer vertical side. */
+    f->lift = f->slide_y >= .5;
+}
+
 static void follow(Follow *f, Input i, Clip clip, int edge, int left, int top, int right, int bottom) {
     double ms = (double)(i.now - f->at);
     bool jump = !f->ready || ms > 250;
@@ -396,11 +445,30 @@ static void follow(Follow *f, Input i, Clip clip, int edge, int left, int top, i
     double aside = bounded(i.x+(f->turn_left ? -edge-pad : pad), left, right-edge);
     x += f->weight * (bounded(i.x-edge*.5, left, right-edge) - x)
        + side * (aside - x);
+    if (f->hanging || centered > 0.) {
+        f->slide_x = f->left;
+        f->slide_y = f->above;
+    } else {
+        sweep(f, i, edge, pad, safe, ms, jump, left, top, right, bottom, &x, &y);
+    }
     double blend = jump || hypot(f->x-x, f->y-y) > edge*3.5
         ? 1. : 1. - exp(-ms/(49.-8.*centered));
     f->x = bounded(f->x+(x-f->x)*blend, left, right-edge);
     f->y = bounded(f->y+(y-f->y)*blend, top, bottom-edge);
     double engaged = fmax(centered, side);
+    bool moving_x = f->slide_x > 0. && f->slide_x < 1.;
+    bool moving_y = f->slide_y > 0. && f->slide_y < 1.;
+    if (engaged == 0. && !moving_x && !moving_y) {
+        /* Ease the lag down on the supporting axis ahead of a sweep.
+         * A fast diagonal mustn't have to clear a whole face in one tick. */
+        double start = 1.5*edge+pad;
+        double dx = fmax(0., (bottom-i.y-start)*(f->slide_y ? -.5 : .5));
+        double dy = fmax(0., (right-i.x-start)*(f->slide_x ? -.5 : .5));
+        if (dx < 2*edge) f->x = f->slide_x ? fmin(f->x, fmax(left, i.x-edge-safe+dx))
+                                           : fmax(f->x, fmin(right-edge, i.x+safe-dx));
+        if (dy < 2*edge) f->y = f->slide_y ? fmin(f->y, fmax(top, i.y-edge-safe+dy))
+                                           : fmax(f->y, fmin(bottom-edge, i.y+safe-dy));
+    }
     if (engaged > 0.) {
         /* Limit the trailing distance during very fast drags and leave the
          * pointer tip accessible even when diving toward the bottom edge. */
@@ -417,15 +485,16 @@ static void follow(Follow *f, Input i, Clip clip, int edge, int left, int top, i
         i.y > f->y-safe && i.y < f->y+edge+safe) {
         /* During the turn the intended resting side may be a full width
          * away. Clear the nearer face of the current rectangle instead. */
-        bool west = side > 0. ? f->x+edge*.5 < i.x : f->left;
-        bool north = side > 0. ? f->y+edge*.5 < i.y : f->above;
+        bool west = (side > 0. || moving_y) ? f->x+edge*.5 < i.x : f->slide_x >= .5;
+        bool north = (side > 0. || moving_x) ? f->y+edge*.5 < i.y : f->slide_y >= .5;
         double px = clear_face(i.x, left, right, edge, safe, west);
         double py = clear_face(i.y, top, bottom, edge, safe, north);
         bool xfits = px >= left && px <= right-edge;
         bool yfits = py >= top && py <= bottom-edge;
         /* Don't pin a new tug to the wrong side while it swings across. */
         bool crossing = side > 0. && west != f->turn_left && north == (py < i.y);
-        if (xfits && (!yfits || (!crossing && fabs(px-f->x) <= fabs(py-f->y)))) f->x = px;
+        if (xfits && (!yfits || moving_y ||
+                      (!moving_x && !crossing && fabs(px-f->x) <= fabs(py-f->y)))) f->x = px;
         else if (yfits) f->y = py;
     }
     f->at = i.now;
