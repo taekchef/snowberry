@@ -25,6 +25,7 @@ from compose import shrink
 from package_windows import archive
 from ani import load as read_ani
 import studio
+from contact import footprints
 
 RESPONSES = json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
 NOTES = {
@@ -45,7 +46,12 @@ NOTES = {
     'tug':'按住拖远一点，她就悬在指针下，晃着脚丫。',
     'land':'长拖后松开，或竖直快移后停下，看她轻轻弹回来。',
 }
-HERO = {'arrow','joy','shy','dance','sing','inspect','nap','curious','tug','land'}
+# Every follow reaction can fill the large hero while the pointer is moving.
+# Use a separate light atlas for the live pointer so its clock never waits
+# for the higher-resolution preview. Keep fine expression details in the
+# close-up book, heart and worried-eye poses, too.
+HERO = set(NOTES) | {'arrow'}
+DETAIL = {'text','link','no-drop','unavailable'}
 PET = set(NOTES) | {'arrow','context','grab','grabbing','person','link','help','text'}
 THUMB = dict(REPRESENTATIVE, arrow=.067, link=.4375, text=.377,
              walk=.136, run=.286, brake=.214, joy=.393, shy=.415, nap=.08,
@@ -116,6 +122,7 @@ def assets(cache, build, out, resume, native_only=False):
         shutil.copyfile(ROOT/'web'/name,out/name)
     for name in ('flight','wine','x11'):
         shutil.copyfile(ROOT/'docs'/(name+'.mp4'),out/(name+'.mp4'))
+        shutil.copyfile(ROOT/'docs'/(name+'.jpg'),out/(name+'.jpg'))
     shutil.copyfile(ROOT/'docs'/'share.jpg',out/'share.jpg')
     for prop in ('stage','flower','berry'):
         with Image.open(cache/'set'/(prop+'.png')) as picture:
@@ -129,6 +136,9 @@ def assets(cache, build, out, resume, native_only=False):
         item = dict(id=name, name=CUES[name] if extra else state['name'], action=state['action'],
                     group='跟随' if extra else state['group'],
                     cue=NOTES[name] if extra else state['cue'], frames=count, still=still)
+        item['ground'] = footprints(name, count)
+        if name=='arrow':
+            item['spinGround'] = footprints('spin', 48)
         if not extra:
             graphic(out,name)
             item.update(hotspot=hotspot(name,32))
@@ -145,7 +155,7 @@ def assets(cache, build, out, resume, native_only=False):
                 continue
             origin = cache/outfit/('reactions' if item['group']=='跟随' else 'finished')/name
             target = out/outfit/(name+'.webp')
-            size = 448 if name=='arrow' else 384 if name in HERO else 288
+            size = 448 if name=='arrow' else 384 if name in HERO else 352 if name in DETAIL else 288
             if resume and target.exists():
                 with Image.open(origin/f'{still:03}.png') as img:
                     frame=shrink(img,size)
@@ -185,13 +195,13 @@ def offline(out, target):
         html=html.replace(tag,'<script defer src="snowberry.js"></script>')
         (folder/'index.html').write_text(html,encoding='utf-8',newline='\n')
         app=(out/'app.js').read_text('utf-8')
-        imports="import {createMascot, turntable} from './motion.js';\nimport clips from './media/actions.js';\n"
+        imports="import {createMascot, turntable, followerOffsets} from './motion.js';\nimport clips from './media/actions.js';\n"
         assert app.startswith(imports)
         catalog=(out/'media/actions.js').read_text('utf-8')
         assert catalog.startswith('export default ')
         data='const clips = '+catalog.removeprefix('export default ')
         motion=(out/'motion.js').read_text('utf-8')
-        assert motion.count('export function ')==2
+        assert motion.count('export function ')==3
         motion=motion.replace('export function ','function ')
         body="(function(){\n'use strict';\n"+data+motion+'\n'+app.removeprefix(imports)+'\n})();\n'
         (folder/'snowberry.js').write_text(body,encoding='utf-8',newline='\n')
@@ -209,7 +219,9 @@ def offline(out, target):
             'Snowberry · 雪美的草莓指针\n\n'
             '请先完整解压，然后用浏览器打开 index.html。\n'
             '换装、动作图鉴、跟随体验和演示视频都可以离线使用。\n'
-            '点击试试跟随，然后点跟随设置，选择大小、间距和起跑灵敏度。\n'
+            '在动作图鉴的跟随动作下直接调整大小、间距和起跑灵敏度，点击试试跟随。\n'
+            '拖动进度条逐帧看动作。手机上左右滑动大图可以换动作，暂停时切回会保留选好的姿势。\n'
+            '选择系统指针后切换尺寸，在双色背景上试点。\n'
             '试试斜着滑动、按住拖远再松手，以及单击、双击和三击。\n'
             '打开 studio.html 旋转模型、截取透明图片、调整角色与图标大小，导出适用于 Windows、macOS 或 Linux 的指针。\n'
             '离线 3D 工坊需要支持 WebGL 2 和 DecompressionStream 的浏览器。\n'

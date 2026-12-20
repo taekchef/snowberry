@@ -38,14 +38,9 @@ class LocalImage{
   }
 }
 const flush=()=>new Promise(done=>setImmediate(done));
-for (const dialog of all('dialog')){
-  dialog.showModal=()=>{dialog.setAttribute('open','');dialog.open=true;};
-  dialog.close=()=>{
-    dialog.removeAttribute('open');
-    dialog.open=false;
-    dialog.dispatchEvent(new window.Event('close'));
-  };
-}
+assert.equal(all('dialog,details,[aria-haspopup]').length,0);
+assert.equal($('get').hidden,false);
+assert.equal($('actions').hidden,false);
 for(const node of all('video')){
   node.play=async()=>{node.playing=true;};
   node.pause=()=>{node.playing=false;};
@@ -85,8 +80,12 @@ if(shared) {
   console.log('OK: shared settings', {offline,invalid,reduced});
   process.exit(0);
 }
-assert.equal(all('.postcard').length,6);
-assert.equal($('toast').hidden,true);
+assert.equal(all('.tile').length,16);
+assert.equal($('now').textContent,catalog.find(c=>c.id==='run').action);
+assert.equal($('note').textContent,'');
+assert.equal(query('[data-download]').getAttribute('href'),'#get');
+assert.equal(query('[data-install]').getAttribute('href'),'#get');
+assert.equal($('tune').getAttribute('href'),'#fit');
 assert.equal(query('[data-outfit][aria-pressed=true]').dataset.outfit,'berry');
 assert($('pet').classList.contains('ready'));
 click('[data-outfit="daisy"]');
@@ -123,7 +122,7 @@ await flush();
 assert(!$('pet').classList.contains('turning'));
 assert(document.documentElement.classList.contains('following'));
 click('#tune');
-assert($('fit').open);
+assert(!$('fit').hidden);
 for (const [control, values] of [['size',[40,48,64,80,96]],['gap',[4,8,16]],['threshold',[1.25,1,0.8]]]) {
   for (const value of values) {
     const spec='#fit [data-'+control+'="'+value+'"]';
@@ -136,7 +135,7 @@ let copied, selected=false;
 navigator.clipboard={writeText:async value=>{copied=value;}};
 click('#fit-share');
 await flush();
-assert.equal(copied,(offline?'https://snowberry-cursors.changfenhuang.chatgpt.site/':siteBase)
+assert.equal(copied,(offline?'https://taekchef.github.io/snowberry/':siteBase)
   +'?follow=1&outfit=daisy&size=96&gap=16&threshold=0.8');
 assert.equal(query('#fit-share span').textContent,'链接已复制');
 assert($('fit-url').hidden);
@@ -151,8 +150,10 @@ assert($('fit-url').hidden);
 assert.equal($('current-size').textContent,'64 px');
 assert.equal(query('#fit [data-gap][aria-pressed="true"]').dataset.gap,'8');
 assert.equal(query('#fit [data-threshold][aria-pressed="true"]').dataset.threshold,'1');
-click('#fit-done');
-assert(!$('fit').open);
+click('#fit-try');
+assert(!document.documentElement.classList.contains('following'));
+click('#fit-try');
+assert(document.documentElement.classList.contains('following'));
 for (const [selector, action] of [['.lead','text'], ['[data-install]','help'], ['.github','link'], ['[data-download]','link']]){
   assert.equal(query(selector).dataset.snowberry,action);
   for(const name of ['berry','daisy'])assert(existsSync(join(dir,'media',name,action+'-pet.webp')));
@@ -165,53 +166,35 @@ const key=(target,name)=>{
 };
 key(document,'Escape');
 assert.equal($('try').getAttribute('aria-pressed'),'false');
-assert($('toast').hidden);
 key($('pet'),'ArrowRight');
 await flush();
 assert.equal($('rotate').getAttribute('aria-pressed'),'true');
-click('[data-download]');
-assert.equal($('rotate').getAttribute('aria-pressed'),'false');
-assert($('get').open && !$('guide').open);
+click('#rotate');
+await flush();
 assert.equal(query('[data-os][aria-pressed=true]').dataset.os,'Windows');
-const base='https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/';
+const base='https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/';
 for(const [platform,ext,guide] of [
   ['Windows','.zip','INSTALL.txt'],['macOS','.zip','MACOS.md'],['Linux','.tar.gz','LINUX.md']]){
   for(const attr of ['platform','os']){
-    if(attr==='platform'){
-      click('#get [data-close]');
-      assert(!$('get').open);
-    }
     click('[data-'+attr+'="'+platform+'"]');
-    assert($('get').open);
     assert.equal(query('[data-os][aria-pressed=true]').dataset.os,platform);
-    assert.deepEqual(all('#choices a').map(el=>el.href),
+    assert.equal(new URL($('custom').getAttribute('href'),siteBase).searchParams.get('os'),platform);
+    assert.deepEqual(all('#choices .fetch').map(el=>el.href),
        ['Companion-',''].map(part=>base+'Snowberry-'+part+platform+ext));
-    assert(all('#steps a').some(el=>el.href.endsWith('/docs/'+guide)));
+    assert($('install-doc').href.endsWith('/docs/'+guide));
+    assert.equal(all('.steps').length,2);
+    assert(!query('[data-close]'));
   }
 }
-$('recording').open=true;
-$('recording').dispatchEvent(new window.Event('toggle'));
-assert(query('video').playing);
 for(const reel of ['wine','x11','flight']){
   click('[data-video="'+reel+'"]');
   assert.equal(query('video').getAttribute('src'),'media/'+reel+'.mp4');
   assert.equal(query('[data-video][aria-pressed=true]').dataset.video,reel);
   assert(existsSync(join(dir,query('video').getAttribute('src'))));
+  assert(existsSync(join(dir,query('video').getAttribute('poster'))));
   assert(query('video').playing && $('video-caption').textContent.length>10);
 }
-click('#get [data-close]');
-assert(!query('video').playing && !$('recording').open);
-click('[data-install]');
-assert($('guide').open && $('get').open);
-click('#get [data-close]');
-for(const postcard of all('.postcard')){
-  postcard.click();
-  await flush();
-  assert($('album').open);
-  assert.equal(query('#list [aria-pressed=true]').dataset.id,postcard.dataset.snowberry);
-  click('#album [data-close]');
-}
-click('#browse');
+assert(!query('dialog,details'));
 for(const tab of ['cursor','follow']){
   click('[data-tab="'+tab+'"]');
   const rows=catalog.filter(clip=>(tab==='follow')===(clip.group==='跟随'));
@@ -226,18 +209,28 @@ for(const tab of ['cursor','follow']){
     if(tab==='cursor') assert($('tool').src.endsWith('/'+item.id+'.svg'));
     for(const outfit of ['daisy','berry']){
       assert(requested.has('media/'+outfit+'/'+item.id+'.webp'));
-      assert.equal($('custom').getAttribute('href'),'studio.html?outfit='+outfit+'&clip='+item.id);
-      assert.equal($('atelier').getAttribute('href'),'studio.html?outfit='+outfit);
+      const studio='studio.html?outfit='+outfit+'&clip='+item.id+'&os=Linux';
+      assert.equal($('custom').getAttribute('href'),studio+'#maker');
+      assert.equal($('atelier').getAttribute('href'),studio);
       click('#toggle-look');
       await flush();
     }
     assert.equal($('resolution').hidden,tab==='follow');
+    assert.equal($('fit').hidden,tab==='cursor');
+    assert.equal(all('.tile').filter(el=>el.getAttribute('aria-pressed')==='true').length,1);
+    assert.equal(Number($('scrub').max),item.frames);
+    const chosen=String(item.frames-1);
+    $('scrub').value=chosen;
+    $('scrub').oninput();
+    assert.equal($('toggle-clip').getAttribute('aria-label'),'播放动作');
+    assert.equal($('count').textContent,chosen+' / '+item.frames);
     if(tab==='cursor'){
       for(const px of [32,48,64,96]){
         click('[data-edge="'+px+'"]');
         await flush();
         assert(!$('field').hidden && $('field').classList.contains('loaded'));
         assert.equal(Number($('sample').width),px);
+        assert.equal($('scrub').value,chosen);
         const [x,y]=item.points[px];
         $('field').getBoundingClientRect=()=>({left:40,top:21});
         $('field').onpointerdown({type:'pointerdown',clientX:122,clientY:103});
@@ -255,21 +248,42 @@ for(const tab of ['cursor','follow']){
       await flush();
       assert($('field').hidden);
     }
+    click('#toggle-clip');
+    assert.equal($('toggle-clip').getAttribute('aria-label'),'暂停动作');
   }
   click('#next');
   assert.equal($('now').textContent,rows[0].action);
-  key($('album'),'ArrowLeft');
+  key($('list'),'ArrowLeft');
   assert.equal($('now').textContent,rows.at(-1).action);
   click('#previous');
   assert.equal($('now').textContent,rows.at(-2).action);
-  key($('album'),'ArrowRight');
+  key($('list'),'ArrowRight');
   assert.equal($('now').textContent,rows.at(-1).action);
 }
+// Preserve a paused frame on outfit changes and queue input on a cold sheet.
+await flush();
+$('scrub').value='3';
+$('scrub').oninput();
+click('#toggle-look');
+await flush();
+assert.equal($('scrub').value,'3');
+click('.tile[data-id="tug"]');
+$('scrub').value='9';
+$('scrub').oninput();
+await flush();
+assert.equal($('scrub').value,'9');
+assert.equal($('count').textContent,'09 / 24');
+for (const speed of ['0.5×','1.5×','1×']) {
+  click('#rate');
+  assert.equal($('rate').textContent,speed);
+}
 click('#toggle-clip');
-assert.equal($('toggle-clip').textContent,'播放');
+assert.equal($('toggle-clip').getAttribute('aria-label'),'暂停动作');
 click('#toggle-clip');
-assert.equal($('toggle-clip').textContent,'暂停');
-click('#album [data-close]');
-assert(!query('dialog[open]'));
-assert.equal($('toast').hidden,true);
-console.log('OK: 96 outfit/actions, 256 sized cursors, hotspots, 360° drag, size, distance, sensitivity, keys, taps, recording and 6 downloads.');
+assert.equal($('toggle-clip').getAttribute('aria-label'),'播放动作');
+click('[data-tab="cursor"]');
+assert($('fit').hidden);
+click('#tune');
+assert(!$('fit').hidden);
+assert.equal($('note').textContent,'');
+console.log('OK: inline gallery, 96 outfit/actions, 256 native cursors, hotspots, scrubbing, speed, 360° drag, fit, keys, taps, recordings and 6 packages.');

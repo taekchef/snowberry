@@ -27,7 +27,8 @@ from ani import load as read_ani
 
 REACTIONS = json.loads((ROOT/'art/reactions.json').read_text('utf-8'))
 SMALL = {s['id'] for s in REACTIONS} | {'arrow','grab','grabbing','context','person','text','help','link'}
-BIG = {'joy','shy','dance','sing','inspect','nap','curious','tug','land'}
+BIG = {s['id'] for s in REACTIONS}
+DETAIL = {'text','link','no-drop','unavailable'}
 
 
 class Page(HTMLParser):
@@ -51,6 +52,7 @@ class Page(HTMLParser):
             self.platforms.add(a['data-os'])
         if 'data-platform' in a:
             self.choices.add(a['data-platform'])
+            assert tag=='a' and a['href']=='?os='+a['data-platform']+'#get'
         if tag == 'img':
             assert 'alt' in a, attrs
         for key in ('href','src','poster'):
@@ -58,6 +60,9 @@ class Page(HTMLParser):
                 continue
             url = urlsplit(a[key])
             if url.netloc or url.scheme:
+                if tag == 'link' and a.get('rel') == 'canonical':
+                    assert a[key] == 'https://taekchef.github.io/snowberry/'
+                    continue
                 assert url.scheme == 'https' and tag == 'a', (tag,a)
                 self.urls.add(a[key])
             elif url.path:
@@ -98,6 +103,10 @@ def check_page(folder, dist):
     app = (folder/'app.js').read_text('utf-8')
     html = (folder/'index.html').read_text('utf-8')
     css = (folder/'style.css').read_text('utf-8')
+    assert '<dialog' not in html and '<details' not in html
+    assert 'showModal(' not in app and 'alert(' not in app
+    assert 'https://taekchef.github.io/snowberry/media/share.jpg' in html
+    assert '<link rel="canonical" href="https://taekchef.github.io/snowberry/">' in html
     page = Page()
     page.feed(html)
     for name in ('index.html','app.js','motion.js','style.css'):
@@ -116,6 +125,12 @@ def check_page(folder, dist):
     for reel in ('flight','wine','x11'):
         assert f'data-video="{reel}"' in html
         assert (folder/'media'/(reel+'.mp4')).read_bytes()==(ROOT/'docs'/(reel+'.mp4')).read_bytes()
+        poster = folder/'media'/(reel+'.jpg')
+        assert poster.read_bytes() == (ROOT/'docs'/poster.name).read_bytes(), reel
+        with Image.open(poster) as pic:
+            assert pic.format=='JPEG' and pic.width>=480, (reel, pic.size)
+            assert abs(pic.width/pic.height-{'flight':4/5,'wine':16/9,'x11':1460/1120}[reel])<.01, reel
+            pic.verify()
     assert (folder/'media/share.jpg').read_bytes() == (ROOT/'docs/share.jpg').read_bytes()
     with Image.open(folder/'media/share.jpg') as card:
         assert card.size==(1200,630)
@@ -199,6 +214,15 @@ def check_assets(folder, cache, build):
         for field in ('id','frames','action'):
             assert clip[field]==row[field], (key,field)
         assert 0<=clip['still']<row['frames'] and clip['cue'] and clip['name'], key
+        tracks=[(clip['ground'],clip['frames'])]
+        if key=='arrow':
+            tracks.append((clip['spinGround'],48))
+        for track, count in tracks:
+            assert len(track)==count
+            for spots in track:
+                assert len(spots)==9
+                for x,y,a in zip(spots[0::3],spots[1::3],spots[2::3]):
+                    assert 0<=x<=1000 and 900<y<=1000 and 0<=a<=100, (key,spots)
         if row in REACTIONS:
             assert clip['group']=='跟随'
         else:
@@ -217,7 +241,7 @@ def check_assets(folder, cache, build):
         sheet((origin/'cover.webp').read_bytes(),448,1,cols=1)
         for clip in clips:
             key,n = clip['id'], clip['frames']
-            size = 448 if key=='arrow' else 384 if key in BIG else 288
+            size = 448 if key=='arrow' else 384 if key in BIG else 352 if key in DETAIL else 288
             source = cache/outfit/('reactions' if clip['group']=='跟随' else 'finished')/key if cache else None
             frames += check_sheet(origin/(key+'.webp'),size,n,source)
             if key in SMALL:

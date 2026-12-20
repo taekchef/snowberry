@@ -24,9 +24,31 @@ function tapAt(last, x, y, touch, count = 1) {
   return {id: ['joy', 'shy', 'dance'][count - 1], x, y, time, touch, count};
 }
 
-// Share image loads across canvases. A 448 px idle sheet alone can occupy
-// nearly 50 MiB when decoded. Bound memory by pixels as well as sheet count.
-function imageFor(src, secondary = false) {
+// The enlarged idle loop alone costs nearly 50 MiB decoded. In the shared
+// 24 MP cache give recent <=128 px clips first claim on 6 MP, enough for
+// the eight-way warmup plus a few context gestures. A big mirror upgrade
+// must not displace the very next step, landing or reversal at the pointer.
+function trimSheets() {
+  let pixels = 24 * 1024 * 1024, small = 6 * 1024 * 1024, slots = 24;
+  const regular = [];
+  for (const [key, item] of [...sheets].reverse()) {
+    if (!item.pixels) continue;
+    if (slots === 24 || (item.compact && item.pixels <= small && slots > 6)) {
+      if (item.compact) small -= item.pixels;
+      pixels -= item.pixels;
+      slots--;
+    } else regular.push([key, item]);
+  }
+  for (const [key, item] of regular) {
+    if (!slots || item.pixels > pixels) sheets.delete(key);
+    else {
+      pixels -= item.pixels;
+      slots--;
+    }
+  }
+}
+
+function imageFor(src, secondary = false, cols = 8) {
   const cached = sheets.get(src);
   if (cached) {
     sheets.delete(src);
@@ -43,16 +65,8 @@ function imageFor(src, secondary = false) {
       // decode() for a valid, already available image, so retain onload.
       if (image.decode) await image.decode().catch(() => {});
       entry.pixels = image.naturalWidth * image.naturalHeight;
-      let pixels = 0, count = 0;
-      for (const [key, item] of [...sheets].reverse()) {
-        if (!item.pixels) continue;
-        if (count >= 12 || (count && pixels + item.pixels > 24 * 1024 * 1024)) {
-          sheets.delete(key);
-          continue;
-        }
-        pixels += item.pixels;
-        count++;
-      }
+      entry.compact = image.naturalWidth <= cols * 128;
+      trimSheets();
       resolve(image);
     };
     image.onerror = () => {
@@ -73,7 +87,7 @@ async function readSheet(source, outfit, id, base) {
       (still != null && !Number.isInteger(still))) {
     throw new Error('Invalid sprite descriptor for ' + id);
   }
-  const image = await imageFor(src, !!base);
+  const image = await imageFor(src, !!base, cols);
   const side = image.naturalWidth / cols;
   if (!side || !Number.isInteger(side) || image.naturalHeight < Math.ceil(frames / cols) * side) {
     throw new Error('Unexpected sprite dimensions for ' + id);
@@ -99,7 +113,7 @@ function paint(ctx, sheet, frame, right) {
 // A separate 360° render lets the visitor actually turn the model. A horizontal
 // drag has priority over a tap, but never consumes vertical page scrolling.
 export function turntable(button, canvas, spinButton, {
-  source, outfit, available, animated, onChange, onError,
+  source, outfit, available, animated, onChange, onFrame, onError,
 }) {
   const context=canvas.getContext('2d');
   let pointer, sequence, spinning, hideTimer, suppressUntil=0;
@@ -124,7 +138,9 @@ export function turntable(button, canvas, spinButton, {
     const sheet=sequence?.sheet;
     if(!sheet)return;
     const step=Math.round(turns*sheet.frames);
-    paint(context,sheet,(step%sheet.frames+sheet.frames)%sheet.frames,false);
+    const frame=(step%sheet.frames+sheet.frames)%sheet.frames;
+    paint(context,sheet,frame,false);
+    onFrame?.(frame);
     if(!visible){
       visible=true;
       button.classList.add('turning');
@@ -256,6 +272,14 @@ function anchor() {
   };
 }
 
+// Offsets from the real hotspot, also used by the desktop-size sample.
+// The arrow extends 21 px to the right. A larger transparent canvas already
+// gives the shoulder some space. On touch leave room for a fingertip.
+export function followerOffsets(edge, gap, hanging, touch = false) {
+  const side=gap+Math.max(0,21-edge*.20);
+  return {side, crown:-edge/2, drop:gap+(touch?26:hanging?21:9)};
+}
+
 // Apply inertia only to the mascot. Keep its entire canvas clear of the
 // hotspot, including halfway through a flip near the lower screen edge.
 function followerPosition() {
@@ -264,10 +288,9 @@ function followerPosition() {
   const ease=t=>{t=clamp(t,0,1);return t*t*(3-2*t);};
   return (x,y,edge,gap,hanging,touch,dt,jump) => {
     const maxX=Math.max(0,window.innerWidth-edge), maxY=Math.max(0,window.innerHeight-edge);
-    // At 32 px the arrow extends 21 px to the right of its hotspot.
-    const side=anchorX(x,edge,window.innerWidth,gap+Math.max(0,21-edge*.20));
-    const center=clamp(x-edge/2,0,maxX);
-    const drop=gap+(touch?26:hanging?21:9);
+    const {side:reach,crown,drop}=followerOffsets(edge,gap,hanging,touch);
+    const side=anchorX(x,edge,window.innerWidth,reach);
+    const center=clamp(x+crown,0,maxX);
     const ty=anchorY(y,edge,window.innerHeight,drop,touch,hanging?edge*.48:0);
     let top=clamp(springY(ty,dt,jump),0,maxY);
     let left=clamp(springX(hanging?center:side,dt,jump),0,maxX);
@@ -546,7 +569,7 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
 export function createMascot(canvas, {
   source, outfit = 'berry', follow, interaction, autoIdle = true, initial = 'arrow',
   touch = false, exclude = [], mirror, tuning = {}, onHide = () => {},
-  enabled, onChange = () => {}, onError = () => {},
+  enabled, onChange = () => {}, onFrame, onError = () => {},
 } = {}) {
   const ctx = canvas.getContext('2d');
   const large = follow && mirror?.canvas && mirror.canvas !== canvas
@@ -559,12 +582,12 @@ export function createMascot(canvas, {
   const excluded = new Set(exclude);
   excluded.delete('arrow');
   let previous, playing, request, manual, pointer, observer, frameRequest, hinted;
-  let shown = true, dead = false, index = 0, phase = 0, firstPaint = 0, stamp;
-  let paused = enabled === false;
+  let shown = true, mirrorVisible = true, dead = false, index = 0, phase = 0, firstPaint = 0, stamp;
+  let paused = enabled === false, speed = 1;
   enabled ??= !reduced.matches;
 
   function draw(upgrade = false) {
-    if (!playing || (pointer && (!pointer.active || request !== playing))) return;
+    if (!playing || playing.outfit !== outfit || (pointer && (!pointer.active || request !== playing))) return;
     const {sheet, id} = playing;
     let frame = Math.min(sheet.frames - 1, Math.floor(phase * sheet.frames / sheet.duration));
     const right = mirrored.has(id) && pointer?.right;
@@ -576,21 +599,26 @@ export function createMascot(canvas, {
     const key = frame * 2 + (right ? 1 : 0);
     if (stamp === key && !upgrade) return;
     if (stamp !== key) paint(ctx, sheet, frame, right);
-    if (large) paint(large, playing.detail || sheet, frame, right);
+    if (large && mirrorVisible) paint(large, playing.detail || sheet, frame, right);
     if (pointer && canvas.style.visibility !== 'visible') canvas.style.visibility = 'visible';
     if (large && large.canvas.style.visibility !== 'visible') large.canvas.style.visibility = 'visible';
+    if (stamp !== key) onFrame?.(frame, sheet.frames, id, !!right);
     stamp = key;
   }
 
   // The small sheet owns the clock. Upgrade only the enlarged image, in place,
   // after its matching low-resolution frame has already been presented.
   async function sharpen(take) {
-    if (!mirror.source || mirror.source === source || navigator.connection?.saveData) return;
+    if (!mirrorVisible || take.upgrading || take.detail || !mirror.source ||
+        mirror.source === source || navigator.connection?.saveData) return;
+    take.upgrading = true;
     let detail;
     try {
       detail = await readSheet(mirror.source, take.outfit, take.id, take.sheet);
     } catch {
       return; // The enlarged view can keep playing from the original sheet.
+    } finally {
+      take.upgrading = false;
     }
     if (request !== take || detail === take.sheet || detail.frames !== take.sheet.frames) return;
     take.detail = detail;
@@ -613,7 +641,9 @@ export function createMascot(canvas, {
       // Walk and run use the same footfall cycle at different clip lengths.
       const related = playing?.id === id || (stride(playing?.id) && stride(id));
       next.firstRight = pointer?.right;
-      if (related && !restart && playing.gesture === gesture) {
+      if (next.frame != null) {
+        phase = Math.min(sheet.frames-1,next.frame) * sheet.duration / sheet.frames;
+      } else if (related && !restart && playing.gesture === gesture) {
         phase = phase / playing.sheet.duration * sheet.duration;
         if (id==='tug') next.firstRight=playing.firstRight;
       } else if (manual && !enabled) {
@@ -647,7 +677,7 @@ export function createMascot(canvas, {
     // A cold decode can take longer than one tick. Do not spend the first
     // beats of a new gesture while its sheet is still being prepared.
     const tempo = pointer && !manual && stride(playing?.id) ? pointer.pace : 1;
-    phase += Math.min(delta, now - firstPaint) * tempo;
+    phase += Math.min(delta, now - firstPaint) * tempo * speed;
     if (playing && phase >= playing.sheet.duration) {
       phase %= playing.sheet.duration;
       if (request === playing) {
@@ -710,6 +740,19 @@ export function createMascot(canvas, {
       if (large) large.canvas.style.visibility = 'hidden';
       onHide();
     }, tuning);
+    if (large && 'IntersectionObserver' in window) {
+      // Keep the small canvas and its clock running below the fold. On
+      // re-entry show this exact frame, even if its large sheet is still cold.
+      observer = new IntersectionObserver(([entry]) => {
+        const wasVisible = mirrorVisible;
+        mirrorVisible = entry.isIntersecting;
+        if (dead || wasVisible || !mirrorVisible || !pointer.active ||
+            !playing || request !== playing) return;
+        draw(true);
+        sharpen(playing);
+      });
+      observer.observe(large.canvas);
+    }
   } else {
     if ('IntersectionObserver' in window) {
       observer = new IntersectionObserver(([entry]) => {
@@ -743,6 +786,21 @@ export function createMascot(canvas, {
     get current() { return playing?.id ?? null; },
     get enabled() { return enabled; },
     enable, play,
+    setRate(rate) {
+      if (!pointer && Number.isFinite(rate)) speed = clamp(rate, .25, 2);
+    },
+    seek(frame) {
+      // Pause the stationary preview. While decoding, attach a seek to the
+      // matching request only so rapid outfit/clip switches cannot replay it.
+      if (pointer || !request || dead || !Number.isInteger(frame)) return;
+      enable(false);
+      request.frame = Math.max(0,frame);
+      if (request === playing) {
+        const {duration,frames} = playing.sheet;
+        phase = Math.min(frames-1,request.frame) * duration / frames;
+        draw();
+      }
+    },
     idle() {
       manual = null;
       index = 0;
@@ -753,7 +811,13 @@ export function createMascot(canvas, {
       outfit = next;
       hinted = null;
       failures.clear();
-      if (!pointer || pointer.active) select(request?.id ?? 'arrow');
+      if (!pointer || pointer.active) {
+        const pending=request!==playing ? request?.frame : null;
+        select(request?.id ?? 'arrow');
+        // A seek issued before the old outfit decoded has no playing phase
+        // to inherit. Carry that seek across to the same clip on the new sheet.
+        if (pending!=null && request) request.frame=pending;
+      }
     },
     warm(ids) {
       return Promise.all(ids.map(id => readSheet(source, outfit, id).then(() => true,

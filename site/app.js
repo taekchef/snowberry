@@ -1,4 +1,4 @@
-import {createMascot, turntable} from './motion.js';
+import {createMascot, turntable, followerOffsets} from './motion.js';
 import clips from './media/actions.js';
 
 const $ = id => document.getElementById(id);
@@ -8,7 +8,7 @@ const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const touch = matchMedia('(hover: none) and (pointer: coarse)');
 const byId = Object.fromEntries(clips.map((clip, i) => [clip.id, {...clip,index:i}]));
 const repo = 'https://github.com/taekchef/snowberry';
-const dl = 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.0.0/';
+const dl = 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/';
 const data = {
   Windows: {
     extension:'zip',
@@ -36,46 +36,70 @@ const data = {
   },
 };
 const platform = navigator.userAgentData?.platform || navigator.platform || '';
-let os = /Mac|iPhone|iPad/i.test(platform) ? 'macOS'
-  : /Linux/i.test(platform) && !/Android/i.test(navigator.userAgent) ? 'Linux' : 'Windows';
 const deepLink=new URLSearchParams(globalThis.location?.search || '');
+const platformLink=Object.keys(data).find(name=>name.toLowerCase()===deepLink.get('os')?.toLowerCase());
+let os = platformLink || (/Mac|iPhone|iPad/i.test(platform) ? 'macOS'
+  : /Linux/i.test(platform) && !/Android/i.test(navigator.userAgent) ? 'Linux' : 'Windows');
+// A follower action has no native pointer field on the homepage. Retain the
+// last workshop pixel size without changing the separate follow canvas size.
+const makerEdge=['32','48','64','96'].includes(deepLink.get('px'))?Number(deepLink.get('px')):0;
 let outfit = deepLink.get('outfit')==='daisy'?'daisy':'berry';
 let animated = !reduce.matches;
 let following = false, turning = false;
-let dialogClip, current, subset, preview, activePreview;
+let player, current, subset;
 let edge=0, hitTimer;
 const defaults = {size:64,gap:8,threshold:1};
 const tuning = {...defaults};
-let fitting = null;
 let detailsPlaying = animated;
-let toastId;
+let rate = readRate(deepLink.get('rate')), noticeTimer;
+const lastChoice = {follow:'run',cursor:'arrow'};
+const heldPoses = new Map();
+function readRate(value) {
+  return ['0.25','0.5','1','1.5','2'].includes(value) ? Number(value) : 1;
+}
 const icon = id => '<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>';
 const src = (look,id) => ({...byId[id],src:'media/'+look+'/'+id+'.webp'});
 const smallClips = new Set(['arrow','context','grab','grabbing','person','text','link','help',...clips.filter(c=>c.group==='跟随').map(c=>c.id)]);
 const petSrc = (look,id) => smallClips.has(id)
   ? {...byId[id],src:'media/'+look+'/'+id+'-pet.webp'} : src(look,id);
-function thumb(id) {
+function thumbPosition(id) {
   const i=byId[id].index;
-  return '<span aria-hidden="true" class="thumb" style="background-position:'+
-         (i%8)*100/7+'% '+Math.floor(i/8)*20+'%"></span>';
+  return (i%8)*100/7+'% '+Math.floor(i/8)*20+'%';
 }
-function message(str,delay=3300){
-  clearTimeout(toastId);
-  $('toast').textContent = str;
-  $('toast').hidden = false;
-  toastId = setTimeout(() => { $('toast').hidden = true; },delay);
+function thumb(id) {
+  return '<span aria-hidden="true" class="thumb" style="background-position:'+thumbPosition(id)+'"></span>';
 }
 function fail(){
-  message('动作没有加载成功，请检查网络后再试。');
+  $('note').textContent='动作没能加载，请检查网络后重试。';
+  clearTimeout(noticeTimer);
+  noticeTimer=setTimeout(()=>{ $('note').textContent=''; },6500);
 }
+
 // Stationary actions use the same context as the cursor drawn by the browser.
 for(const el of all('header a,footer a,[data-download],[data-platform]')) el.dataset.snowberry='link';
 for(const el of all('[data-install]')) el.dataset.snowberry='help';
 for(const [key,css] of [['arrow','--berry-cursor'],['link','--berry-link'],['text','--berry-text']]){
   root.style.setProperty(css,'url("media/tools/'+key+'.png") '+byId[key].hotspot.join(' ')+', pointer');
 }
+// Position translucent spots under her hips and feet. The floor is separate
+// from the image so an exported pointer always stays fully transparent.
+function projectFloor(floor,spots,flip=false){
+  if(!spots)return;
+  for (let i=0;i<3;i++){
+    const spot=floor.children[i], offset=3*i;
+    spot.setAttribute('cx',String(flip ? 1000-spots[offset] : spots[offset]));
+    spot.setAttribute('cy',String(spots[offset+1]));
+    spot.setAttribute('opacity',String(spots[offset+2]/100));
+  }
+}
+const floor=$('floor');
+let restingFloor;
 const hero = createMascot($('mascot'),{
-  source:src, autoIdle:true,
+  source:src, outfit, autoIdle:true,
+  onFrame:(frame,_,id)=>{
+    restingFloor=byId[id].ground?.[frame];
+    if (!turning && !$('pet').classList.contains('mirroring')) projectFloor(floor,restingFloor);
+  },
   onChange:()=> $('pet').classList.add('ready'),
   onError:fail,
 });
@@ -89,11 +113,13 @@ const prompts = {
 };
 function restHint(){
   $('pet').classList.remove('mirroring');
+  projectFloor(floor,restingFloor);
   hint.textContent = following ? (touch.matches?'摸摸我':'动一动') : '点点我';
 }
 const pet = createMascot($('follower'),{
-  source:petSrc, follow:document, enabled:false, touch:true, tuning,
+  source:petSrc, outfit, follow:document, enabled:false, touch:true, tuning,
   mirror:{canvas:$('mirror'),source:src},
+  onFrame:(frame,_,id,flip)=>projectFloor(floor,byId[id].ground?.[frame],flip),
   onChange:id=>{
     if(!following || $('follower').style.visibility!=='visible')return;
     $('pet').classList.add('mirroring');
@@ -105,10 +131,12 @@ const pet = createMascot($('follower'),{
 const turn=turntable($('pet'),$('turntable'),$('rotate'),{
   source:look=>({src:'media/'+look+'/spin.webp',frames:48}),
   outfit:()=>outfit,
-  available:()=>!following && !document.querySelector('dialog[open]'),
+  available:()=>!following,
   animated:()=>animated,
+  onFrame:frame=>projectFloor(floor,byId.arrow.spinGround?.[frame]),
   onChange:show=>{
     turning=show;
+    if(!show) projectFloor(floor,restingFloor);
     $('rotate').setAttribute('aria-pressed',String(show));
     hint.textContent=show?'转一转':'点点我';
     coordinate();
@@ -122,16 +150,22 @@ function playback(){
   root.classList.toggle('paused',!animated);
 }
 function coordinate() {
-  const dialogOpen = !!document.querySelector('dialog[open]');
-  hero.enable(animated && !following && !turning && !dialogOpen);
-  pet.enable(animated && following && !dialogOpen);
+  hero.enable(animated && !following && !turning);
+  pet.enable(animated && following);
   playback();
+}
+function warmFollower() {
+  if (following && !navigator.connection?.saveData) {
+    pet.warm(['arrow','walk','run','brake','joy','tug','land','rise','dive','climb','glide']);
+  }
 }
 function follow(flag) {
   turn.stop();
   following = flag;
   if (flag) animated=true;
   root.classList.toggle('following',flag);
+  $('fit-try').setAttribute('aria-pressed',String(flag));
+  $('fit-try').textContent=flag?'结束跟随':'试试跟随';
   $('try').setAttribute('aria-pressed',String(flag));
   $('try').querySelector('span').textContent=flag?'结束跟随':'试试跟随';
   $('pet').setAttribute('aria-label', flag?'跟随试用区，可移动或点击':'摸摸雪美，单击送心、双击害羞、三击跳舞。左右拖动或按方向键转身');
@@ -140,11 +174,11 @@ function follow(flag) {
   restHint();
   coordinate();
   if (flag){
-    if (!navigator.connection?.saveData) pet.warm(['arrow','walk','run','brake','joy','tug','land','rise','dive','climb','glide']);
-    message(touch.matches?'在舞台上斜着滑、轻点，或按住拖一拖。':'斜着移、按住拖动，松开看她落地。按 Esc 结束跟随。',4100);
+    warmFollower();
+    $('tune').nextElementSibling.textContent=touch.matches?'在舞台上滑动':'拖动后松手 · Esc 退出';
   } else {
-    $('toast').hidden=true;
     hero.idle();
+    if (deepLink.has('follow')) remember();
   }
 }
 $('try').addEventListener('click',()=>follow(!following));
@@ -158,11 +192,11 @@ reduce.addEventListener('change',()=>{
   turn.stop();
   animated=!reduce.matches;
   if (!animated && following) follow(false);
-  if (dialogClip) playDetail(animated);
+  playDetail(animated);
   coordinate();
 });
 document.addEventListener('keydown',event=>{
-  if(event.key==='Escape' && following && !document.querySelector('dialog[open]'))follow(false);
+  if(event.key==='Escape' && following)follow(false);
 });
 let tapped = 0, taps=0;
 $('pet').addEventListener('click',e=>{
@@ -177,6 +211,42 @@ $('hello').addEventListener('click',()=>{
   turn.stop();
   hero.play('joy');
 });
+
+// Use only the live, validated settings. A gallery or studio link may keep
+// the fit without turning on a follower on the recipient's device.
+function includeFit(params){
+  for (const [key,value] of Object.entries(tuning)){
+    if (value!==defaults[key] || params.get('follow')==='1') params.set(key,String(value));
+    else params.delete(key);
+  }
+}
+// Keep an action bookmarkable under both the repository subpath and a
+// standalone host. Editing never puts a local file name on the clipboard.
+function remember(action=false, downloads=false) {
+  const here=globalThis.location;
+  if (!here?.href || !/^https?:$/.test(here.protocol) || !globalThis.history?.replaceState) return;
+  const url=new URL(here.href);
+  url.searchParams.set('outfit',outfit);
+  if (current && (action || url.searchParams.has('clip'))) url.searchParams.set('clip',current);
+  // A bookmark made after scrolling away from the downloads section must
+  // reopen the gallery. Keep the settings anchor only while it is visible.
+  if (action && (url.hash!=='#fit' || $('fit').hidden)) url.hash='#actions';
+  if (downloads) {
+    url.searchParams.set('os',os);
+    url.hash='#get';
+  }
+  if (current && byId[current].points && edge) url.searchParams.set('px',edge);
+  else url.searchParams.delete('px');
+  if (!detailsPlaying && url.searchParams.has('clip')) url.searchParams.set('frame',scrub.value);
+  else url.searchParams.delete('frame');
+  if (rate!==1) url.searchParams.set('rate',String(rate));
+  else url.searchParams.delete('rate');
+  if (!following) url.searchParams.delete('follow');
+  includeFit(url.searchParams);
+  if (current!==deepLink.get('clip')) url.searchParams.delete('tool');
+  try { history.replaceState(history.state,'',url.href); }
+  catch { /* An embedded preview may disallow updating the address. */ }
+}
 function switchLook(look) {
   turn.stop();
   outfit=look;
@@ -184,13 +254,20 @@ function switchLook(look) {
   root.style.setProperty('--thumbs','url("media/'+look+'/thumbs.webp")');
   $('pet').classList.remove('ready');
   $('pet').querySelector('img').src='media/'+look+'/cover.webp';
+  restingFloor=byId.arrow.ground[byId.arrow.still];
+  if (!$('pet').classList.contains('mirroring')) projectFloor(floor,restingFloor);
   for(const el of all('[data-outfit]')) el.setAttribute('aria-pressed',String(el.dataset.outfit===look));
   $('toggle-look').querySelector('img').src='media/'+(look==='berry'?'daisy-coat':'berry-hat')+'.svg';
   $('toggle-look').querySelector('span').textContent=look==='berry'?'换雏菊毛衣':'换草莓装';
+  $('toggle-look').setAttribute('aria-label',look==='berry'?'换雏菊毛衣':'换草莓装');
   hero.setOutfit(look);
   pet.setOutfit(look);
-  dialogClip?.setOutfit(look);
-  preview?.setOutfit(look);
+  warmFollower();
+  if (current && player) previewPending();
+  else if (current) present(Number(scrub.value)-1);
+  player?.setOutfit(look);
+  updateFit();
+  if (current) remember();
 }
 for(const el of all('[data-outfit]')) el.addEventListener('click',()=>{
   turn.stop();
@@ -198,23 +275,28 @@ for(const el of all('[data-outfit]')) el.addEventListener('click',()=>{
   else hero.play('arrow');
 });
 $('toggle-look').onclick=()=>switchLook(outfit==='berry'?'daisy':'berry');
-switchLook(outfit);
-playback();
-
-function modal(id){
-  turn.stop();
-  stopPeek();
-  $('toast').hidden=true;
-  $(id).showModal();
-  $(id).scrollTop=0;
-  coordinate();
+// Render the resting desktop geometry, including the transparent margins of
+// both canvases. During a long drag the crown sits directly below the tip.
+function positionPair(){
+  const {size,gap}=tuning;
+  const held=current==='tug' || current==='land';
+  const [hx,hy]=byId.arrow.hotspot;
+  const {side,crown,drop}=followerOffsets(size,gap,held);
+  const x=(held?crown:side)+hx, y=drop+hy;
+  const pair=fitting.parentElement;
+  pair.style.width=Math.max(32,x+size)-Math.min(0,x)+'px';
+  pair.style.height=Math.max(32,y+size)+'px';
+  pair.firstElementChild.style.left=Math.max(0,-x)+'px';
+  fitting.style.left=Math.max(0,x)+'px';
+  fitting.style.top=y+'px';
 }
 function updateFit() {
+  if (current) studioLink();
   $('fit-url').hidden=true;
   $('fit-share').querySelector('span').textContent='复制试用链接';
   root.style.setProperty('--pet-edge',tuning.size+'px');
-  root.style.setProperty('--pet-gap',tuning.gap+'px');
-  $('current-size').textContent=tuning.size+' px';
+  positionPair();
+  $('current-size').textContent=$('fit-size').textContent=tuning.size+' px';
   for(const key of Object.keys(defaults)) {
     for(const button of all('#fit [data-'+key+']')){
       button.setAttribute('aria-pressed',String(Number(button.dataset[key])===tuning[key]));
@@ -226,23 +308,29 @@ function updateFit() {
 for(const key of Object.keys(defaults)){
   for(const button of all('#fit [data-'+key+']')){
     if (deepLink.get(key)===button.dataset[key]) tuning[key]=Number(button.dataset[key]);
-    button.onclick=()=>{tuning[key]=Number(button.dataset[key]);updateFit();};
+    button.onclick=()=>{tuning[key]=Number(button.dataset[key]);updateFit();remember();};
   }
 }
-$('tune').onclick=()=>{
-  updateFit();
-  modal('fit');
-  fitting=createMascot($('fit-pet'),{source:petSrc,outfit,autoIdle:false,enabled:animated,initial:'arrow',onError:fail});
-  fitting.play('arrow',{loop:true});
+$('fit-try').onclick=()=>{
+  follow(!following);
+  if (following && touch.matches) $('hero').scrollIntoView({block:'center'});
 };
-$('fit-reset').onclick=()=>{Object.assign(tuning,defaults);updateFit();};
-$('fit-done').onclick=()=>$('fit').close();
+$('tune').onclick=()=>{
+  if (byId[current].group!=='跟随') choose(lastChoice.follow);
+};
+window.addEventListener('hashchange',()=>{
+  if (location.hash==='#fit' && $('fit').hidden) {
+    choose(lastChoice.follow);
+    $('fit').scrollIntoView({block:'start'});
+  }
+});
+$('fit-reset').onclick=()=>{Object.assign(tuning,defaults);updateFit();remember();};
 function trialLink(){
   // Never copy a local file path, an incoming query string or a fragment.
   const here=globalThis.location;
   const publicImage=document.querySelector('meta[property="og:image"]').getAttribute('content');
-  const url=here?.protocol==='https:' ? new URL(here.origin) : new URL('/',publicImage);
-  if (here?.protocol==='https:') url.pathname=here.pathname;
+  const url=here?.protocol==='https:' && here.href
+    ? new URL('./',here.href) : new URL('../',publicImage);
   url.searchParams.set('follow','1');
   url.searchParams.set('outfit',outfit);
   for (const key of Object.keys(defaults)) url.searchParams.set(key,String(tuning[key]));
@@ -255,7 +343,7 @@ $('fit-share').onclick=async()=>{
     await navigator.clipboard.writeText(link);
     copied=true;
   } catch { /* Some browsers block the clipboard for local files. */ }
-  if (!$('fit').open || trialLink()!==link)return;
+  if ($('fit').hidden || trialLink()!==link)return;
   const field=$('fit-url');
   field.hidden=copied;
   label.textContent=copied?'链接已复制':'手动复制链接';
@@ -265,7 +353,6 @@ $('fit-share').onclick=async()=>{
     field.select();
   }
 };
-updateFit();
 const recording=$('recording');
 const video=recording.querySelector('video');
 const reels={
@@ -283,136 +370,201 @@ for(const button of all('[data-video]')){
     video.setAttribute('width',w);
     video.setAttribute('height',h);
     video.setAttribute('aria-label',button.textContent+' 跟随演示');
+    video.setAttribute('poster','media/'+name+'.jpg');
     video.setAttribute('src','media/'+name+'.mp4');
     $('video-caption').textContent=caption;
-    if(animated && recording.open && $('get').open)video.play().catch(()=>{});
-    video.scrollIntoView({block:'nearest'});
+    if(animated)video.play().catch(()=>{});
   };
 }
-recording.addEventListener('toggle',()=>{
-  if(recording.open && $('get').open){
-    if(animated)video.play().catch(()=>{});
-    recording.scrollIntoView({block:'nearest'});
-  } else video.pause();
-});
-for(const dlg of all('dialog')) {
-  dlg.querySelector('[data-close]').onclick=()=>dlg.close();
-  dlg.addEventListener('click',e=>{
-    if(e.target!==dlg)return;
-    const {left,top,right,bottom}=dlg.getBoundingClientRect();
-    if(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom)dlg.close();
-  });
-  dlg.addEventListener('close',()=>{
-    if(dlg===$('album')){
-      dialogClip?.destroy();
-      dialogClip=null;
-    } else if(dlg===$('fit')){
-      fitting?.destroy();
-      fitting=null;
-    } else {
-      video.pause();
-      recording.open=false;
-    }
-    coordinate();
-  });
+if (typeof IntersectionObserver!=='undefined') {
+  const videos=new IntersectionObserver(([entry])=>{ if (!entry.isIntersecting) video.pause(); });
+  videos.observe(video);
 }
-function download(name,guide=false) {
-  os=name;
-  for(const b of all('[data-os]'))b.setAttribute('aria-pressed',String(b.dataset.os===name));
-  const {extension,pet:petAbout,cursor,first,second,guide:how}=data[name];
-  $('choices').innerHTML=[['Companion-','桌面跟随版',petAbout,'run'],['','系统指针包',cursor,'arrow']].map(
-    ([part,label,about,id])=>'<a class="choice" href="'+dl+'Snowberry-'+part+name+'.'+extension+
-    '" aria-label="下载 '+name+' '+label+'"><span class="art">'+thumb(id)+'</span><span><b>'+label+
-    '</b><small>'+about+'</small></span><span class="dlicon">'+icon('download')+'</span></a>').join('');
-  $('steps').innerHTML='<p><b>跟随版</b>　'+first+'</p><p><b>指针包</b>　'+second+
-    ' <a href="'+repo+'/blob/main/'+how+'" target="_blank" rel="noopener">详细说明</a></p>';
-  $('guide').open=guide;
-  if (!$('get').open) modal('get');
-  $('get').scrollTop=0;
-}
-for(const b of all('[data-platform]'))b.onclick=()=>download(b.dataset.platform);
-for(const b of all('[data-os]')) b.onclick=()=>download(b.dataset.os,$('guide').open);
-for(const b of all('[data-install]'))b.onclick=()=>download(os,true);
-for(const b of all('[data-download]'))b.onclick=()=>download(os);
+document.addEventListener('visibilitychange',()=>{ if (document.hidden) video.pause(); });
 
-function choose(id) {
+function download(name) {
+  os=name;
+  if (current) studioLink();
+  for (const b of all('[data-os]')) b.setAttribute('aria-pressed',String(b.dataset.os===name));
+  const {extension,pet:about,cursor,first,second,guide}=data[name];
+  $('install-doc').href=repo+'/blob/main/'+guide;
+  $('choices').innerHTML=[['Companion-','桌面跟随版',about,'run',first],['','系统指针包',cursor,'arrow',second]].map(
+    ([part,label,blurb,id,steps])=>'<article class="choice"><div class="art">'+thumb(id)+'</div>'+
+    '<h3>'+label+'</h3><p class="blurb">'+blurb+'</p>'+
+    '<a class="fetch" href="'+dl+'Snowberry-'+part+name+'.'+extension+
+    '" aria-label="下载 '+name+' '+label+'">'+icon('download')+'下载</a>'+
+    '<p class="steps">'+steps+'</p></article>').join('');
+}
+for (const b of all('[data-platform]')) b.onclick=e=>{
+  // Keep real links for copy, long press and opening on another device.
+  if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  download(b.dataset.platform);
+  remember(false,true);
+  $('get').scrollIntoView({block:'start'});
+  $('get').querySelector('[aria-pressed=true]').focus({preventScroll:true});
+};
+for (const b of all('[data-os]')) b.onclick=()=>{
+  download(b.dataset.os);
+  remember(false,true);
+};
+
+function studioLink(){
+  const params=new URLSearchParams({outfit,clip:current||'arrow',os});
+  const pixels=byId[current]?.points ? edge : (edge||makerEdge);
+  if (pixels) params.set('px',pixels);
+  if (!detailsPlaying && current) params.set('frame',scrub.value);
+  if (rate!==1) params.set('rate',rate);
+  includeFit(params);
+  // Bring a previously inspected angle and export settings back to the
+  // workshop. The workshop validates these against its own control values.
+  for (const key of ['yaw','pitch','zoom','figure','glyph','fps','mac','pt']){
+    const value=deepLink.get(key);
+    if (value && /^-?\d{1,3}(?:\.\d{1,8})?$/.test(value)) params.set(key,value);
+  }
+  const tool=deepLink.get('tool');
+  if (current===deepLink.get('clip') && byId[tool]?.points) params.set('tool',tool);
+  const paper=deepLink.get('paper');
+  if (['peach','night','milk'].includes(paper)) params.set('paper',paper);
+  const url='studio.html?'+params;
+  $('atelier').href=url;
+  $('custom').href=url+'#maker';
+}
+
+// The gallery and its settings share a single stage. Selecting a new
+// category keeps the last action and the cursor's actual pixel size.
+const field=$('field'), sample=$('sample'), scrub=$('scrub');
+const detail=$('detail'), fitting=$('fit-pet');
+const pad=n=>String(n).padStart(2,'0');
+function frameLabel(frame,count,id) {
+  if (current!==id) return;
+  scrub.value=String(frame+1);
+  scrub.setAttribute('aria-valuetext','第 '+(frame+1)+' 帧，共 '+count+' 帧');
+  $('count').textContent=pad(frame+1)+' / '+pad(count);
+  if (field.hidden) projectFloor($('gallery-floor'),byId[id].ground?.[frame]);
+  if (!detailsPlaying) studioLink();
+  if (byId[id].group==='跟随') {
+    const ctx=fitting.getContext('2d');
+    ctx.clearRect(0,0,fitting.width,fitting.height);
+    ctx.drawImage(detail,0,0,fitting.width,fitting.height);
+  }
+}
+function choose(id, keepAddress=false, startFrame=null) {
+  // A paused comparison can go back and forth between the two categories
+  // and individual clips. Restore the inspected pose until playback resumes.
+  if (current && !detailsPlaying) {
+    heldPoses.set(current, Number(scrub.value)-1);
+    startFrame ??= heldPoses.get(id) ?? null;
+  }
   const item=byId[id];
   const reaction=item.group==='跟随';
   const key=reaction?'follow':'cursor';
-  if (!current || (byId[current].group==='跟随') !== reaction || !$('list').childElementCount){
-    subset = clips.filter(clip=>(clip.group==='跟随')===reaction).map(clip=>clip.id);
-    const cell=(k)=>'<button class="tile" type="button" data-id="'+k+'" aria-pressed="false"><span class="tile-art">'+
+  if (!subset?.includes(id)) {
+    subset=clips.filter(c=>(c.group==='跟随')===reaction).map(c=>c.id);
+    $('list').innerHTML=subset.map(k=>
+      '<button class="tile" type="button" data-id="'+k+'"><span class="tile-art">'+
       (reaction?thumb(k):'<img width="42" height="42" alt="" src="media/tools/'+k+'.svg">')+
-      '</span><span>'+byId[k].name+'</span></button>';
-    $('list').innerHTML=subset.map(cell).join('');
-    $('list').scrollTop=0;
-    for(const el of all('[data-tab]'))el.setAttribute('aria-pressed',String(el.dataset.tab===key));
+      '</span><span>'+byId[k].name+'</span></button>').join('');
+    for (const el of all('[data-tab]')) el.setAttribute('aria-pressed',String(el.dataset.tab===key));
   }
-  current=id;
+  current=lastChoice[key]=id;
   studioLink();
   for (const el of all('.tile')) {
     const active=el.dataset.id===id;
     el.setAttribute('aria-pressed',String(active));
-    if(active){
-      const rect=el.getBoundingClientRect();
-      const list=$('list').getBoundingClientRect();
-      if(rect.top<list.top || rect.bottom>list.bottom) $('list').scrollTop+=rect.top-list.top-2;
-    }
+    el.tabIndex=active?0:-1;
   }
   $('resolution').hidden=reaction;
+  $('fit').hidden=!reaction;
+  if(reaction) positionPair();
+  $('position').textContent=pad(subset.indexOf(id)+1)+' / '+subset.length;
   $('now').textContent=item.action;
-  present();
+  present(startFrame);
+  if (!keepAddress) remember(true);
 }
 
-function studioLink(){
-  const base='studio.html?outfit='+outfit;
-  $('atelier').href=base;
-  $('custom').href=base+'&clip='+(current||'arrow');
-}
-
-// The native tab uses the literal frames decoded from the Windows package.
-// Only the test surface hides the system cursor, after the first good paint.
-const sample=$('sample'), field=$('field');
+// Read literal pixels decoded from the Windows package. Hide the system
+// cursor inside the two-tone field only after the first successful paint.
 function centerSample(){
   sample.style.left=sample.style.top='50%';
   sample.style.transform='';
-}
-function present(){
-  const item=byId[current];
-  const cursor=item.group!=='跟随';
-  const px=cursor?edge:0;
-  dialogClip?.destroy();
-  field.classList.remove('loaded');
-  field.hidden=!px;
   $('hit').hidden=true;
+}
+// The thumbnail sheet is already used for the action buttons. Keep the
+// matching still in place until the first frame arrives, even on a cold link.
+// Never show an approximate image inside the actual-size hotspot tester.
+function previewPending(){
+  $('stage').setAttribute('aria-busy','true');
+  field.classList.remove('loaded');
+  $('hit').hidden=true;
+  if (!field.hidden) return;
+  const item=byId[current];
+  projectFloor($('gallery-floor'),item.ground[item.still]);
+  for (const canvas of [detail,fitting]){
+    canvas.getContext('2d').clearRect(0,0,canvas.width,canvas.height);
+    canvas.style.backgroundPosition=thumbPosition(current);
+    canvas.classList.add('thumb');
+  }
+}
+function previewReady(id){
+  if(id!==current)return;
+  $('stage').setAttribute('aria-busy','false');
+  if (!field.hidden) field.classList.add('loaded');
+  detail.classList.remove('thumb');
+  fitting.classList.remove('thumb');
+}
+function present(startFrame=null) {
+  const item=byId[current], cursor=item.group!=='跟随';
+  const px=cursor?edge:0;
+  // Set the representative frame before decoding, so copying the address
+  // of a newly selected, paused action reopens the exact pose on screen.
+  const oldFrame=startFrame ?? (player?.current===current?Number(scrub.value)-1:
+    detailsPlaying?null:item.still);
+  player?.destroy();
+  $('note').textContent='';
+  field.hidden=!px;
+  previewPending();
   $('tool').hidden=!cursor || !!px;
-  if(!$('tool').hidden)$('tool').src='media/tools/'+current+'.svg';
-  const frame=$('tool').parentElement;
-  frame.classList.toggle('combined',cursor);
-  frame.classList.toggle('native',!!px);
-  $('cue').textContent=px?'在双色区域移动指针，点一下看落点。':item.cue;
-  for(const b of all('[data-edge]'))b.setAttribute('aria-pressed',String(Number(b.dataset.edge)===px));
-  if(px){
+  if (!$('tool').hidden) $('tool').src='media/tools/'+current+'.svg';
+  $('stage').classList.toggle('combined',cursor);
+  $('stage').classList.toggle('native',!!px);
+  $('cue').textContent=px?'在双色背景上移动，点一下看实际落点。':item.cue;
+  for (const b of all('[data-edge]')) b.setAttribute('aria-pressed',String(Number(b.dataset.edge)===px));
+  if (px) {
     centerSample();
     sample.width=sample.height=px;
   }
+  scrub.max=String(item.frames);
+  scrub.value=String((oldFrame??0)+1);
+  $('count').textContent=pad(Number(scrub.value))+' / '+pad(item.frames);
   const render=px?(look,id)=>({...byId[id],src:'media/'+look+'/native/'+id+'-'+px+'.webp'}):src;
-  const target=px?sample:$('detail');
-  target.getContext('2d').clearRect(0,0,target.width,target.height);
-  dialogClip=createMascot(target,{outfit,source:render,initial:current,autoIdle:false,
-    enabled:detailsPlaying,
-    onChange:id=>{if(px && id===current)field.classList.add('loaded');},
+  const target=px?sample:detail;
+  player=createMascot(target,{outfit,source:render,initial:current,autoIdle:false,
+    enabled:detailsPlaying, onFrame:frameLabel,
+    onChange:previewReady,
     onError:()=>{
-      if(px){edge=0;present();}
+      if(px){edge=0;present();remember();}
+      else {
+        // Never substitute the idle clip under another action's name.
+        // Keep the still and preserve the chosen frame for a retry.
+        player.destroy();
+        player=null;
+        playDetail(false);
+        $('stage').setAttribute('aria-busy','false');
+      }
       fail();
     },
   });
-  dialogClip.play(current,{loop:true});
+  player.play(current,{loop:true});
+  player.setRate(rate);
+  if (oldFrame!=null) player.seek(oldFrame);
+  playDetail(detailsPlaying);
 }
-for(const b of all('[data-edge]')) b.onclick=()=>{
+for (const b of all('[data-edge]')) b.onclick=()=>{
   if(edge===Number(b.dataset.edge))return;
   edge=Number(b.dataset.edge);
   present();
+  remember(true);
 };
 function locate(e){
   if(!field.classList.contains('loaded') || field.hidden || !edge)return;
@@ -431,69 +583,115 @@ function locate(e){
   }
 }
 field.onpointermove=field.onpointerdown=locate;
-field.onpointerleave=field.onpointercancel=centerSample;
-function playDetail(on){
-  detailsPlaying=on;
-  dialogClip.enable(on);
-  $('toggle-clip').innerHTML=icon(on?'pause':'play')+'<span>'+(on?'暂停':'播放')+'</span>';
-}
-function album(id) {
-  modal('album');
-  edge=0;
-  detailsPlaying=animated;
-  current=null;
-  choose(id);
-  playDetail(animated);
-}
-function next(dir) {
-  const idx=subset.indexOf(current);
-  choose(subset[(idx+dir+subset.length)%subset.length]);
-}
-$('browse').onclick=()=>album('walk');
-$('toggle-clip').onclick=()=>playDetail(!detailsPlaying);
-$('list').onclick=e=>{
-  const b=e.target.closest('button');
-  if (b) choose(b.dataset.id);
+field.onpointercancel=centerSample;
+field.onpointerleave=e=>{
+  // Touch synthesizes pointerleave immediately after a tap. Retain the
+  // preview and its short flash so the landing point stays readable.
+  if (e.pointerType!=='touch') centerSample();
 };
+function playDetail(on) {
+  detailsPlaying=on;
+  if (on) heldPoses.clear();
+  if (on && !player && current) return present(Number(scrub.value)-1);
+  player?.enable(on);
+  $('toggle-clip').innerHTML=icon(on?'pause':'play');
+  $('toggle-clip').setAttribute('aria-label',on?'暂停动作':'播放动作');
+  studioLink();
+}
+scrub.oninput=()=>{
+  playDetail(false);
+  if (!player) return present(Number(scrub.value)-1);
+  player.seek(Number(scrub.value)-1);
+};
+scrub.onchange=()=>remember(true);
+function rateLabel(){
+  $('rate').textContent=rate+'×';
+  $('rate').setAttribute('aria-label','当前 '+rate+' 倍速，切换播放速度');
+}
+$('rate').onclick=()=>{
+  rate=rate===1 ? .5 : rate===.5 ? 1.5 : 1;
+  player?.setRate(rate);
+  rateLabel();
+  studioLink();
+  remember(true);
+};
+function next(dir) {
+  choose(subset[(subset.indexOf(current)+dir+subset.length)%subset.length]);
+}
 $('previous').onclick=()=>next(-1);
 $('next').onclick=()=>next(1);
-for(const b of all('[data-tab]')) b.onclick=()=>choose(b.dataset.tab==='follow'?'walk':'arrow');
-$('album').addEventListener('keydown',e=>{
-  if(e.key!=='ArrowRight' && e.key!=='ArrowLeft') return;
+// Allow a one-finger swipe through the enlarged pictures. Vertical scrolling,
+// pinching, the real-size hotspot field and live dragging own their gestures.
+const stage=$('stage');
+let swipe;
+stage.onpointerdown=e=>{
+  swipe=null;
+  if (e.pointerType!=='touch' || !e.isPrimary || following || !field.hidden ||
+      e.target.closest('button')) return;
+  swipe={x:e.clientX,y:e.clientY,id:e.pointerId,clip:current};
+};
+stage.onpointercancel=()=>{swipe=null;};
+stage.onpointerup=e=>{
+  const start=swipe;
+  swipe=null;
+  if (!start || start.id!==e.pointerId || start.clip!==current || following || !field.hidden) return;
+  const dx=e.clientX-start.x, dy=e.clientY-start.y;
+  if (Math.abs(dx)>=Math.max(38,stage.clientWidth*.13,Math.abs(dy)*1.65)) next(dx<0?1:-1);
+};
+$('toggle-clip').onclick=()=>{ playDetail(!detailsPlaying);remember(true); };
+$('list').onclick=e=>{
+  const b=e.target.closest('button');
+  if (b) {
+    choose(b.dataset.id);
+    // The preview stays visible on phones. On short screens bring just it
+    // back into view when the entire stage is above the current viewport.
+    if ($('stage').getBoundingClientRect().bottom<48) $('actions').scrollIntoView({block:'start'});
+  }
+};
+for (const b of all('[data-tab]')) b.onclick=()=>choose(lastChoice[b.dataset.tab]);
+$('list').addEventListener('keydown',e=>{
+  if (e.key==='Home') choose(subset[0]);
+  else if (e.key==='End') choose(subset.at(-1));
+  else if (e.key==='ArrowLeft' || e.key==='ArrowRight') next(e.key==='ArrowRight'?1:-1);
+  else if (e.key==='ArrowUp' || e.key==='ArrowDown') {
+    // Use the actual column, including an incomplete last row. Estimating
+    // a stride from button width also counts the gaps between grid cells.
+    const active=$('list').querySelector('[aria-pressed=true]');
+    const column=all('.tile').filter(el=>el.offsetLeft===active.offsetLeft);
+    const row=column.indexOf(active)+(e.key==='ArrowDown'?1:-1);
+    choose(column[(row+column.length)%column.length].dataset.id);
+  }
+  else return;
   e.preventDefault();
-  next(e.key==='ArrowRight'?1:-1);
-  if(document.activeElement?.classList.contains('tile'))$('list').querySelector('[aria-pressed=true]').focus();
+  const selected=$('list').querySelector('[aria-pressed=true]');
+  selected.focus({preventScroll:true});
+  selected.scrollIntoView({block:'nearest'});
 });
 
-function stopPeek(){
-  activePreview?.classList.remove('live');
-  activePreview=null;
-  preview?.destroy();
-  preview=null;
+// On a phone the preview sticks only while browsing the action tiles. Its
+// actual height also reserves the upper part of the screen for keyboard focus.
+if (typeof ResizeObserver!=='undefined') {
+  const syncHeight=new ResizeObserver(([entry])=>{
+    $('list').style.setProperty('--preview-height',(entry.target.offsetHeight+5)+'px');
+  });
+  syncHeight.observe(document.querySelector('.selected'));
 }
-for(const [id,title] of [['run','快步跑'],['tug','悬空踢腿'],['joy','送爱心'],['text','读图鉴'],['curious','追蝴蝶'],['nap','打瞌睡']]){
-  const b=document.createElement('button');
-  b.className='postcard';
-  b.setAttribute('aria-haspopup','dialog');
-  b.dataset.snowberry=id;
-  const tool=byId[id].group!=='跟随';
-  b.innerHTML='<span class="pose'+(tool?' paired':'')+'">'+thumb(id)+
-    '<canvas width="192" height="192" aria-hidden="true"></canvas>'+
-    (tool?'<img class="tool-sm" src="media/tools/'+id+'.svg" alt="">':'')+'</span><small>'+title+'</small>';
-  function peek(){
-    if(!animated||following||document.querySelector('dialog[open]')||activePreview===b)return;
-    stopPeek();
-    activePreview=b;
-    preview=createMascot(b.querySelector('canvas'),{outfit,source:petSrc,initial:id,autoIdle:false,enabled:animated,
-       onChange:()=>b.classList.add('live')});
-    preview.play(id,{loop:true});
-  }
-  b.onpointerenter=e=>{if(e.pointerType!=='touch')peek();};
-  b.onfocus=()=>{if(b.matches(':focus-visible'))peek();};
-  b.onblur=b.onpointerleave=()=>{if(activePreview===b)stopPeek();};
-  b.onclick=()=>album(id);
-  $('strip').appendChild(b);
-}
+
+switchLook(outfit);
+download(os);
+playback();
 const requestedClip=deepLink.get('clip');
-if(Object.hasOwn(byId,requestedClip))album(requestedClip);
-else if (deepLink.get('follow')==='1' && animated) follow(true);
+const wantsFit=globalThis.location?.hash==='#fit';
+const usableClip=Object.hasOwn(byId,requestedClip) && (!wantsFit || byId[requestedClip].group==='跟随');
+const firstClip=usableClip?requestedClip:lastChoice.follow;
+// Human-facing frame numbers start at 1, including links back from the studio.
+const frameNumber=Number(deepLink.get('frame'));
+const restore=usableClip && Number.isInteger(frameNumber) && frameNumber>=1 && frameNumber<=byId[firstClip].frames;
+if (restore) detailsPlaying=false;
+rateLabel();
+if (byId[firstClip].points) edge=makerEdge;
+choose(firstClip,!(wantsFit && requestedClip && !usableClip),restore?frameNumber-1:null);
+if (deepLink.get('follow')==='1' && animated) follow(true);
+else if (usableClip && !globalThis.location?.hash) {
+  $('actions').scrollIntoView({block:'start'});
+}

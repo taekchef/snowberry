@@ -209,7 +209,9 @@ RUN = r"""async ({counts, reduce}) => {
       [-1,0,'run'],[1,0,'run'],[0,1,'dive'],[0,-1,'rise'],
       [-1,-1,'climb'],[1,-1,'climb'],[-1,1,'glide'],[1,1,'glide']
     ]) {
-      const demo=make(pet,{...config,follow:zone,enabled:true,autoIdle:false});
+      let floor;
+      const demo=make(pet,{...config,follow:zone,enabled:true,autoIdle:false,
+        onFrame:(frame,count,clip,flip)=>floor={frame,count,clip,flip}});
       input('move',400,300); await tick(step);
       for(let i=1;i<=hz*.22;i++){
         input('move',400+x*i*990/hz,300+y*i*990/hz);
@@ -218,6 +220,8 @@ RUN = r"""async ({counts, reduce}) => {
       expect(demo,id);
       const [a,b]=pixels(pet);
       check(x>0 ? b>a : a>b,'wrong mirror on '+id+' at '+hz);
+      check(floor.clip===id && floor.count===counts[id] && floor.flip===(x>0) &&
+        floor.frame===Math.max(a,b)-20,'mirror and ground out of phase');
       await tick(110); expect(demo,x===0?'land':'brake');
       await tick(810); expect(demo,'arrow');
       demo.destroy();
@@ -289,6 +293,38 @@ RUN = r"""async ({counts, reduce}) => {
       async release() { release(); await flush(); },
     };
   }
+  // Switch clothes with the first requested take still decoding. The last
+  // selected frame belongs to that motion, not to the old wardrobe request.
+  const late = slow(93, 16), history = [];
+  const player = make(hero,{
+    ...config,enabled:false,autoIdle:false,
+    source:(look,id)=>look==='berry' && id==='link'
+      ? {...late,frames:counts[id]} : config.source(look,id),
+    onFrame:(i,n,id)=>history.push([id,i]),
+  });
+  player.play('link',{loop:true});
+  await late.ready();
+  player.seek(21);
+  player.seek(7);
+  player.setOutfit('daisy');
+  await tick(0);
+  await late.release();
+  expect(player, 'link');
+  check(history.at(-1).join()==='link,7' && pixels(hero)[0]===135, 'cold selection lost the chosen frame');
+  await tick(800);
+  check(!queue.size && !player.enabled && pixels(hero)[0]===135, 'scrub did not pause');
+  player.setRate(.5);
+  player.enable(true);
+  await tick(0); await tick(400);
+  check(pixels(hero)[0]===139, 'half speed did not preserve time');
+  player.setRate(1.5);
+  await tick(200);
+  check(pixels(hero)[0]===145, 'speed change reset phase');
+  player.seek(9999);
+  check(!queue.size && pixels(hero)[0]===128+counts.link-1,'seek past end of clip');
+  player.seek(-17);
+  check(pixels(hero)[0]===128,'seek before start of clip');
+  player.destroy();
   const small = {precision:slow(41, 16), 'zoom-in':slow(43, 16)};
   const hd = {
     arrow:slow(31), run:slow(48), daisy:slow(154),
@@ -357,6 +393,35 @@ RUN = r"""async ({counts, reduce}) => {
   input('move', 140); await tick(0); await hd.dance.ready();
   mirrored.destroy(); await hd.dance.release(); hidden(); pair(20);
   check(changes.slice(-2).join() === 'dance,hide', 'destroy revived the mirror');
+  // Scrolling to downloads should leave only the small pointer clock and
+  // should not decode a second, large atlas for every direction change.
+  const Observe = window.IntersectionObserver;
+  let visibility, disconnected = false;
+  window.IntersectionObserver = class {
+    constructor(callback) { visibility = shown => callback([{isIntersecting:shown}]); }
+    observe(node) { check(node === large,'observing the cursor instead of the stage'); }
+    disconnect() { disconnected = true; }
+  };
+  const upgrades = [], pending = slow(57);
+  const deferred = make(pet,{
+    ...config, follow:zone, enabled:true, autoIdle:false,
+    mirror:{canvas:large, source:(look,id)=>{
+      upgrades.push(id); return {...pending, frames:counts[id]};
+    }},
+  });
+  visibility(false);
+  input('move',235); await tick(0);
+  deferred.play('joy',{loop:true}); await tick(0); await tick(200);
+  check(pixels(pet)[0]===24 && !upgrades.length,'loaded a hidden mirror or stopped following');
+  visibility(true); pair(24);
+  await pending.ready();
+  visibility(false); await tick(100); visibility(true); pair(26);
+  await pending.release(); pair(26,63);
+  visibility(false); await tick(50); visibility(true); pair(27,64);
+  check(upgrades.join()==='joy','visibility duplicated the high resolution read');
+  deferred.destroy(); visibility(true); hidden();
+  check(disconnected, 'stage observer survived cleanup');
+  window.IntersectionObserver = Observe;
   HTMLImageElement.prototype.decode = originalDecode;
 
   for (const mode of ['absent', 'same', 'shared-url', 'save-data']) {

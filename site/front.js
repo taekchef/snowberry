@@ -18,7 +18,7 @@
     const side=image.naturalWidth/app.columns;
     if (!side || !Number.isInteger(side) || image.naturalHeight!==side*Math.ceil(clip.frames/app.columns))
       throw new Error('Incomplete pose sheet');
-    const record={draw(ctx,index,edge=240) {
+    const record={side, draw(ctx,index,edge=side) {
       const cell=index%clip.frames;
       ctx.clearRect(0,0,edge,edge);
       ctx.imageSmoothingQuality='high';

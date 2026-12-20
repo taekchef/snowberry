@@ -4,6 +4,9 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
 const root=path.resolve(process.argv[2]||'build/model');
+const home=process.argv[3];
+const gallery=home && JSON.parse(fs.readFileSync(path.join(home,'media','actions.js'),'utf8')
+  .replace(/^export default /,'').replace(/;\s*$/,''));
 const catalog=[...require('../art/states.json'),...require('../art/reactions.json')];
 global.document={createElement:()=>({remove(){}})};
 global.window={Snowberry:{scenes:{}}};
@@ -15,6 +18,8 @@ async function check(outfit) {
   app.scenes[outfit]=zlib.gzipSync(glb,{level:1}).toString('base64');
   const scene=await app.geometry.load(outfit);
   const {records,order,palette,doc}=scene;
+  const supports=['hips','foot L','foot R'].map(part=>order.find(n=>n.name==='CTRL · '+part));
+  const pitch=Math.atan2(.975,14);
   const geometry=[];
   for (const node of order) {
     if (node.mesh===undefined) continue;
@@ -31,8 +36,22 @@ async function check(outfit) {
   let high,wide;
   for (const state of catalog) {
     assert.equal(scene.clips.get(state.id).count,state.frames);
+    const floor=gallery?.find(c=>c.id===state.id)?.ground;
+    if (gallery) assert.equal(floor.length,state.frames);
     for(let t=0;t<state.frames;t++){
       scene.update(state.id,t);
+      if (floor) {
+        // Check the separate 2D contact spots against the moving GLB itself.
+        assert.equal(floor[t].length,9);
+        supports.forEach(({world:m},i)=>{
+          const x=500+1000*m[12]/4.31;
+          const y=500+1000*(2.065*Math.cos(pitch)+m[14]*Math.sin(pitch))/4.31;
+          const lift=Math.max(0,m[13]-(i ? .156 : 0));
+          const a=100*Math.max(0,1-lift*(i ? 5 : 1.8));
+          [x,y,a].forEach((v,j)=>assert(Math.abs(floor[t][3*i+j]-v)<.501,
+            [outfit,state.id,t,i,j,v,floor[t][3*i+j]].join('/')));
+        });
+      }
       let visible=0,vertical=0,horizontal=0;
       for(const {node,pos,skin,weights,joints} of geometry) {
         if (node.hidden) continue;
