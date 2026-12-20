@@ -175,9 +175,18 @@ static int desktop(void) {
     CHECK(present(input, work));
     input.x -= 30; input.now += 40;
     CHECK(present(input, work) && app.drawn == SNOW_TUG && !app.flipped);
+    /* Even a one-screen test host can exercise the monitor refresh path.
+     * The cache miss must not make a held button look like a new session. */
+    app.monitor = NULL;
+    CHECK(app.follow.ready && app.motion.tugging);
+    bool was_fullscreen = app.fullscreen;
+    app.fullscreen = false;
+    CHECK(screen_for((POINT){input.x, input.y}, input.now));
+    app.fullscreen = was_fullscreen;
+    CHECK(!app.follow.ready && app.motion.ready && app.motion.primary);
     for (int n = 0; n < 32; ++n) {
         input.now += 16;
-        CHECK(present(input, work));
+        CHECK(present(input, work) && app.drawn == SNOW_TUG);
     }
     CHECK(GetWindowRect(app.view, &r));
     CHECK((r.right+r.left)/2 == input.x && r.top > input.y);

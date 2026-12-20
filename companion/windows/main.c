@@ -131,8 +131,9 @@ static bool screen_for(POINT pos, Millis now) {
         app.drag_radius = (int)fmax(3, GetSystemMetricsForDpi(SM_CXDRAG, app.dpi));
         app.double_radius = (int)fmax(3, GetSystemMetricsForDpi(SM_CXDOUBLECLK, app.dpi) / 2);
         app.cursor = NULL;
+        /* Positions and the button history share desktop coordinates.
+         * Only the work area and placement change on a normal crossing. */
         app.follow.ready = false;
-        app.motion.ready = false;
         app.checked = 0;
     }
     if (!app.checked || now - app.checked >= 190) {
@@ -379,6 +380,7 @@ static LRESULT CALLBACK host(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     case MSG_MENU: menu(); return 0;
     case WM_DISPLAYCHANGE: case WM_SETTINGCHANGE: case WM_DPICHANGED:
         app.monitor = NULL;
+        if (msg != WM_DPICHANGED) app.motion.ready = false;
         cursors();
         return 0;
     case WM_DESTROY:

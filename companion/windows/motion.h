@@ -29,6 +29,7 @@ typedef struct {
     bool walking, running, right, down, tugging, entry_right;
     bool pending_right, pending_down;
     int x, y, start_x, start_y, tap_x, tap_y, event_x, event_y;
+    int anchor_x, anchor_y;
     unsigned taps;
     double speed, turn, fast_distance, vx, vy, fraction;
     Millis at, active, moved, pressed, tapped, last_run, pending_at;
@@ -242,24 +243,37 @@ static void step(Motion *m, Input i) {
     if (!m->ready || i.now - m->at > 500) {
         *m = (Motion){.ready = true, .ignore_buttons = i.primary || i.secondary,
                       .x = i.x, .y = i.y, .clip = i.role, .role = i.role, .at = i.now,
+                      .anchor_x = i.x, .anchor_y = i.y,
                       .active = i.now, .since = i.now, .moved = i.now};
     }
     if (m->role != i.role) {
         m->role = i.role;
+        m->anchor_x = i.x;
+        m->anchor_y = i.y;
         m->active = i.now;
     }
     double dx = (i.x - (double)m->x) / i.scale, dy = (i.y - (double)m->y) / i.scale;
     double distance = hypot(dx, dy);
     double elapsed = (double)(i.now - m->at), ms = fmax(1., elapsed);
     double decay = exp(-ms / 42.);
-    if (distance > 0) m->moved = m->active = i.now;
+    if (distance > 0) {
+        /* Distinguish net travel from a stream of adjacent-pixel samples.
+         * A nudge after a pause still wakes her immediately. */
+        if (i.now - m->moved >= 86 ||
+            hypot(i.x-(double)m->anchor_x, i.y-(double)m->anchor_y) >= 4*i.scale) {
+            m->anchor_x = i.x;
+            m->anchor_y = i.y;
+            m->active = i.now;
+        }
+        m->moved = i.now;
+    }
     m->x = i.x;
     m->y = i.y;
     m->at = i.now;
     double instant = fmin(3600., distance * 1000. / ms);
     m->speed += (instant - m->speed) * (1. - decay);
     direction(m, i.now, dx, dy, decay, instant);
-    bool stopped = i.now - m->moved >= 86;
+    bool stopped = i.now - m->moved >= 86 || i.now - m->active >= 200;
     /* Keep the gait through the last few still samples. Otherwise a fast
      * stop inserts a single frame of walking right before the brake. */
     if (stopped) {

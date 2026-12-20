@@ -158,6 +158,37 @@ static void idle(void) {
     assert(m.clip == SNOW_RISE);
 }
 
+static void quiet_pointer(void) {
+    const double scales[] = {1., 1.25, 1.5, 2., 3.};
+    for (unsigned s=0; s<sizeof(scales)/sizeof(*scales); ++s) {
+        Input i=pointer(scales[s]);
+        Motion m={0};
+        step(&m,i);
+        for (int n=0; n<10; ++n) tick_at(&m,&i,16,0,-4);
+        assert(m.clip==SNOW_RISE);
+        /* A steady pointer may alternate between adjacent pixels after a
+         * real move. A previous heading must not keep the feet in motion. */
+        for (int n=0; n<400; ++n) {
+            tick_at(&m,&i,16,n%2 ? -1 : 1,0);
+            if (n>=15 && n<364) assert(m.clip==SNOW_ARROW);
+        }
+        assert(m.clip==SNOW_CURIOUS);
+        for (int n=0; n<25; ++n) tick_at(&m,&i,16,0,(int)ceil(i.scale));
+        assert(m.clip==SNOW_DIVE);
+        /* The same tiny jitter during a suspended drag is not a release. */
+        i.primary=true;
+        tick_at(&m,&i,16,0,0);
+        tick_at(&m,&i,16,0,(int)ceil(32*i.scale));
+        for (int n=0; n<32; ++n) {
+            tick_at(&m,&i,16,n%2 ? -1 : 1,0);
+            assert(m.clip==SNOW_TUG);
+        }
+        i.primary=false;
+        tick_at(&m,&i,16,0,0);
+        assert(m.clip==SNOW_LAND);
+    }
+}
+
 static void directions(void) {
     struct Case { int x, y; Clip clip; bool flip; };
     const struct Case dirs[] = {
@@ -626,6 +657,7 @@ int main(void) {
     footfall();
     interaction();
     idle();
+    quiet_pointer();
     edges();
     directions();
     turns();
@@ -637,6 +669,6 @@ int main(void) {
     puts("Companion: 50 motion cases, 170 gait transitions, eight directions, adaptive pace, "
          "72 vertical paths, 48 swing reversals, taps, drag, landing, "
          "75 size/spacing/DPI cases, 2100 bottom turns, 450 corner round trips, "
-         "idle cycle and monitor bounds passed.");
+         "post-motion jitter, idle cycle and monitor bounds passed.");
     return 0;
 }
