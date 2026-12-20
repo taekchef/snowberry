@@ -25,6 +25,7 @@ from compose import shrink
 from package_windows import archive
 from ani import load as read_ani
 import studio
+import asset_urls
 from contact import footprints
 
 RESPONSES = json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
@@ -262,6 +263,7 @@ def main():
     pages(out)
     if opt.offline:
         offline(out,opt.offline.resolve())
+    asset_urls.stamp(out)
     print('Static site size',round(sum(p.stat().st_size for p in out.rglob('*') if p.is_file())/1048576,2),'MiB')
 
 

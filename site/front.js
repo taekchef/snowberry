@@ -13,7 +13,7 @@
     if (decoded.has(key)) return decoded.get(key);
     const image=new Image();
     image.decoding='async';
-    image.src='media/'+key+'.webp';
+    image.src='media/'+key+'.webp'+app.mediaQuery;
     await image.decode();
     const side=image.naturalWidth/app.columns;
     if (!side || !Number.isInteger(side) || image.naturalHeight!==side*Math.ceil(clip.frames/app.columns))

@@ -19,6 +19,8 @@ from check_front import sheet
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
+sys.path.insert(0, str(ROOT / 'site'))
+from asset_urls import art_revision
 from compose import shrink
 from pointer import hotspot
 from theme import STATES
@@ -109,8 +111,21 @@ def check_page(folder, dist):
     assert '<link rel="canonical" href="https://taekchef.github.io/snowberry/">' in html
     page = Page()
     page.feed(html)
-    for name in ('index.html','app.js','motion.js','style.css'):
-        assert (folder/name).read_bytes() == (ROOT/'site'/name).read_bytes(), name
+    media = art_revision(folder)
+    for name in ('index.html','studio.html','app.js','motion.js','style.css'):
+        text = (folder/name).read_text('utf-8')
+        stamp = f' data-media="{media}"'
+        if name.endswith('.html'):
+            assert text.count(stamp)==1, name
+        if name in ('index.html','studio.html','app.js'):
+            refs = re.findall(r'''(?:="|from '\./)([\w./-]+\.(?:css|js|webp|jpg|mp4))([^"']*)["']''', text)
+            assert refs, name
+            for ref, query in refs:
+                expected = media if ref.startswith('media/') else hashlib.sha256((folder/ref).read_bytes()).hexdigest()[:12]
+                assert query == '?v='+expected, (name,ref,query,expected)
+        if name!='studio.html':
+            original = re.sub(r'\?v=[0-9a-f]{12}', '', text.replace(stamp, ''))
+            assert original == (ROOT/'site'/name).read_text('utf-8'), name
     for ref in re.findall(r'''url\(['"]?([^)"']+)''',css):
         page.refs.add(ref)
     for node in re.findall(r'''(?<!\w)\$\('([\w-]+)'\)''', app):

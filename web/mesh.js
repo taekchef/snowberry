@@ -3,6 +3,8 @@
 (() => {
   'use strict';
   const app = window.Snowberry;
+  const revision=document.documentElement?.dataset?.media;
+  app.mediaQuery=revision?'?v='+revision:'';
   const jobs = new Map();
   const ready = new Map();
   const identity = () => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
@@ -52,7 +54,7 @@
     if (app.scenes && app.scenes[name]) {
       app.modelData(name,app.scenes[name]);
     } else {
-      source.src='media/'+name+'/scene.js';
+      source.src='media/'+name+'/scene.js'+app.mediaQuery;
       source.onerror=() => job.reject(new Error('Missing GLB'));
       source.onload=() => { if (!job.received) job.reject(new Error('Empty GLB')); };
       document.head.appendChild(source);

@@ -9,10 +9,12 @@ also checks file:// in browsers where local-file navigation is allowed.
 """
 from argparse import ArgumentParser
 from contextlib import contextmanager
+from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import parse_qs, urlsplit
 import json
+import re
 import shutil
 import struct
 
@@ -158,19 +160,19 @@ def cold_outfit(page, url, dest):
     """Freeze both atlas requests and inspect the visible state between outfits."""
     held = {}
     def hold(route):
-        held[route.request.url.rsplit('/', 1)[-1]] = route
-    pattern = '**/media/daisy/{arrow,run}.webp'
+        held[urlsplit(route.request.url).path.rsplit('/', 1)[-1]] = route
+    pattern = '**/media/daisy/{arrow,run}.webp*'
     seen = []
     def record(req):
         seen.append(req.url)
     page.route(pattern,hold)
     page.on('request',record)
     try:
-        with page.expect_request('**/daisy/arrow.webp'),page.expect_request('**/daisy/run.webp'):
+        with page.expect_request('**/daisy/arrow.webp*'),page.expect_request('**/daisy/run.webp*'):
             page.locator('[data-outfit=daisy]').click()
         page.wait_for_function("""() => {
           const img=document.querySelector('#pet .cover');
-          return img.src.endsWith('/daisy/cover.webp') && img.complete && img.naturalWidth;
+          return new URL(img.src).pathname.endsWith('/daisy/cover.webp') && img.complete && img.naturalWidth;
         }""")
         if dest:
             page.locator('#hero').screenshot(path=dest/'wardrobe.png')
@@ -192,7 +194,7 @@ def cold_outfit(page, url, dest):
     assert page.locator('#detail').evaluate('e=>getComputedStyle(e).backgroundImage')=='none'
     # If the next clip fails once, her idle wave must not appear under the
     # wrong title. Play should retry without requiring a page refresh.
-    broken='**/media/daisy/sing.webp'
+    broken='**/media/daisy/sing.webp*'
     page.route(broken,lambda route:route.abort(),times=1)
     page.locator('[data-id=sing]').click()
     expect(page.locator('#note')).to_contain_text('没能加载')
@@ -207,7 +209,7 @@ def cold_outfit(page, url, dest):
     seen.clear()
     page.goto(url+'?outfit=daisy')
     expect(page.locator('#pet.ready')).to_be_visible()
-    assert not any(name.endswith('/berry/arrow.webp') for name in seen),seen
+    assert not any(urlsplit(name).path.endswith('/berry/arrow.webp') for name in seen),seen
     page.remove_listener('request',record)
     page.locator('[data-outfit=berry]').click()
     expect(page.locator('#pet.ready')).to_be_visible()
@@ -517,7 +519,7 @@ def fitting(page, url, dest):
 
 def early_maker(page, url, dest):
     """Hold the GLB until a real, downloadable front cursor is on screen."""
-    scene='**/media/daisy/scene.js'
+    scene='**/media/daisy/scene.js*'
     pending=[]
     page.route(scene,lambda route:pending.append(route))
     try:
@@ -569,16 +571,34 @@ def flat_view(pw, chrome, url, errors):
     expect(page.locator('#pixel-label')).to_have_text('原尺寸 · 48 px')
     expect(page.locator('#return-view')).to_have_text('调整动作')
     expect(page.locator('#still-file')).to_be_enabled(timeout=35000)
-    assert not any(s.endswith('/scene.js') for s in seen),seen
+    assert not any(urlsplit(s).path.endswith('/scene.js') for s in seen),seen
     # Loading the GLB is independent of the live renderer.
     with page.expect_download(timeout=30000) as file:
         page.locator('#get').tap()
     assert file.value.suggested_filename=='Snowberry-Daisy.glb'
     assert file.value.path().read_bytes()[:4]==b'glTF'
     file.value.delete()
-    assert sum(s.endswith('/daisy/scene.js') for s in seen)==1
+    assert sum(urlsplit(s).path.endswith('/daisy/scene.js') for s in seen)==1
     assert all(not s.startswith(('https:','http:')) or s.startswith(url) for s in seen)
     browser.close()
+
+
+def check_version(req, folder, media, errors):
+    """A cached pre-upgrade script, atlas or scene must have a different URL."""
+    url=urlsplit(req.url)
+    path=Path(url.path)
+    if path.suffix not in {'.css','.js','.mp4','.jpg','.webp'}:
+        return
+    if not media:
+        if url.query:
+            errors.append(('versioned offline asset',req.url))
+        return
+    if 'media' in path.parts:
+        version=media
+    else:
+        version=sha256((folder/path.name).read_bytes()).hexdigest()[:12]
+    if url.query!='v='+version:
+        errors.append(('stale resource',req.url,version))
 
 
 def main():
@@ -590,6 +610,9 @@ def main():
     args=cli.parse_args()
     folder=args.folder.resolve()
     assert (folder/'index.html').exists() and (folder/'studio.html').exists()
+    match=re.search(r'<html data-media="([0-9a-f]{12})"',(folder/'index.html').read_text('utf-8'))
+    media=match[1] if match else None
+    assert bool(media) != (folder/'snowberry.js').exists()
     errors=[]
     with homepage(folder,args.offline) as url,sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=args.chrome,headless=True,
@@ -599,6 +622,7 @@ def main():
             page=browser.new_page(viewport=dict(width=width,height=665 if width==320 else 860),
                                   has_touch=small,is_mobile=small,reduced_motion='reduce')
             page.on('pageerror',lambda err:errors.append(str(err)))
+            page.on('request',lambda req:check_version(req,folder,media,errors))
             page.on('response',lambda res:errors.append((res.status,res.url)) if res.status>=400 else None)
             page.on('request',lambda req:errors.append(req.url) if urlsplit(req.url).scheme in ('http','https')
                     and not req.url.startswith(url) else None)

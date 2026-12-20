@@ -4,6 +4,7 @@ import clips from './media/actions.js';
 const $ = id => document.getElementById(id);
 const all = query => [...document.querySelectorAll(query)];
 const root = document.documentElement;
+const mediaQuery = root.dataset.media ? '?v='+root.dataset.media : '';
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const touch = matchMedia('(hover: none) and (pointer: coarse)');
 const byId = Object.fromEntries(clips.map((clip, i) => [clip.id, {...clip,index:i}]));
@@ -58,10 +59,10 @@ function readRate(value) {
   return ['0.25','0.5','1','1.5','2'].includes(value) ? Number(value) : 1;
 }
 const icon = id => '<svg class="icon" aria-hidden="true"><use href="#'+id+'"/></svg>';
-const src = (look,id) => ({...byId[id],src:'media/'+look+'/'+id+'.webp'});
+const src = (look,id) => ({...byId[id],src:'media/'+look+'/'+id+'.webp'+mediaQuery});
 const smallClips = new Set(['arrow','context','grab','grabbing','person','text','link','help',...clips.filter(c=>c.group==='跟随').map(c=>c.id)]);
 const petSrc = (look,id) => smallClips.has(id)
-  ? {...byId[id],src:'media/'+look+'/'+id+'-pet.webp'} : src(look,id);
+  ? {...byId[id],src:'media/'+look+'/'+id+'-pet.webp'+mediaQuery} : src(look,id);
 function thumbPosition(id) {
   const i=byId[id].index;
   return (i%8)*100/7+'% '+Math.floor(i/8)*20+'%';
@@ -129,7 +130,7 @@ const pet = createMascot($('follower'),{
   onError:fail,
 });
 const turn=turntable($('pet'),$('turntable'),$('rotate'),{
-  source:look=>({src:'media/'+look+'/spin.webp',frames:48}),
+  source:look=>({src:'media/'+look+'/spin.webp'+mediaQuery,frames:48}),
   outfit:()=>outfit,
   available:()=>!following,
   animated:()=>animated,
@@ -251,9 +252,9 @@ function switchLook(look) {
   turn.stop();
   outfit=look;
   studioLink();
-  root.style.setProperty('--thumbs','url("media/'+look+'/thumbs.webp")');
+  root.style.setProperty('--thumbs','url("media/'+look+'/thumbs.webp'+mediaQuery+'")');
   $('pet').classList.remove('ready');
-  $('pet').querySelector('img').src='media/'+look+'/cover.webp';
+  $('pet').querySelector('img').src='media/'+look+'/cover.webp'+mediaQuery;
   restingFloor=byId.arrow.ground[byId.arrow.still];
   if (!$('pet').classList.contains('mirroring')) projectFloor(floor,restingFloor);
   for(const el of all('[data-outfit]')) el.setAttribute('aria-pressed',String(el.dataset.outfit===look));
@@ -370,8 +371,8 @@ for(const button of all('[data-video]')){
     video.setAttribute('width',w);
     video.setAttribute('height',h);
     video.setAttribute('aria-label',button.textContent+' 跟随演示');
-    video.setAttribute('poster','media/'+name+'.jpg');
-    video.setAttribute('src','media/'+name+'.mp4');
+    video.setAttribute('poster','media/'+name+'.jpg'+mediaQuery);
+    video.setAttribute('src','media/'+name+'.mp4'+mediaQuery);
     $('video-caption').textContent=caption;
     if(animated)video.play().catch(()=>{});
   };
@@ -537,7 +538,7 @@ function present(startFrame=null) {
   scrub.max=String(item.frames);
   scrub.value=String((oldFrame??0)+1);
   $('count').textContent=pad(Number(scrub.value))+' / '+pad(item.frames);
-  const render=px?(look,id)=>({...byId[id],src:'media/'+look+'/native/'+id+'-'+px+'.webp'}):src;
+  const render=px?(look,id)=>({...byId[id],src:'media/'+look+'/native/'+id+'-'+px+'.webp'+mediaQuery}):src;
   const target=px?sample:detail;
   player=createMascot(target,{outfit,source:render,initial:current,autoIdle:false,
     enabled:detailsPlaying, onFrame:frameLabel,

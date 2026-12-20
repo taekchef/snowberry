@@ -301,7 +301,7 @@
     shadow.hidden=true;
     $('fallback').hidden=false;
     for (const b of all('[data-costume]')) pressed(b,b.dataset.costume===outfit);
-    const thumb=app.thumbnails?.[outfit]||'media/'+outfit+'/'+(app.homepage?'thumbs.webp':'poses.webp');
+    const thumb=app.thumbnails?.[outfit]||'media/'+outfit+'/'+(app.homepage?'thumbs.webp':'poses.webp')+app.mediaQuery;
     document.documentElement.style.setProperty('--thumbnails','url("'+thumb+'")');
     updateLinks();
     refreshProof();

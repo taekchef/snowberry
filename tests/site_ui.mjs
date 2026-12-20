@@ -9,6 +9,8 @@ const {parseHTML}=createRequire(import.meta.url)('linkedom');
 
 const dir=resolve(process.argv[2] || 'build/homepage');
 const {document,window}=parseHTML(readFileSync(join(dir,'index.html'),'utf8'));
+const mediaRevision=document.documentElement.dataset.media;
+const mediaQuery=mediaRevision?'?v='+mediaRevision:'';
 const $=id=>document.getElementById(id);
 const query=css=>document.querySelector(css);
 const all=css=>[...document.querySelectorAll(css)];
@@ -29,8 +31,10 @@ function matchMedia(test){
 const requested=new Set();
 class LocalImage{
   set src(url){
-    assert(existsSync(join(dir,url)),url);
-    requested.add(url);
+    const [file]=url.split('?');
+    assert.equal(url,file+mediaQuery);
+    assert(existsSync(join(dir,file)),url);
+    requested.add(file);
     // A large enough grid to exercise the async load path without rasterizing.
     this.naturalWidth=64;
     this.naturalHeight=80;
@@ -91,7 +95,7 @@ assert($('pet').classList.contains('ready'));
 click('[data-outfit="daisy"]');
 await flush();
 assert.equal(query('[data-outfit][aria-pressed=true]').dataset.outfit,'daisy');
-assert.match(query('#pet img').src,/daisy\/cover.webp$/);
+assert.equal(query('#pet img').src,'media/daisy/cover.webp'+mediaQuery);
 for(let i=1;i<=3;i++){
   const e=new window.Event('click');
   e.detail=i;
@@ -188,10 +192,10 @@ for(const [platform,ext,guide] of [
 }
 for(const reel of ['wine','x11','flight']){
   click('[data-video="'+reel+'"]');
-  assert.equal(query('video').getAttribute('src'),'media/'+reel+'.mp4');
+  assert.equal(query('video').getAttribute('src'),'media/'+reel+'.mp4'+mediaQuery);
   assert.equal(query('[data-video][aria-pressed=true]').dataset.video,reel);
-  assert(existsSync(join(dir,query('video').getAttribute('src'))));
-  assert(existsSync(join(dir,query('video').getAttribute('poster'))));
+  assert.equal(query('video').getAttribute('poster'),'media/'+reel+'.jpg'+mediaQuery);
+  for (const ext of ['.mp4','.jpg']) assert(existsSync(join(dir,'media',reel+ext)));
   assert(query('video').playing && $('video-caption').textContent.length>10);
 }
 assert(!query('dialog,details'));
