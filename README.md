@@ -83,10 +83,18 @@ python make.py companions
 
 本项目使用 AI 辅助建模、动画编排和开发。没有提取游戏资源，也没有收录其他创作者的指针文件、截图或模型。
 
-[MIT 许可](LICENSE) 只适用于源代码。同人美术资产仅限非商业用途。雪美（ゆきみ / Flurry）及《动物森友会》相关权利归任天堂等原权利人。本项目为非官方同人创作，代码许可不授予角色、商标、衍生模型或动画的使用权。详见 [作品说明](art/NOTICE.txt)。
+### 版权声明
+
+Snowberry 是出于个人兴趣制作的**非官方、非商业同人项目**。本项目与任天堂株式会社（Nintendo Co., Ltd.）无隶属关系，未获任天堂授权、赞助或背书。
+
+雪美（ゆきみ / Flurry）及《动物森友会》原作角色的著作权归任天堂所有。相关商标及其他知识产权归各自权利人所有。
+
+[MIT 许可](LICENSE) 仅适用于本项目的源代码。指针图像、角色模型、纹理、渲染图和动画等同人美术素材不在 MIT 许可范围内，**仅限非商业用途**。本项目不授予使用任天堂或其他第三方知识产权的许可。详见[作品说明](art/NOTICE.txt)。
 
 ## Disclaimer & License
 
-Snowberry is an unofficial fan project. It is not affiliated with, endorsed by, or sponsored by Nintendo. Nintendo owns the copyright in Flurry and the original Animal Crossing characters.
+Snowberry is an unofficial, non-commercial fan project. It is independent of Nintendo and has not been authorized, sponsored, or endorsed by Nintendo.
 
-The [MIT License](LICENSE) applies only to this project's source code. Fan artwork, including character models, textures, renders, and animations, is excluded from the MIT License and is for **non-commercial use only**. This project grants no rights to third-party intellectual property. See the [Third-Party Intellectual Property Notice](art/NOTICE.txt).
+Nintendo owns the copyright in Flurry and the original Animal Crossing characters. Trademarks and other intellectual property belong to their respective owners.
+
+The [MIT License](LICENSE) applies only to this project's source code. Fan artwork, including cursor images, character models, textures, renders, and animations, is excluded from the MIT License and is for **non-commercial use only**. This project grants no license to use intellectual property owned by Nintendo or other third parties. See the [Third-Party Intellectual Property Notice](art/NOTICE.txt).
