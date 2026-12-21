@@ -1,10 +1,9 @@
-Snowberry 3.2 体验版  ·  雪美的草莓指针
+Snowberry 3.2  ·  雪美的草莓指针
 
 在线试用和下载    https://taekchef.github.io/snowberry/
-图解与校验值      https://github.com/taekchef/snowberry/tree/downloads/v3.2.0-beta.1
+图解与校验值      https://github.com/taekchef/snowberry/releases/tag/v3.2.0
 
 先看看
-  体验版桌面包含草莓装和 64 个动作。五套服装都可以在小剧场里试穿。
   打开 Snowberry-Play.html，点一个表情、换件衣服，试试在草地上画颗心。
   想看全部 64 个动作，打开官网的动作图鉴，或完整解压离线站点后打开 index.html。
   想旋转模型、调角色和指针的比例，打开预览包里的 studio.html。
@@ -15,7 +14,7 @@ Snowberry 3.2 体验版  ·  雪美的草莓指针
 
   Windows 10 / 11 x64
     解压 Snowberry-Companion-Windows.zip，打开 Snowberry-Companion 文件夹。
-    双击 Snowberry.exe。点任务栏右下角的雪美，可以点播或退出。
+    双击 Snowberry.exe。点任务栏右下角的雪美，可以换装、点播或退出。
     退出时会恢复系统保存的指针方案。程序没有数字签名。
 
   macOS 12 起，实验版
@@ -35,7 +34,7 @@ Snowberry 3.2 体验版  ·  雪美的草莓指针
 试一试
   晃两个来回，画爱心、圆圈或 Z。松开按键再画，画完停一下。成功后等 4 秒再试。
   按住拖远再松手，她会悬空踢腿，落地弹一下。停久一点，还能看到扫地、浇水和加餐。
-  想看图解，打开 Snowberry-Quickstart.pdf。三页按系统分。
+  想看图解，打开 Snowberry-Guide.pdf。前三页按系统分，第四页是手势。
   想看画法，打开 Snowberry-Moves.html。
 
   非官方同人作品。MIT 代码许可不含角色、形象、模型与动画授权。

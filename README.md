@@ -2,9 +2,7 @@
 
 轻轻挪动鼠标，雪美迈着小碎步。斜着往上提，她踮起脚来够你。松开鼠标，画一颗爱心，等她回你一个飞吻。
 
-**[官网试用](https://taekchef.github.io/snowberry/)**　·　[带她回家](https://taekchef.github.io/snowberry/#get)　·　[3D 工坊](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=love)　·　[3.2 体验版下载](https://github.com/taekchef/snowberry/tree/downloads/v3.2.0-beta.1)　·　[English](docs/EN.md)
-
-**3.2 体验版**　桌面包、首页和工坊先开放草莓装，含 64 个动作。想给雪美换衣服，可以在[小剧场](https://taekchef.github.io/snowberry/play.html)试穿全部五套。这份源码包含五套造型的完整构建流程。
+**[官网试用](https://taekchef.github.io/snowberry/)**　·　[带她回家](https://taekchef.github.io/snowberry/#get)　·　[3D 工坊](https://taekchef.github.io/snowberry/studio.html?outfit=honey&clip=love)　·　[3.2 下载与更新](https://github.com/taekchef/snowberry/releases/tag/v3.2.0)　·　[English](docs/EN.md)
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/looks-mobile.png">
@@ -14,20 +12,22 @@
 ## 先看一眼
 
 - **[点播新表情](https://taekchef.github.io/snowberry/play.html)**　从发抖到偷吃草莓，一共 16 段。点「转一转」看侧脸，拖进度条看细节。手机也可以直接玩。
-- **[试试跟随](https://taekchef.github.io/snowberry/?follow=1&outfit=berry)**　斜着挪、按住拖、松开手。在[动作图鉴](https://taekchef.github.io/snowberry/#actions)里慢放或逐帧看。
+- **[试试跟随](https://taekchef.github.io/snowberry/?follow=1&outfit=sailor)**　斜着挪、按住拖、松开手。在[动作图鉴](https://taekchef.github.io/snowberry/#actions)里换衣、慢放或逐帧看。
 - **[照着画手势](https://taekchef.github.io/snowberry/moves.html)**　画爱心、圆圈、大写 Z，或者晃两下。
 
-[下载离线小剧场](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Play.html) · [三平台安装图解](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0-beta.1/Snowberry-Quickstart.pdf) · [64 个动作](docs/ACTIONS.md) · [造型参考](docs/REFERENCES.md)
+[下载离线小剧场](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Play.html) · [离线 3D 查看器](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-3D.zip) · [四页安装图解](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Guide.pdf) · [64 个动作](docs/ACTIONS.md) · [造型参考](docs/REFERENCES.md)
 
 ## 带她回家
 
-按电脑系统下载一个包，里面已有草莓指针和桌面跟随。请先核对[来源与校验值](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0-beta.1/SHA256SUMS.txt)，完整解压后再运行。
+按电脑系统下载一个包，里面已有草莓指针和桌面跟随。请先核对[来源与校验值](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/SHA256SUMS.txt)，完整解压后再运行。
 
 | 系统 | 打开方式 | 恢复原指针 |
 | --- | --- | --- |
-| [Windows 10 / 11 x64](companion/windows/README.md) · [看图](docs/guide-Windows.png) | 解压 [`Snowberry-Companion-Windows.zip`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0-beta.1/Snowberry-Companion-Windows.zip)，在 `Snowberry-Companion` 中双击 `Snowberry.exe`。未签名，无需管理员权限。 | 任务栏右下角点雪美 → 退出雪美 |
-| [macOS 12+ 实验版](companion/macos/README.md) · [看图](docs/guide-macOS.png) | 解压 [`Snowberry-Companion-macOS.zip`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0-beta.1/Snowberry-Companion-macOS.zip)，首次双击 `Snowberry.command`，确认后按 Y 回车。按提示安装 Apple 命令行工具后重新运行。启动只开启跟随。另装 [Mousecape](https://github.com/alexzielenski/Mousecape/releases)，点菜单栏雪美 → 草莓指针 → 导入到 Mousecape，选中 Snowberry Strawberry，点 **Capes → Apply Cape**。 | 在 Mousecape 按 ⌘R 恢复默认指针，再从菜单栏退出雪美 |
-| [Linux](companion/linux/README.md) · [看图](docs/guide-Linux.png) | 解压 [`Snowberry-Companion-Linux.tar.gz`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0-beta.1/Snowberry-Companion-Linux.tar.gz)，在有 `Snowberry.sh` 的文件夹打开终端，运行 `sh ./Snowberry.sh`。需要 Python 3、GTK 3 和 PyGObject。 | X11 点「退出」。Wayland 在系统设置中切回原主题 |
+| [Windows 10 / 11 x64](companion/windows/README.md) · [看图](docs/guide-Windows.png) | 解压 [`Snowberry-Companion-Windows.zip`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Companion-Windows.zip)，在 `Snowberry-Companion` 中双击 `Snowberry.exe`。未签名，无需管理员权限。 | 任务栏右下角点雪美 → 退出雪美 |
+| [macOS 12+ 实验版](companion/macos/README.md) · [看图](docs/guide-macOS.png) | 解压 [`Snowberry-Companion-macOS.zip`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Companion-macOS.zip)，首次双击 `Snowberry.command`，确认后按 Y 回车。按提示安装 Apple 命令行工具后重新运行。启动只开启跟随。另装 [Mousecape](https://github.com/alexzielenski/Mousecape/releases)，点菜单栏雪美 → 草莓指针 → 导入到 Mousecape，选中 Snowberry Strawberry，点 **Capes → Apply Cape**。 | 在 Mousecape 按 ⌘R 恢复默认指针，再从菜单栏退出雪美 |
+| [Linux](companion/linux/README.md) · [看图](docs/guide-Linux.png) | 解压 [`Snowberry-Companion-Linux.tar.gz`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Companion-Linux.tar.gz)，在有 `Snowberry.sh` 的文件夹打开终端，运行 `sh ./Snowberry.sh`。需要 Python 3、GTK 3 和 PyGObject。 | X11 点「退出」。Wayland 在系统设置中切回原主题 |
+
+**从体验版升级**　退出旧版，完整解压到新文件夹。Mac 用户重新运行新文件夹里的 `Snowberry.command`。已经应用的纯草莓主题可以继续用，无需重新导入。
 
 macOS 版需要在本机编译，尚待实机验证。Linux 在 **X11** 下提供跟随和手势，**Wayland** 下可安装包含雪美的系统指针主题。个别程序自绘指针，可能看不到主题。若此前装了带雪美的旧指针，先切回原方案，以免出现两只。
 

@@ -2,8 +2,6 @@
 
 [试用官网](https://taekchef.github.io/snowberry/) · [构建与验证](VERIFY.md) · [启动方法](START.txt) · [返回项目](../README.md)
 
-体验版首页和工坊先提供草莓装。下方的五套服装参数用于完整构建。
-
 ## 官网和离线版
 
 [小剧场](https://taekchef.github.io/snowberry/play.html)可以转身、换装和点播 16 个表情。模型随换装加载。手势画法见[图解](https://taekchef.github.io/snowberry/moves.html)。
@@ -23,7 +21,7 @@ python site/build.py --sampler dist/Snowberry-Play.html --offline dist/Snowberry
 
 ## 直接打开一个动作
 
-[点这里看草莓装送心](https://taekchef.github.io/snowberry/?outfit=berry&clip=link&px=48&frame=8&rate=0.5#actions)。换装、暂停、逐帧查看或更改实际像素尺寸后，可以复制地址栏中的网址。图鉴和 3D 工坊用相同的参数传递选择。
+[点这里看雏菊毛衣送心](https://taekchef.github.io/snowberry/?outfit=daisy&clip=link&px=48&frame=8&rate=0.5#actions)。换装、暂停、逐帧查看或更改实际像素尺寸后，可以复制地址栏中的网址。图鉴和 3D 工坊用相同的参数传递选择。
 
 | 参数 | 示例 | 含义 |
 | --- | --- | --- |
@@ -37,7 +35,7 @@ python site/build.py --sampler dist/Snowberry-Play.html --offline dist/Snowberry
 
 ## 分享工坊里的视角
 
-打开[雪美的斜侧面](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=arrow&frame=1&yaw=-40&pitch=10&paper=night)，点一下模型，按数字键 0 回正，或用方向键逐步转动。点相机旁的链接图标，就能复制这一帧的官网链接。你可以继续播放，朋友打开后会停在刚才的帧号和视角。浏览器禁止复制时，画面下方会选中链接，按复制键或长按即可。
+打开[雪美的斜侧面](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=arrow&frame=1&yaw=-40&pitch=10&paper=night)，点一下模型，按数字键 0 回正，或用方向键逐步转动。点相机旁的链接图标，就能复制这一帧的官网链接。你可以继续播放，朋友打开后会停在刚才的帧号和视角。浏览器禁止复制时，画面下方会选中链接，按复制键或长按即可。
 
 也可以直接打开[悬空踢腿的第 7 帧](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&frame=7&yaw=-15&pitch=10&tool=wait&figure=86&glyph=90&fps=15#maker)，调整雪美和沙漏的大小。选择系统会改变导出格式。回到图鉴仍保留跟随大小和间距，点「试试跟随」才会启用跟随。
 
@@ -45,7 +43,7 @@ python site/build.py --sampler dist/Snowberry-Play.html --offline dist/Snowberry
 | --- | --- | --- |
 | `yaw`、`pitch` | `-40`、`10` | 水平转角与俯仰角，单位为度，影响指针导出 |
 | `zoom`、`paper` | `1.16`、`night` | 模型查看倍率与底色，导出的指针保持透明 |
-| `clay` | `1` | [白模侧脸](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=inspect&frame=23&yaw=-71&pitch=5&paper=night&clay=1&rate=0.5)用于立体预览和透明 PNG。指针保留原色。仅在 WebGL 2 可用时生效 |
+| `clay` | `1` | [白模侧脸](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=inspect&frame=23&yaw=-71&pitch=5&paper=night&clay=1&rate=0.5)用于立体预览和透明 PNG。指针保留原色。仅在 WebGL 2 可用时生效 |
 | `tool` | `wait` | 系统用途的 ID，可以把跟随动作配给任一工具 |
 | `figure`、`glyph` | `86`、`90` | 雪美大小和图标大小，单位为百分比 |
 | `fps` | `15` | 导出帧率，可选 10、15、20、30 |
@@ -53,13 +51,13 @@ python site/build.py --sampler dist/Snowberry-Play.html --offline dist/Snowberry
 
 [四分之一速看雪美悬空踢腿](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=tug&rate=0.25&yaw=-24&pitch=9)。立体预览会在模型的关键帧间平滑转动关节，眨眼和道具显隐保留原来的切换时刻。暂停、选帧和拍照使用进度条上的编号，方便回到同一姿势。预览倍速和指针的导出帧率可以分别设置。
 
-做正面指针时，在线工坊可以先用图鉴的动画绘制。[试试用雏菊毛衣翻图鉴的第 12 帧做指针](https://taekchef.github.io/snowberry/studio.html?outfit=berry&clip=text&frame=12&px=48#maker)。此时就可以选帧和保存，三维模型载入后会保留你的选择。
+做正面指针时，在线工坊可以先用图鉴的动画绘制。[试试用雏菊毛衣翻图鉴的第 12 帧做指针](https://taekchef.github.io/snowberry/studio.html?outfit=daisy&clip=text&frame=12&px=48#maker)。此时就可以选帧和保存，三维模型载入后会保留你的选择。
 
 自选角度要等模型载入。浏览器不支持 WebGL 2 时，官网工坊可以改用预渲染的正面动画，此时分享的是正面姿势。离线官网包也能生成公开链接，不会复制本机文件路径。
 
 ## 分享跟随体验
 
-主页用 `#actions` 定位图鉴，`#fit` 定位跟随设置，`#get` 定位下载。`studio.html` 加上 `#maker` 直达「做成指针」。在跟随设置里可以[分享跟随体验](https://taekchef.github.io/snowberry/?follow=1&outfit=berry&size=48&gap=4&threshold=0.8)。其中 `size` 是跟随角色的画布大小，`gap` 是间距，`threshold` 调节起跑速度阈值。系统开启减少动态效果时可手动启用。
+主页用 `#actions` 定位图鉴，`#fit` 定位跟随设置，`#get` 定位下载。`studio.html` 加上 `#maker` 直达「做成指针」。在跟随设置里可以[分享跟随体验](https://taekchef.github.io/snowberry/?follow=1&outfit=daisy&size=48&gap=4&threshold=0.8)。其中 `size` 是跟随角色的画布大小，`gap` 是间距，`threshold` 调节起跑速度阈值。系统开启减少动态效果时可手动启用。
 
 跟随设置的小样按桌面比例摆放一枚 32 像素的草莓和角色。两者的位置从指针的实际点击点起算，`gap` 代表额外留出的间距。选「悬空踢腿」或「弹落地」可以查看长拖时帽顶对准点击点的样子。真正移动时还有惯性和边缘避让。手指操作时会为指尖多留一些空间。
 
