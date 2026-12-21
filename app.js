@@ -21,7 +21,7 @@ const data = {
   },
   macOS: {
     extension:'zip',
-    needs:'macOS 12+ 实验版 · 首次可能需要安装工具',
+    needs:'macOS 12+ 实验版 · 换箭头需另装 Mousecape',
   },
   Linux: {
     extension:'tar.gz',

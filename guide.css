@@ -98,7 +98,8 @@ button{min-height:34px;border:0;border-radius:10px;background:#216f56;
 .desktop>img{right:20%;bottom:3%}
 .macOS .tray{bottom:auto;top:10%}
 .macOS .tray-options{top:auto;bottom:9%}
-.macOS>img{right:19%;top:19%}
+.macOS>.mac-arrow{position:absolute;right:22%;top:21%;width:1.55em;height:auto;
+ filter:drop-shadow(0 .1em .11em #48271145);z-index:2}
 .Linux .tray{gap:.39em;right:7%;padding:.43em}
 .Linux .tray img{height:1.46em;width:auto}
 .apply>img{bottom:15%;right:20%}
