@@ -1,5 +1,5 @@
 import {createMascot, turntable, followerOffsets} from './motion.js?v=c6ef1629da87';
-import clips from './media/actions.js?v=db2f51371a02';
+import clips from './media/actions.js?v=12255cc9ed97';
 
 const $ = id => document.getElementById(id);
 const all = query => [...document.querySelectorAll(query)];
