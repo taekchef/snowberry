@@ -6,7 +6,10 @@
   // Keep the tool catalog separate. A reaction can use any of the 32 tools.
   const clips=[...states,...reactions];
   const rows=Math.ceil(clips.length/columns);
-  const categoryOf=clip=>clip.group||'跟随';
+  // First 16 reactions are directional transitions, taps and idle loops.
+  // The standalone and public players both use the same clip ordering.
+  const emotions=new Set(reactions.slice(16));
+  const categoryOf=clip=>clip.group || (emotions.has(clip)?'表情':'跟随');
   const $=id=>document.getElementById(id);
   const all=s=>Array.from(document.querySelectorAll(s));
   const pressed=(button,flag)=>button.setAttribute('aria-pressed',String(flag));
@@ -59,7 +62,10 @@
   let preview=null, previewTimer=0, previewRevision=0;
   const toolsURL=document.currentScript?.dataset.tools;
   let toolsPending=!!toolsURL,toolsRequested=false;
-  let outfit=params.get('outfit')==='daisy'?'daisy':'berry';
+  const requestedOutfit=params.get('outfit');
+  let outfit=app.outfits.includes(requestedOutfit)?requestedOutfit:app.outfits[0];
+  const wardrobe=all('[data-costume]');
+  const clothing=Object.fromEntries(wardrobe.map(b=>[b.dataset.costume,b.title]));
   let current=clips.find(s=>s.id===params.get('clip'))||clips[0];
   let group='全部', list=clips, model=null, renderer=null;
   let previewFps=fps*Number(rate.value);
@@ -184,7 +190,7 @@
     };
   }
   function pos(i) {
-    // The homepage puts the six rows of thumbnails in reaction-first
+    // The homepage puts its rows of thumbnails in reaction-first
     // order. Its 3D page reuses them instead of fetching an extra sheet.
     if (app.homepage) i=(i+reactions.length)%clips.length;
     return [(i%columns)*100/(columns-1)+'%',Math.floor(i/columns)*100/(rows-1)+'%'];
@@ -419,7 +425,7 @@
     canvas.style.visibility='hidden';
     shadow.hidden=true;
     $('fallback').hidden=false;
-    for (const b of all('[data-costume]')) pressed(b,b.dataset.costume===outfit);
+    for (const b of wardrobe) pressed(b,b.dataset.costume===outfit);
     const thumb=app.thumbnails?.[outfit]||'media/'+outfit+'/'+(app.homepage?'thumbs.webp':'poses.webp')+app.mediaQuery;
     document.documentElement.style.setProperty('--thumbnails','url("'+thumb+'")');
     updateLinks();
@@ -437,7 +443,7 @@
       }
     }
     // The same-origin gallery already has the exact front frames. A link
-    // to the maker can start drawing before either GLB has finished loading.
+    // to the maker can start drawing before the GLB has finished loading.
     if (location.hash==='#maker') prepareProof();
     schedulePreview(Math.max(0,300-(performance.now()-started)));
     try {
@@ -481,7 +487,7 @@
       fallback(model?'WebGL 2 不可用，当前显示姿势缩略图':'未能载入模型，当前显示姿势缩略图');
     }
   }
-  for (const b of all('[data-costume]')) b.onclick=()=>{ if (b.dataset.costume!==outfit) wear(b.dataset.costume); };
+  for (const b of wardrobe) b.onclick=()=>{ if (b.dataset.costume!==outfit) wear(b.dataset.costume); };
   function paper(b) {
     stage.dataset.paper=b.dataset.paper;
     for (const k of all('#papers button')) pressed(k,k===b);
@@ -579,7 +585,8 @@
         }
       }
     }
-    save(new Blob([model.bytes],{type:'model/gltf-binary'}),outfit==='berry'?'Snowberry.glb':'Snowberry-Daisy.glb');
+    const suffix=outfit==='berry'?'':'-'+outfit[0].toUpperCase()+outfit.slice(1);
+    save(new Blob([model.bytes],{type:'model/gltf-binary'}),'Snowberry'+suffix+'.glb');
   };
   let studio=null;
   async function cursorSource(clip,data,y,p,flatOnly) {
@@ -610,7 +617,7 @@
     const backLabel=useFlat?'调整动作':'调整视角';
     const back=$('return-view').querySelector('span');
     if (back.textContent!==backLabel) back.textContent=backLabel;
-    const name=outfit==='berry'?'草莓装':'雏菊毛衣';
+    const name=clothing[outfit];
     const degree=r=>Math.round(r*180/Math.PI)+'°';
     const angle=useFlat || (!yaw && pitch===.069)?'正面':'水平 '+degree(yaw)+' / 俯仰 '+degree(pitch);
     const spec=name+' · '+current.action+' · '+angle;

@@ -1,28 +1,26 @@
 <!doctype html>
-<html data-media="e29c32ee4875" lang="zh-Hans">
+<html data-media="e8b1fcd4d3a6" lang="zh-Hans">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#fffaf3">
-  <meta name="description" content="带雪美回到桌面。在线试穿草莓装和雏菊毛衣，体验慢走、快跑、急停与点击送心。免费下载 Windows、macOS、Linux 指针与跟随程序。">
-  <title>Snowberry · 雪美的草莓指针</title>
+  <meta name="description" content="给雪美试穿五套衣服，带她跟着草莓指针跑。免费下载 Windows、macOS 和 Linux 版，附图解。">
+  <title>Snowberry 3.2 · 雪美的草莓指针</title>
   <meta property="og:title" content="Snowberry · 雪美的草莓指针">
-  <meta property="og:description" content="试试小跑、急停、点击送心。草莓装和雏菊毛衣，今天穿哪套？">
+  <meta property="og:description" content="选一套新衣，拖着雪美跑。来回晃一晃鼠标，看看她的小表情。">
   <meta property="og:url" content="https://taekchef.github.io/snowberry/">
   <link rel="canonical" href="https://taekchef.github.io/snowberry/">
   <meta property="og:type" content="website">
   <meta property="og:image" content="https://taekchef.github.io/snowberry/media/share.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="雪美戴着草莓帽在雏菊丛边挥手，旁边是快跑、送心和害羞的样子。">
+  <meta property="og:image:alt" content="雪美的草莓帽大头照，旁边是雏菊毛衣、海风水手服、蜂蜜小裙和丁香花裙四套造型。">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="media/mark.svg" type="image/svg+xml">
-  <link rel="preload" as="image" href="media/berry/cover.webp?v=e29c32ee4875">
-  <link rel="preload" as="image" href="media/stage.webp?v=e29c32ee4875">
-  <link rel="stylesheet" href="style.css?v=665939c37e04">
-  <link rel="modulepreload" href="motion.js?v=35414129ea5d">
-  <link rel="modulepreload" href="media/actions.js?v=e29c32ee4875">
-  <script src="app.js?v=7ebf2c77abe4" type="module"></script>
+  <link rel="preload" as="image" href="media/berry/cover.webp?v=e8b1fcd4d3a6">
+  <link rel="preload" as="image" href="media/stage.webp?v=e8b1fcd4d3a6">
+  <link rel="stylesheet" href="style.css?v=92fccf2e7a2c">
+  <script defer src="runtime.js?v=e486e93e1c7f"></script>
 </head>
 <body>
   <svg width="0" height="0" aria-hidden="true" class="defs" xmlns="http://www.w3.org/2000/svg">
@@ -45,6 +43,25 @@
     <symbol id="pause" viewBox="0 0 24 24"><path stroke-width="4" d="M8 5v14M16 5v14"/></symbol>
     <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="m7 5 12 7-12 7Z"/></symbol>
     <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="copy-icon" viewBox="0 0 24 24"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M15 6V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h1"/></symbol>
+    <symbol id="folder-icon" viewBox="0 0 112 88" stroke="#b9742e" stroke-linejoin="round" stroke-width="2.2">
+      <path d="M5 18Q5 6 16 6h24q5 0 9 4l8 8h38q11 0 11 10v41Q106 81 94 81H17Q5 81 5 69Z" fill="#ffbe55"/>
+      <path d="M13 35v-7q0-4 4-4h76q5 0 5 4v7" fill="#fffdf5" stroke="#de9736"/>
+      <path d="M3 40q-1-9 9-9h88q10 0 9 9l-3 31q-1 11-12 11H18Q7 82 6 71Z" fill="#ffdc77"/>
+      <path d="M12 39h27" fill="none" stroke="#fff1b7" stroke-linecap="round" stroke-width="5"/>
+      <path d="M12 73q1 5 9 5h71q8 0 8-5Z" fill="#f5b447" stroke="none"/>
+    </symbol>
+    <symbol id="zip-icon" viewBox="0 0 112 88">
+      <use href="#folder-icon"/>
+      <path d="M57 18v45" stroke="#ba783d" stroke-width="9"/>
+      <path d="M54 19v38m6-34v35" stroke="#fff7db" stroke-width="5" stroke-dasharray="4 4"/>
+      <path d="M50 58q0-5 7-5t7 5l3 11q0 6-10 6t-10-6Z" fill="#fff8e2" stroke="#a66d32" stroke-width="2"/>
+      <path d="M54 68h6" stroke="#a66d32" stroke-linecap="round" stroke-width="3.5"/>
+    </symbol>
+    <symbol id="click-icon" viewBox="0 0 40 40" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.6">
+      <path stroke="#ae344d" fill="#ff6781" d="M9 10l6 23 5-7 7 9 5-4-7-9 8-2Z"/>
+      <path stroke="#e94964" fill="none" d="M5 6 2 3m10 2 1-4M5 13l-4 1"/>
+    </symbol>
     <symbol id="star" viewBox="0 0 40 46"><path d="M20 1C22 15 26 20 39 23 26 26 22 31 20 45 17 31 14 26 1 23 14 20 17 15 20 1Z" fill="currentColor" stroke="#fffaf0" stroke-width="2.5" stroke-linejoin="round"/></symbol>
     <symbol id="heart" viewBox="0 0 24 24"><path d="M12 22C10 20 2 14 2 8A5.4 5.4 0 0 1 12 5 5.4 5.4 0 0 1 22 8C22 14 14 20 12 22Z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="win" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M1.8 4.3 10.6 3v8.1H1.8Zm10.4-1.5 10.1-1.6V11H12.2ZM1.8 12.7h8.8v8.1l-8.8-1.3Zm10.4 0h10.1v10.1l-10.1-1.6Z"/></symbol>
@@ -67,13 +84,12 @@
       <div class="clouds"></div>
       <div class="wrap layout">
         <div class="wardrobe" role="group" aria-label="选择衣服">
-          <button data-outfit="berry" aria-pressed="true"><img alt="" src="media/berry-hat.svg" width="29" height="26">草莓装</button>
-          <button data-outfit="daisy" aria-pressed="false"><img alt="" src="media/daisy-coat.svg" width="29" height="26">雏菊毛衣</button>
+          <button data-outfit="berry" aria-pressed="true" aria-label="草莓装" title="草莓装"><img alt="" src="media/berry-hat.svg" width="29" height="26">3.2 草莓装</button><a class="out-preview" href="play.html"><img src="media/sailor.svg" alt=""><img src="media/honey.svg" alt=""><img src="media/lilac.svg" alt="">试穿五套新衣 →</a>
         </div>
         <h1 id="headline" data-snowberry="text"><img src="media/title.svg" width="761" height="147" alt="雪美的草莓指针"></h1>
         <div class="calls">
-          <button class="big primary" id="try" aria-pressed="false"><svg class="icon"><use href="#cursor"/></svg><span>试试跟随</span></button>
-          <a class="big secondary" data-download href="#get"><svg class="icon"><use href="#download"/></svg>下载指针</a>
+          <button class="big primary" id="try" aria-pressed="false" data-snowberry="off"><svg class="icon"><use href="#cursor"/></svg><span>试试跟随</span></button>
+          <a class="big secondary" data-download href="#get"><svg class="icon"><use href="#download"/></svg>带她回家</a>
         </div>
         <div class="systems" role="group" aria-label="按系统下载">
           <a data-platform="Windows" href="?os=Windows#get"><svg class="icon"><use href="#win"/></svg>Windows</a>
@@ -82,11 +98,19 @@
         </div>
         <div class="systems fitting">
           <a id="tune" href="#fit" aria-label="调整跟随大小、间距和灵敏度" title="跟随设置" data-snowberry="off"><svg class="icon"><use href="#sliders"/></svg><span id="current-size">64 px</span></a>
-          <span>按住拖动</span>
+          <span class="draw-tip" title="不用按键。晃两下会发抖，画圈看星星眼，画爱心送飞吻，写 Z 打哈欠。">
+            不按键，晃两下或画
+            <svg width="74" height="22" viewBox="0 0 74 22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" role="img" aria-label="圆、爱心或 Z">
+              <circle cx="10" cy="11" r="7.6"/>
+              <path d="M37 19C35 17 28 13 28 8.5A4.8 4.8 0 0 1 37 6A4.8 4.8 0 0 1 46 8.5C46 13 39 17 37 19Z"/>
+              <path d="M57 4H70L57 18H70"/>
+            </svg>
+          </span>
+          <span class="drag-tip">拖动雪美</span>
         </div>
         <div class="scene">
           <div class="sky"></div>
-          <img class="garden" src="media/stage.webp?v=e29c32ee4875" width="1536" height="960" alt="">
+          <img class="garden" src="media/stage.webp?v=e8b1fcd4d3a6" width="1536" height="960" alt="">
           <div class="flight" aria-hidden="true">
             <svg viewBox="0 0 178 116" fill="none" stroke="#f47e88" stroke-width="3.3" stroke-linecap="round" stroke-dasharray="4.2 8.4">
               <path class="arc" d="M105 94C126 86 143 68 151 39"/>
@@ -98,7 +122,7 @@
             <svg id="floor" class="ground" width="448" height="448" viewBox="0 0 1000 1000" aria-hidden="true" fill="url(#cast)">
               <ellipse cx="500" cy="978" rx="344" ry="61"/><ellipse rx="85" ry="18"/><ellipse rx="85" ry="18"/>
             </svg>
-            <img class="cover" src="media/berry/cover.webp?v=e29c32ee4875" width="448" height="448" alt="">
+            <img class="cover" src="media/berry/cover.webp?v=e8b1fcd4d3a6" width="448" height="448" alt="">
             <canvas id="mascot" width="448" height="448" aria-hidden="true"></canvas>
             <canvas id="mirror" width="448" height="448" aria-hidden="true"></canvas>
             <canvas id="turntable" width="384" height="384" aria-hidden="true"></canvas>
@@ -113,15 +137,16 @@
     </section>
     <section class="wrap samples" id="actions" aria-labelledby="gallery-title">
       <div class="sample-heading">
-        <h2 id="gallery-title"><img src="media/flower.webp?v=e29c32ee4875" width="52" height="52" alt="">动作图鉴</h2>
-        <div class="tabs" role="group" aria-label="动作类型">
+        <h2 id="gallery-title"><img src="media/flower.webp?v=e8b1fcd4d3a6" width="52" height="52" alt="">动作图鉴</h2>
+        <div class="tabs" role="group" aria-label="动作类型" data-snowberry="off">
           <button data-tab="follow" aria-pressed="true">跟随 <span>16</span></button>
+          <button data-tab="emote" aria-pressed="false">表情 <span>16</span></button>
           <button data-tab="cursor" aria-pressed="false">指针 <span>32</span></button>
         </div>
       </div>
       <div class="catalog">
         <div class="browse">
-          <div class="selected">
+          <div class="selected" data-snowberry="off">
             <div class="enlarged" id="stage" aria-describedby="cue">
               <svg id="gallery-floor" class="ground" width="448" height="448" viewBox="0 0 1000 1000" aria-hidden="true" fill="url(#cast)">
                 <ellipse cx="500" cy="978" rx="344" ry="61"/><ellipse rx="85" ry="18"/><ellipse rx="85" ry="18"/>
@@ -149,13 +174,13 @@
             </div>
             <p class="sr" id="cue"></p>
           </div>
-          <div id="list" role="group" aria-label="选择动作"></div>
+          <div id="list" role="group" aria-label="选择动作" data-snowberry="off"></div>
         </div>
         <div id="fit" data-snowberry="off">
           <div class="tune-heading">
             <h3>跟随设置</h3>
             <button id="fit-reset" aria-label="恢复默认" title="恢复默认"><svg class="icon" aria-hidden="true"><use href="#undo"/></svg></button>
-            <button id="fit-share" aria-label="复制跟随链接" title="复制跟随链接"><svg class="icon" aria-hidden="true"><use href="#chain"/></svg><span aria-live="polite" class="sr">复制跟随链接</span></button>
+            <button id="fit-share" data-public aria-label="复制跟随链接" title="复制跟随链接"><svg class="icon" aria-hidden="true"><use href="#chain"/></svg><span aria-live="polite" class="sr">复制跟随链接</span></button>
             <button id="fit-try" aria-pressed="false">试试跟随</button>
           </div>
           <div class="tune-body">
@@ -201,40 +226,162 @@
     <section id="get" aria-labelledby="download-title">
       <div class="wrap download">
         <div class="sample-heading">
-          <h2 id="download-title"><img src="media/berry.webp?v=e29c32ee4875" width="52" height="52" alt="">带她回家</h2>
+          <h2 id="download-title"><img src="media/berry.webp?v=e8b1fcd4d3a6" width="52" height="52" alt="">带她回家</h2>
+          <a id="video-link" href="media/flight.mp4?v=e8b1fcd4d3a6" aria-label="看八向跟随演示"><svg class="icon"><use href="#play"/></svg>看演示</a>
           <div class="os-tabs" role="group" aria-label="选择系统">
-            <button data-os="Windows"><svg class="icon"><use href="#win"/></svg>Windows</button>
-            <button data-os="macOS"><svg class="icon"><use href="#mac"/></svg>macOS</button>
-            <button data-os="Linux"><svg class="icon"><use href="#linux"/></svg>Linux</button>
+            <button data-os="Windows" aria-controls="choices steps"><svg class="icon"><use href="#win"/></svg>Windows</button>
+            <button data-os="macOS" aria-controls="choices steps"><svg class="icon"><use href="#mac"/></svg>macOS</button>
+            <button data-os="Linux" aria-controls="choices steps"><svg class="icon"><use href="#linux"/></svg>Linux</button>
           </div>
         </div>
         <div class="packages">
-          <div id="choices"></div>
-          <div class="links">
-            <a id="install-doc" href="https://github.com/taekchef/snowberry/blob/main/docs/INSTALL.txt">安装说明</a>
-            <a href="https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Preview.zip">离线试用</a>
-            <a id="all-releases" href="https://github.com/taekchef/snowberry/releases/tag/v3.1.0">全部文件与校验</a>
+          <div id="choices" aria-live="polite">
+            <div class="gift" aria-hidden="true">
+              <img alt="" src="media/tools/arrow.svg" width="54" height="54">
+              <span class="thumb" data-pose="run"></span>
+              <svg class="star"><use href="#star"/></svg>
+            </div>
+            <div class="package-details">
+              <h3 id="package-title">草莓指针 + 桌面跟随</h3><p class="beta-name">3.2 体验版 · 草莓装 · 64 个动作</p>
+              <p id="requirements"></p>
+              <div class="links">
+                <a class="big primary fetch" id="package-link" href="#steps"><svg class="icon"><use href="#download"/></svg><span>查看用法</span></a>
+                <a id="all-releases" data-public href="https://github.com/taekchef/snowberry/releases" title="系统指针版、离线试用与校验值">旧版 ↗</a>
+              </div>
+            </div>
           </div>
         </div>
         <div id="recording" data-snowberry="off">
-          <div class="reels" role="group" aria-label="演示视频">
-            <button data-video="flight" aria-pressed="true">八向跟随</button>
-            <button data-video="wine" aria-pressed="false">Windows</button>
-            <button data-video="x11" aria-pressed="false">Linux</button>
-          </div>
-          <video controls muted playsinline preload="none" width="1080" height="1350" aria-label="八向跟随，无声演示" aria-describedby="video-caption" poster="media/flight.jpg?v=e29c32ee4875" src="media/flight.mp4?v=e29c32ee4875"></video>
+          <video controls muted playsinline preload="none" width="1080" height="1350" aria-label="八向跟随，无声演示" aria-describedby="video-caption" poster="media/flight.jpg?v=e8b1fcd4d3a6" src="media/flight.mp4?v=e8b1fcd4d3a6"></video>
           <p id="video-caption">网页模拟 · 八向移动与拖拽</p>
         </div>
+        <section id="steps" aria-labelledby="steps-title" data-snowberry="off">
+          <div class="step-heading">
+            <h3 id="steps-title">下载后怎么用？</h3>
+            <a id="install-doc" href="guide-Windows.html">Windows 详细图解 →</a>
+          </div>
+          <div data-guide="Windows">
+            <ol role="list">
+              <li>
+                <div class="figure unpack" aria-hidden="true">
+                  <svg class="zip"><use href="#zip-icon"/></svg>
+                  <div class="file-menu"><svg class="icon"><use href="#folder-icon"/></svg>全部提取…</div>
+                  <svg class="tap"><use href="#click-icon"/></svg>
+                </div>
+                <h4>找到下载包，全部提取</h4>
+                <p><span data-folder>在「下载」文件夹里找到</span><br><span class="folder-name">Snowberry-Companion-Windows.zip</span><br>右键点它，选「全部提取」→「提取」。</p>
+              </li>
+              <li>
+                <div class="figure open-app" aria-hidden="true">
+                  <div class="explorer">
+                    <small><svg><use href="#folder-icon"/></svg>Snowberry-Companion</small>
+                    <svg viewBox="0 0 68 12" class="window-buttons" stroke="currentColor" stroke-width="1.3" fill="none"><path d="M0 6h10M29 2h9v8h-9ZM57 2l9 8m0-8-9 8"/></svg>
+                    <div><span class="face"><img src="media/berry/cover.webp?v=e8b1fcd4d3a6" alt="" width="32" height="32"></span>Snowberry.exe</div>
+                  </div>
+                  <svg class="tap"><use href="#click-icon"/></svg>
+                </div>
+                <h4>双击 Snowberry.exe</h4>
+                <p>打开解压后的文件夹，双击雪美图标。<br>文件名可能只显示 Snowberry。<br>指针变成草莓，雪美就跟上啦。</p>
+              </li>
+              <li>
+                <div class="figure desktop" aria-hidden="true">
+                  <div class="mini-pair"><img src="media/tools/arrow.svg" width="32" height="32" alt=""><span class="thumb" data-pose="joy"></span></div>
+                  <div class="menu win-menu"><b>换装<span>›</span></b><span><svg class="icon"><use href="#check"/></svg>草莓指针</span>退出雪美</div>
+                  <div class="tray"><svg class="icon"><use href="#chevron"/></svg><span class="face"></span>10:24</div>
+                  <svg class="tap"><use href="#click-icon"/></svg>
+                </div>
+                <h4>点屏幕右下角的雪美</h4>
+                <p>点「换装」挑件新衣。<br>取消勾选「草莓指针」可恢复原指针。<br>想一起关掉，点「退出雪美」。</p>
+              </li>
+            </ol>
+            <p class="tip">右下角找不到雪美？再双击 Snowberry.exe 就能打开菜单。</p>
+          </div>
+          <div data-guide="macOS" hidden>
+            <ol role="list">
+              <li>
+                <div class="figure mac-unpack" aria-hidden="true">
+                  <svg class="zip"><use href="#zip-icon"/></svg>
+                  <svg class="icon"><use href="#chevron"/></svg>
+                  <svg class="folder"><use href="#folder-icon"/></svg>
+                  <svg class="tap"><use href="#click-icon"/></svg>
+                </div>
+                <h4>双击下载包解压</h4>
+                <p><span data-folder>在「下载」文件夹里双击</span><br><span class="folder-name">Snowberry-Companion-macOS.zip</span><br>如果已经是文件夹，直接打开。</p>
+              </li>
+              <li>
+                <div class="figure terminal" aria-hidden="true">
+                  <div class="shell"><i></i><i></i><i></i><code>Snowberry.command</code><span>Y <kbd>↵</kbd></span></div>
+                </div>
+                <h4>双击 Snowberry.command</h4>
+                <p>在终端按 Y 再回车，等雪美出现。<br>若提示安装 <a href="https://developer.apple.com/documentation/xcode/installing-the-command-line-tools" target="_blank" rel="noopener">命令行工具</a>，点「安装」。<br>装好后再双击一次，按 Y 再回车。</p>
+              </li>
+              <li>
+                <div class="figure desktop mac-bar" aria-hidden="true">
+                  <div class="mini-pair"><img src="media/tools/arrow.svg" width="32" height="32" alt=""><span class="thumb" data-pose="joy"></span></div>
+                  <div class="tray"><span class="face"></span>10:24</div>
+                  <div class="menu"><b>草莓指针<span>›</span></b>导入到 Mousecape</div>
+                  <svg class="tap"><use href="#click-icon"/></svg>
+                </div>
+                <h4>想换草莓指针？</h4>
+                <p>另装 <a href="https://github.com/alexzielenski/Mousecape/releases" target="_blank" rel="noopener">Mousecape</a>。点菜单栏雪美 →<br>草莓指针 → 导入到 Mousecape。<br>在 Mousecape 选中主题，再点<br>Capes → Apply Cape。</p>
+              </li>
+            </ol>
+            <p class="tip">下次双击 Snowberry.app。点菜单栏雪美可换装或退出。恢复默认指针请在 Mousecape 按 ⌘R。</p>
+          </div>
+          <div data-guide="Linux" hidden>
+            <ol role="list">
+              <li>
+                <div class="figure unpack" aria-hidden="true">
+                  <svg class="zip"><use href="#zip-icon"/></svg>
+                  <div class="file-menu"><svg class="icon"><use href="#folder-icon"/></svg>解压到此处</div>
+                  <svg class="tap"><use href="#click-icon"/></svg>
+                </div>
+                <h4>解压下载包</h4>
+                <p><span data-folder>在「下载」文件夹里找到</span><br><span class="folder-name">Snowberry-Companion-Linux.tar.gz</span><br>右键点它，选「解压到此处」。<br>打开含 Snowberry.sh 的文件夹。</p>
+              </li>
+              <li>
+                <div class="figure terminal" aria-hidden="true">
+                  <div class="shell"><i></i><i></i><i></i><code>sh ./Snowberry.sh</code><span><kbd>↵</kbd></span></div>
+                </div>
+                <h4>复制命令到终端</h4>
+                <p>右键点空白处，选「在终端中打开」。<br>复制下行，右键选「粘贴」，按回车。</p>
+                <button id="copy-command" title="复制命令" aria-label="复制启动命令">
+                  <code>sh ./Snowberry.sh</code><svg class="icon"><use href="#copy-icon"/></svg>
+                </button>
+                <span id="command-status" class="sr" role="status"></span>
+              </li>
+              <li>
+                <div class="figure desktop linux-panel" aria-hidden="true">
+                  <div class="mini-pair"><img src="media/tools/arrow.svg" width="32" height="32" alt=""><span class="thumb" data-pose="joy"></span></div>
+                  <div class="menu">
+                    <span><svg class="icon"><use href="#check"/></svg>草莓指针</span>
+                    <b>装扮<img alt="" src="media/berry-hat.svg" width="21" height="20"><img alt="" src="media/daisy-coat.svg" width="21" height="20"><img alt="" src="media/sailor.svg" width="21" height="20"><img alt="" src="media/honey.svg" width="21" height="20"><img alt="" src="media/lilac.svg" width="21" height="20"></b>
+                    <em>退出</em>
+                  </div>
+                  <svg class="tap"><use href="#click-icon"/></svg>
+                </div>
+                <h4>看到「装扮」了？</h4>
+                <p>雪美会跟着草莓跑。<br>终端可以最小化，别关掉。<br>点头像换衣，点「退出」恢复原指针。</p>
+              </li>
+            </ol>
+            <p class="tip">看到「安装雪美指针」？选好衣服后点它，在系统光标设置里选 Snowberry。选回原主题即可恢复。</p>
+          </div>
+        </section>
       </div>
     </section>
   </main>
   <footer>
     <div class="wrap foot">
-      <p>非官方同人作品 · 角色权利归原权利人</p>
-      <div><a href="https://github.com/taekchef/snowberry/releases/tag/v3.1.0">v3.1.0</a><a href="https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/Snowberry-Source.zip">下载源码</a><a href="https://github.com/taekchef/snowberry/blob/main/docs/REFERENCES.md" target="_blank" rel="noopener">制作参考</a><a href="#top" aria-label="回到顶部" title="回到顶部">↑</a></div>
+      <p>非官方同人作品 · 同人美术仅限非商业用途</p>
+      <div>
+        <a data-public href="https://github.com/taekchef/snowberry/releases">历史版本</a>
+        <a data-public href="https://github.com/taekchef/snowberry">GitHub</a>
+        <a href="https://github.com/taekchef/snowberry/blob/main/docs/REFERENCES.md" target="_blank" rel="noopener">制作参考</a><a href="moves.html">手势图解</a>
+        <a href="#top" aria-label="回到顶部" title="回到顶部">↑</a>
+      </div>
     </div>
   </footer>
   <canvas id="follower" width="128" height="128" aria-hidden="true"></canvas>
-  <noscript><p>在线互动需要 JavaScript。也可直接<a href="https://github.com/taekchef/snowberry/releases/tag/v3.1.0">前往 GitHub 下载</a>。</p></noscript>
+  <noscript><p>互动预览需要 JavaScript。<a data-public href="https://github.com/taekchef/snowberry/releases">前往 GitHub 下载</a></p></noscript>
 </body>
 </html>

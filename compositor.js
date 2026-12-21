@@ -166,6 +166,7 @@
       const w=work.canvas.width;
       const box={x:w,y:w,r:0,b:0};
       const frames=[];
+      let lastYield=performance.now();
       // Use the union of ALL silhouettes, including props and moving hands.
       // Auto-fitting each frame separately would move the character as it blinks.
       for (let i=0;i<clip.frames;i++) {
@@ -177,7 +178,12 @@
         bounds(raw,box);
         if (i===0) first?.(work.canvas);
         progress(.77*(i+1)/clip.frames,i+1);
-        if (i%yieldEvery===0) await next();
+        // On a slow WebGL device even one readback can take a full frame.
+        // Give input and cancellation a chance before sampling the next pose.
+        if (i%yieldEvery===0 || performance.now()-lastYield>=16) {
+          await next();
+          lastYield=performance.now();
+        }
       }
       if (cancelled()) return null;
       if (box.x<=0||box.y<=0||box.r>=w||box.b>=w||box.r<box.x) throw new Error('Camera bounds');
