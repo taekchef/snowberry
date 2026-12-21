@@ -613,10 +613,3 @@ video{display:block;max-height:235px;max-width:100%;width:auto;height:auto;backg
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
-
-.wardrobe .out-preview{display:flex;align-items:center;justify-content:center;flex:1 0 auto;gap:5px;font-size:.91rem;color:#92423e;padding:4px 10px;font-weight:bold}
-.wardrobe .out-preview img{width:26px;height:26px;object-fit:contain}
-#toggle-look{display:none!important}
-.package-details .beta-name{color:#b92e48;margin-top:4px;font-size:.95rem}
-@media(max-width:720px){.wardrobe .out-preview{font-size:.8rem;padding-inline:4px;gap:2px}.wardrobe .out-preview img{width:21px}}
-@media(max-width:354px){.wardrobe .out-preview img:not(:first-child){display:none}}

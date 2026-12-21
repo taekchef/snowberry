@@ -1143,7 +1143,7 @@ const mediaQuery = root.dataset.media ? '?v='+root.dataset.media : '';
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const touch = matchMedia('(hover: none) and (pointer: coarse)');
 const byId = Object.fromEntries(clips.map((clip, i) => [clip.id, {...clip,index:i}]));
-const dl = 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0-beta.1/';
+const dl = 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/';
 // A private preview opts in through the HTML, never a URL parameter.
 // Only the all-in-one archive has desktop packages beside Snowberry-Preview.
 const localPreview = root.hasAttribute('data-local');
