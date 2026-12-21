@@ -1,6 +1,20 @@
-Snowberry 是非官方同人作品。雪美及《动物森友会》相关角色权利归任天堂等原权利人。
-程序的开放许可不包含角色及其衍生图像、模型或动画。分享时请保留说明并自行确认使用范围。
+Snowberry 是非官方同人项目，与任天堂无隶属关系，未获任天堂赞助或背书。
+雪美（ゆきみ / Flurry）及《动物森友会》原作相关角色的著作权归任天堂所有。
+其他第三方知识产权归各自权利人所有。
 
-Snowberry is an independent fan project. Flurry and Animal Crossing belong to
-Nintendo and their respective rights holders. The MIT license for the code
-does not grant rights to the character, likeness, models or animated artwork.
+MIT 许可仅适用于本项目的源代码，不涵盖角色形象、同人模型、纹理、渲染图或动画。
+同人美术资产仅限非商业用途。本声明不授予使用任天堂或其他第三方知识产权的许可。
+
+Third-Party Intellectual Property Notice
+
+Snowberry is an unofficial fan project. It is not affiliated with, endorsed
+by, or sponsored by Nintendo. Nintendo owns the copyright in Flurry and the
+original Animal Crossing characters. All other third-party intellectual
+property belongs to its respective owners.
+
+The MIT License applies only to this project's source code. It does not
+cover character likenesses or fan artwork, including 3D models, textures,
+renders, and animations.
+
+Fan artwork is for non-commercial use only. This notice does not grant
+permission to use Nintendo's or any other third party's intellectual property.

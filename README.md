@@ -115,6 +115,10 @@ python make.py windows linux macos
 
 本项目使用 AI 辅助建模、动画编排和开发。没有提取游戏资源，也没有收录其他创作者的指针文件、截图或模型。
 
-工具代码与原创草莓工具图标按 [MIT](LICENSE) 开放。雪美（ゆきみ / Flurry）及《动物森友会》相关权利归任天堂等原权利人。本项目为非官方同人创作，代码许可不授予角色、商标、衍生模型或动画的使用权。详见 [作品说明](art/NOTICE.txt)。
+[MIT 许可](LICENSE) 只适用于源代码。同人美术资产仅限非商业用途。雪美（ゆきみ / Flurry）及《动物森友会》相关权利归任天堂等原权利人。本项目为非官方同人创作，代码许可不授予角色、商标、衍生模型或动画的使用权。详见 [作品说明](art/NOTICE.txt)。
 
-**English.** Snowberry is an independent fan-made cursor project featuring Flurry, with Blender-generated poses, Windows ANI/CUR, Linux Xcursor and macOS Mousecape exporters. The MIT-licensed tooling works with your own artwork. Character rights are excluded.
+## Disclaimer & License
+
+Snowberry is an unofficial fan project. It is not affiliated with, endorsed by, or sponsored by Nintendo. Nintendo owns the copyright in Flurry and the original Animal Crossing characters.
+
+The [MIT License](LICENSE) applies only to this project's source code. Fan artwork, including character models, textures, renders, and animations, is excluded from the MIT License and is for **non-commercial use only**. This project grants no rights to third-party intellectual property. See the [Third-Party Intellectual Property Notice](art/NOTICE.txt).
