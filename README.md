@@ -29,6 +29,8 @@
 
 ### 创作与源码
 
+[下载完整离线官网（约 319 MiB）](https://github.com/taekchef/snowberry/archive/7102114e1a6dca3231732ad63e083cf56bb8fa7a.zip)。解压后双击 `index.html` 看跟随和动作，或打开 `studio.html` 自制指针。三个系统的桌面程序需单独下载。
+
 [3D 工坊](https://taekchef.github.io/snowberry/studio.html) · [离线 3D 查看器](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-3D.zip) · [通用工具包](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-CursorKit.zip) · [离线制作工具](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Maker.html) · [完整源码](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Source.zip) · [校验与构建](https://github.com/taekchef/snowberry/blob/56b06b73f882411d545547aca247f65c12215753/docs/VERIFY.md)
 
 | 造型 | 预览 | 模型 | 工程 |
