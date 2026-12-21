@@ -1,4 +1,4 @@
-"""Render a 1200 × 630 share card from the same assets as the public page."""
+"""Render the alternate outfit lineup. The website uses the artwork in docs/share.jpg."""
 from argparse import ArgumentParser
 from io import BytesIO
 from math import pi, sin
@@ -52,6 +52,7 @@ def paint(cache, dest):
 if __name__=='__main__':
     cli=ArgumentParser()
     cli.add_argument('--cache',type=Path,default=ROOT/'build')
-    cli.add_argument('--out',type=Path,default=ROOT/'docs/share.jpg')
+    cli.add_argument('--out',type=Path,default=ROOT/'dist/Snowberry-Lineup.jpg')
     args=cli.parse_args()
+    args.out.parent.mkdir(parents=True,exist_ok=True)
     paint(args.cache,args.out)

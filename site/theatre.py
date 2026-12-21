@@ -1,10 +1,27 @@
 """Publish the small theatre next to the homepage. Load only the selected outfit."""
 from argparse import ArgumentParser
 from hashlib import sha256
+from html import escape
 from pathlib import Path
 import json
+import re
 
 from gesture_card import poster
+
+
+def social_card(page, filename, description):
+    """Reuse the public artwork without adding network requests to offline players."""
+    home = Path(__file__).with_name('index.html').read_text('utf-8')
+    title = page.split('<title>', 1)[1].split('</title>', 1)[0]
+    shared = ('property="og:image', 'name="twitter:image', 'name="twitter:card"',
+              'property="og:site_name"', 'property="og:locale"', 'property="og:type"')
+    tags = [line for line in home.splitlines() if any(key in line for key in shared)]
+    base = re.search(r'<link rel="canonical" href="(https://[^"]+/)">', home)[1]
+    tags.append(f'  <meta property="og:url" content="{base}{filename}">')
+    for prop, prefix in (('property','og'), ('name','twitter')):
+        tags.append(f'  <meta {prop}="{prefix}:title" content="{title}">')
+        tags.append(f'  <meta {prop}="{prefix}:description" content="{escape(description)}">')
+    return page.replace('</title>', '</title>\n' + '\n'.join(tags), 1)
 
 
 def publish(sampler, dest, separate=False):
@@ -45,10 +62,12 @@ def publish(sampler, dest, separate=False):
     config = json.dumps(app, ensure_ascii=False, separators=(',', ':')).replace('</', r'<\/')
     page = before + 'window.Snowberry=' + config + ';\n' + code
     assert '离线版' not in page and len(page.encode()) < 2 * 1024**2
+    page = social_card(page, 'play.html', '给雪美挑一套衣服，点播她的 16 个小表情。')
     (dest/'play.html').write_text(page, encoding='utf-8', newline='\n')
     guide = poster(sampler).replace('<span>鼠标手势</span>',
         '<a style="color:inherit" href="play.html">试试手势 →</a>')
     assert 'href="play.html"' in guide
+    guide = social_card(guide, 'moves.html', '来回晃一晃、画颗心、绕个圈或写个 Z，看看雪美怎么回应。')
     (dest/'moves.html').write_text(guide, encoding='utf-8', newline='\n')
 
 

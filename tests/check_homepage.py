@@ -130,7 +130,17 @@ def check_page(folder, dist):
     css = (folder/'style.css').read_text('utf-8')
     assert '<dialog' not in html and '<details' not in html
     assert 'showModal(' not in app and 'alert(' not in app
-    assert 'https://taekchef.github.io/snowberry/media/share.jpg' in html
+    social = 'https://taekchef.github.io/snowberry/media/share-flight.jpg'
+    for target in (folder/'index.html',folder/'play.html',folder/'moves.html'):
+        if target.exists():
+            markup = target.read_text('utf-8').split('</head>',1)[0]
+            path = '' if target.name == 'index.html' else target.name
+            assert f'<meta property="og:url" content="https://taekchef.github.io/snowberry/{path}">' in markup
+            for tag in ('property="og:image"', 'name="twitter:image"'):
+                assert markup.count(f'<meta {tag} content="{social}">')==1,target
+            assert 'name="twitter:card" content="summary_large_image"' in markup
+            assert 'property="og:image:type" content="image/jpeg"' in markup
+            assert 'property="og:image:alt"' in markup and 'name="twitter:image:alt"' in markup
     assert '<link rel="canonical" href="https://taekchef.github.io/snowberry/">' in html
     page = Page()
     page.feed(html)
@@ -199,7 +209,8 @@ def check_page(folder, dist):
         assert pic.format=='JPEG' and pic.width>=480 and abs(pic.width/pic.height-4/5)<.01
         pic.verify()
     assert (folder/'media/share.jpg').read_bytes() == (ROOT/'docs/share.jpg').read_bytes()
-    with Image.open(folder/'media/share.jpg') as card:
+    assert (folder/'media/share-flight.jpg').read_bytes() == (ROOT/'docs/share.jpg').read_bytes()
+    with Image.open(folder/'media/share-flight.jpg') as card:
         assert card.size==(1200,630)
         card.verify()
     if dist:

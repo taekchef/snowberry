@@ -126,7 +126,7 @@ NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage --s
 - 在支持 WebGL 2 的浏览器中，上述测试会暂停雏菊毛衣模型的请求，检查正面动画能否先行导出带四档尺寸的 CUR。恢复请求后核对模型选帧和指针像素。
 - 可选的 Node.js 测试需要 22.7 或更新版本，在离线 DOM 中点击 320 种动作和服装组合、试用每个尺寸和落点。把 `build/homepage` 换成解压后的 `build/portable/Snowberry-Preview` 可复测离线脚本。
 
-只有改动首页代码时，可用 `python site/build.py --pages-only` 快速更新已有的 `build/homepage/`。更新了姿态、衣服或工坊时要完整重建。重新生成分享图片用 `python src/cover.py`。公开发布见 [GitHub Pages](PAGES.md)。
+只有改动首页代码时，可用 `python site/build.py --pages-only` 快速更新已有的 `build/homepage/`。更新了姿态、衣服或工坊时要完整重建。官网分享图在 `docs/share.jpg`，由项目渲染的雪美形象配合 AI 生成。更新后重新运行网页构建即可。`python src/cover.py` 另存五套衣服的合影到 `dist/Snowberry-Lineup.jpg`。公开发布见 [GitHub Pages](PAGES.md)。
 
 ## 离线试玩与图解
 

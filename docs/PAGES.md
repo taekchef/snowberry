@@ -72,7 +72,7 @@ python site/build.py --sampler dist/Snowberry-Play.html --offline dist/Snowberry
 3. 把 `build/homepage/` **里面**的文件发布到独立的 `gh-pages` 分支根目录，附一个空的 `.nojekyll`。只发布生成的静态文件。构建缓存、源码、第三方参考图均不进入该分支。
 4. 在仓库「Settings → Pages」选择「Deploy from a branch」，设置 `gh-pages` 和 `/ (root)`。构建完成后，匿名打开 `https://<账号>.github.io/<仓库名>/`，再测试带参数的动作链接、换装和各平台的下载。遇到缓存时可先比对线上 `index.html` 与本地文件的 SHA-256。
 
-构建脚本从首页读取 `canonical` 地址，生成工坊的分享链接和封面地址。请保留网址末尾的斜杠。首页和工坊的分享图分别是 `media/share.jpg` 和 `media/studio.jpg`。工坊使用通用封面，打开链接后才显示指定的姿势。
+构建脚本从首页读取 `canonical` 地址，生成工坊的分享链接和封面地址。请保留网址末尾的斜杠。首页、小剧场和手势页使用 `media/share-flight.jpg`，原图在 `docs/share.jpg`。旧链接 `media/share.jpg` 也会更新。工坊使用通用封面 `media/studio.jpg`，打开链接后才显示指定的姿势。
 
 构建时会根据脚本和样式的内容生成 `?v=` 版本参数。动作表、模型、图集和录屏共同使用一组版本号，换装和导出时也按同一版本读取。修改文件后重新构建并同步完整目录，就能让以前访问过的浏览器更新缓存。
 

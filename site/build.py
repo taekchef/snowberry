@@ -144,7 +144,7 @@ def assets(cache, build, out, resume, native_only=False):
     for name in ('logo.svg','title.svg','mark.svg','clouds.svg','berry-hat.svg','daisy-coat.svg',
                  'sailor.svg','honey.svg','lilac.svg'):
         shutil.copyfile(ROOT/'web'/name,out/name)
-    for name in ('flight.mp4', 'flight.jpg', 'share.jpg'):
+    for name in ('flight.mp4', 'flight.jpg'):
         shutil.copyfile(ROOT/'docs'/name,out/name)
     studio_card.paint(cache,out/'studio.jpg')
     for prop in ('stage','flower','berry'):
@@ -218,6 +218,9 @@ def runtime(out):
 
 
 def pages(out):
+    # Versioned card for link previews. Keep the old URL valid for shared links.
+    for name in ('share-flight.jpg', 'share.jpg'):
+        shutil.copyfile(ROOT/'docs/share.jpg', out/'media'/name)
     for name in ('style.css','app.js','index.html','motion.js'):
         shutil.copyfile(SITE/name,out/name)
     (out/'runtime.js').write_text(runtime(out), encoding='utf-8', newline='\n')
