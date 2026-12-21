@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#fff9ef">
+<title>和雪美打招呼 · Snowberry</title>
+<link rel="icon" href="@mark@">
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.65 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:#563328;background:#fffaf2}
+body{margin:0 auto;padding:30px 24px;max-width:916px}
+header{display:flex;align-items:center;gap:6px}
+header img{width:auto;height:35px}
+header img+img{height:29px}
+h1{margin:28px 0 5px;line-height:1.35;font-size:2rem;letter-spacing:.018em}
+h2{font-size:1.17rem;margin:0 0 5px}
+h2 span{margin:0 9px;color:var(--ink)}
+p{margin:0;line-height:1.7}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:22px 0 26px}
+article{--ink:#406fc6;--tint:#edf5ff;background:white;border:1px solid #f4e3d6;border-radius:22px;padding:11px 11px 17px;text-align:center}
+article:nth-child(2){--ink:#cf3955;--tint:#fff0f1}
+article:nth-child(3){--ink:#157965;--tint:#e8f7ef}
+article:nth-child(4){--ink:#8961be;--tint:#f6efff}
+article p{font-size:.93rem}
+.demo{overflow:hidden;background:radial-gradient(#fff9 1.8px,transparent 2px) 0 0/14px 14px,var(--tint);padding:8px 4% 5px 8%;border-radius:15px;display:flex;align-items:center;justify-content:space-between;margin-bottom:11px}
+.demo img{width:56%}
+svg{width:39%;fill:none;stroke:var(--ink);stroke-linejoin:round;stroke-linecap:round;stroke-width:2.4}
+.rail{opacity:.2}
+circle{fill:white;stroke-width:1.6}
+@media screen and (prefers-reduced-motion:no-preference) {
+ .trace{stroke-dasharray:100;animation:draw 3.4s ease-in-out infinite}
+ article:first-child .trace{animation-name:shake}
+ @keyframes draw{0%,10%{stroke-dashoffset:100}55%,100%{stroke-dashoffset:0}}
+ @keyframes shake{0%,10%{stroke-dashoffset:100}28%,100%{stroke-dashoffset:0}}
+}
+aside{display:flex;align-items:center;border-block:1px dashed #e6cdbb;padding:12px 0;gap:12px}
+aside img{width:18%;max-width:130px}
+aside p+p{margin-top:6px}
+b{color:#aa314b}
+footer{display:flex;justify-content:space-between;gap:8px;font-size:.9rem;padding-top:16px;color:#745349}
+@media screen and (max-width:680px) {
+ body{padding:24px 16px}
+ main{grid-template-columns:1fr}
+ h1{font-size:1.7rem}
+ article{padding:9px 9px 14px}
+ aside img{display:none}
+ footer{font-size:.8rem}
+}
+@page{size:A4;margin:10mm 12mm}
+@media print{
+ :root{font-size:14px;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ body{padding:0}
+ header{padding-bottom:12px;border-bottom:1px solid #f4e3d6}
+ header img+img{height:33px;width:148px}
+ h1{margin:14px 0 5px;font-size:1.7rem}
+ main{gap:12px;margin:16px 0 21px}
+ article{padding-bottom:13px}
+ .demo{margin-bottom:10px}
+ .demo img{width:55%}
+}
+</style>
+</head>
+<body>
+<header><img alt="" src="@mark@"><img alt="Snowberry" src="@logo@"></header>
+<h1>和雪美打个招呼</h1>
+<p>打开桌面跟随，<b>松开鼠标按键</b>。从小圆点出发，一笔画完，停一下看她的表情。</p>
+<main>
+@cards@
+</main>
+<aside>
+<img src="@still@" alt="穿雏菊毛衣的雪美在扫地">
+<div>
+<p><b>没反应？</b> 先停稳，再画大一点。成功后等 4 秒再试。Linux 需要 X11 才能跟随。</p>
+<p><b>让她歇会儿。</b> 放下鼠标，看看她会不会拿起扫帚、给花浇水，或者偷偷吃颗草莓。</p>
+</div>
+</aside>
+<footer><span>Snowberry 3.2 · 非官方同人作品</span><span>鼠标手势</span></footer>
+</body>
+</html>

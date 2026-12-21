@@ -37,7 +37,7 @@ main {margin-bottom:24px}
 #viewer:focus,#make-title:focus {outline:none}
 .player,.index {height:clamp(570px,calc(100dvh - 155px),816px);min-width:0}
 .player {display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}
-.stage {isolation: isolate; overflow: hidden; position: relative;
+.stage {isolation: isolate; overflow: hidden; position: relative; container:stage / inline-size;
   --sky: #b5e6d6; --end: #f4f4d7; --disc: #fffced57; --text: #386956; --dot: #5bb89e;
   background: radial-gradient(ellipse at 50% 43%,#ffffff32,transparent 66%),linear-gradient(var(--sky),var(--end));}
 .stage[data-paper=peach] {--sky:#ffcdd5;--end:#fff1d4;--disc:#fff4d572;--text:#894849;--dot:#e88f89}
@@ -74,10 +74,31 @@ main {margin-bottom:24px}
 .round {width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#fffffff2;box-shadow:0 3px 0 #5a3c2b15}
 .wardrobe,.camera-actions,.tools,#papers,#hint,#loading {position:absolute;z-index:2}
 .wardrobe {left:23px;top:20px;background:#fffaf0da;border-radius:30px;padding:4px;gap:2px;box-shadow:0 3px 0 #5a3c2b0e}
-.wardrobe button {padding:5px 14px;gap:7px;justify-content:center;border-radius:24px;font-weight:650;font-size:14px}
+.wardrobe button {padding:5px 10px;gap:5px;justify-content:center;border-radius:24px;font-weight:650;font-size:14px;white-space:nowrap}
 .wardrobe button img {width:27px;height:25px}
 .wardrobe button[aria-pressed=true] {color:var(--berry);background:white;box-shadow:0 2px 6px #854e3f24}
 .wardrobe [data-costume=daisy][aria-pressed=true] {color:#237154}
+.wardrobe [data-costume=sailor][aria-pressed=true] {color:#26579c}
+.wardrobe [data-costume=honey][aria-pressed=true] {color:#8e520d}
+.wardrobe [data-costume=lilac][aria-pressed=true] {color:#7841a5}
+.wardrobe button:hover:not([aria-pressed=true]) {background:#fffcf4ac}
+/* Below 630 px we keep the five positions fixed while changing clothes.
+   Each remains a labelled button even when only the icon is visible. */
+@container stage (max-width:630px) {
+  .wardrobe button span {display:none}
+  .wardrobe button[data-costume] {padding:5px 8px;min-height:36px;min-width:37px}
+}
+@container stage (max-width:405px) {
+  .wardrobe button[data-costume] {padding-inline:5px;min-width:34px}
+}
+@container stage (max-width:354px) {
+  #copy-pose {position:absolute;top:40px;right:0}
+}
+@container stage (max-width:335px) {
+  #full-snap {position:absolute;top:40px;right:0}
+  #copy-pose {position:static}
+  .wardrobe button[data-costume] {min-width:32px}
+}
 .camera-actions {right:23px;top:21px;display:flex;align-items:center;gap:7px}
 #full-snap {background:#fffffff2;box-shadow:0 3px 0 #5a3c2b15;min-height:38px;padding:0 14px;border-radius:24px;white-space:nowrap;font-size:13px;font-weight:650}
 .camera-actions button:hover:not(:disabled) {background:white;color:var(--berry)}
@@ -130,7 +151,7 @@ h2 {font-size:24px}
 h1 {font-size:24px;letter-spacing:.02em}
 .book-title small {font-size:14px;background:#ffe3e4;padding:3px 10px;border-radius:18px;color:var(--berry);font-weight:700}
 #groups {gap:4px;margin:20px 0 17px}
-#groups button {font-size:14px;padding:7px 2px;font-weight:650;flex:1;border-radius:30px}
+#groups button {font-size:14px;padding:7px 2px;font-weight:650;flex:1;min-height:34px;white-space:nowrap;border-radius:30px}
 #groups button:hover {color:var(--pink)}
 #groups [aria-pressed=true],#groups [aria-pressed=true]:hover {color:#fff;background:var(--pink)}
 #actions {display:grid;align-content:start;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;overflow:auto;scrollbar-width:thin;scrollbar-color:#e9cfc2 transparent;padding:12px 8px 22px 3px;margin:-8px -9px 0 -3px;
@@ -231,11 +252,7 @@ footer {padding:2px 0 21px;gap:10px;color:#8d675c;font-size:12px}
   .glb {gap:2px}
   #make {padding:9px 10px}
 }
-@media(max-width:395px) {
-  #copy-pose {position:absolute;top:40px;right:0}
-}
 @media(max-width:379px) {
-  .wardrobe button {padding-inline:6px}
   .wardrobe button img {width:18px;height:22px}
   #full-snap {padding:0 7px;font-size:11px}
   .camera-actions {right:10px}

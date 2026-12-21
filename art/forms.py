@@ -94,7 +94,7 @@ def surface(name, verts, faces, mat, parent=None, pos=ZERO, angles=ZERO, scale=O
 
 
 def grid(name, segments, rows, fn, mat, parent=None, pos=ZERO, angles=ZERO, *,
-         color=None, flip=False, wrap=True, subdivision=0):
+         color=None, flip=False, wrap=True, subdivision=0, cap=False):
     verts, faces, pigment = [], [], []
     width = segments if wrap else segments+1
     for row in range(rows+1):
@@ -109,6 +109,21 @@ def grid(name, segments, rows, fn, mat, parent=None, pos=ZERO, angles=ZERO, *,
                 b = (row-1)*width + (i+1) % width
                 face = (a, b, b+width, a+width)
                 faces.append(tuple(reversed(face)) if flip else face)
+    if cap:
+        # Close both finite polar rings. Keep the existing profile and wind
+        # each triangle opposite its neighbour along the shared edge.
+        if not wrap or segments < 3 or rows < 1:
+            raise ValueError('Caps require closed rings')
+        for row in (0, rows):
+            start = row*width
+            xyz = tuple(sum(axis)/width for axis in zip(*verts[start:start+width]))
+            center = len(verts)
+            verts.append(xyz)
+            if color:
+                pigment.append(color(*xyz))
+            for i in range(width):
+                face = (center, start+i, start+(i+1)%width)
+                faces.append(tuple(reversed(face)) if (row == 0) != flip else face)
     return surface(name, verts, faces, mat, parent, pos, angles, colors=pigment,
                    subdivision=subdivision)
 

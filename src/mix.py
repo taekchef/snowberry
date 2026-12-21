@@ -22,7 +22,7 @@ def scripts():
 本次选择
   打开 catalog.json 查阅当前搭配。outfit 是服装，clip 是动作，role 是系统用途。
   在网页上点“导入搭配”，选择本目录中的 catalog.json，就能继续编辑。
-  重新安装会更新 FlurryMix 的两套指针。草莓装和雏菊毛衣的独立方案可以同时保留。
+  重新安装只会更新 FlurryMix 的动态与静态指针。各件衣服的独立方案可同时保留。
 
 """+notice
     texts['先读我.txt']=info

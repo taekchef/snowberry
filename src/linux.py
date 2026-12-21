@@ -13,10 +13,10 @@ from tempfile import TemporaryDirectory
 import numpy as np
 
 from ani import load
-from theme import FPS, ROOT, SIZES, STATES, points
+from theme import FPS, LABELS, ROOT, SIZES, STATES, points
 
 FOLDER = 'Snowberry-Linux'
-THEMES = {'berry': ('Berry', '草莓装'), 'daisy': ('Daisy', '雏菊毛衣')}
+THEMES = {key: (key.title(), name) for key, name in LABELS.items()}
 IMAGE = 0xfffd0002
 
 # The primary file is always the internal state ID. Each link goes directly
@@ -212,7 +212,7 @@ def package(build, out, *, windows=None, name='Custom', notice=None):
         if not re.fullmatch(r'[A-Za-z][A-Za-z0-9_-]{0,23}', name):
             raise ValueError('Choose a simple ASCII theme name, up to 24 characters')
         sources = [(windows, name, name)]
-        default_notice = '通用工具代码和原创草莓工具图形采用 MIT 许可。自备素材保留其各自适用的许可和权利声明。\n'.encode('utf-8')
+        default_notice = 'MIT 许可只适用于源代码，不涵盖图形、模型或动画。自备素材保留其各自适用的许可和权利声明。\n'.encode('utf-8')
     else:
         sources = [(build/outfit/'windows', label, cn) for outfit, (label, cn) in THEMES.items()]
         default_notice = (ROOT/'art/NOTICE.txt').read_bytes()

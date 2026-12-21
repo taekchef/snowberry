@@ -41,7 +41,7 @@ def handoff(page,url,site):
     page.route('**/media/tools.js*',delay)
     page.route('**/media/berry/run-pet.webp*',delay,times=1)
     page.goto(url+'studio.html?clip=tug&rate=0.25&yaw=-24&pitch=9',wait_until='domcontentloaded')
-    expect(page.locator('#actions .pose')).to_have_count(48,timeout=15000)
+    expect(page.locator('#actions .pose')).to_have_count(64,timeout=15000)
     expect(page.locator('#loading')).to_contain_text('正面预览')
     canvas=page.locator('#fallback canvas')
     expect(canvas).to_have_attribute('data-clip','tug')
@@ -98,15 +98,18 @@ def save_data(page,url,_site):
     page.route('**/media/*/scene.js*',lambda route:pending.append(route))
     seen=[]
     page.on('request',lambda request:seen.append(urlsplit(request.url).path))
-    page.goto(url+'studio.html?clip=tug&yaw=-24',wait_until='domcontentloaded')
+    page.goto(url+'studio.html?outfit=lilac&clip=shiver&yaw=-24',wait_until='domcontentloaded')
     expect(page.locator('#fallback')).to_be_visible(timeout=15000)
     # Let the optional 300 ms preview timer expire while the GLB is held.
     page.wait_for_timeout(650)
-    assert len(pending)==1 and not any('/tug' in name for name in seen), seen
+    assert len(pending)==1 and not any('/shiver' in name for name in seen), seen
+    assert not any('/media/'+name+'/' in path for path in seen
+                   for name in ('berry','daisy','sailor','honey')), seen
     expect(page.locator('#fallback canvas')).to_have_count(0)
     # If the scene itself fails, a full fallback is still needed.
     pending[0].fulfill(status=204)
-    expect(page.locator('#flat')).to_have_attribute('data-clip','tug')
+    expect(page.locator('#flat')).to_have_attribute('data-clip','shiver')
+    expect(page.locator('#flat')).to_have_attribute('data-outfit','lilac')
 
 
 def main():

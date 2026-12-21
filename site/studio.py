@@ -1,15 +1,15 @@
 """Pack the optional 3D page using the same rig and WebPs as the gallery.
 
 Only the separate 3D viewer requests a model. The normal homepage remains
-independent of WebGL and does not download either scene on startup.
+independent of WebGL and does not download any scene on startup.
 """
 from pathlib import Path
 import json
 import re
 import shutil
 
-from theme import ROOT, catalog
-from model_view import REACTIONS, tools
+from theme import OUTFITS, ROOT, catalog
+from model_view import CLIPS, ICONS, REACTIONS, tools
 from scene_packet import build as scene_packet
 
 SOURCE=ROOT/'web'
@@ -22,7 +22,7 @@ def code(dest,pet_clips=()):
     public_url=re.search(r'<link rel="canonical" href="(https://[^"]+/)">',home)[1]
     # Keep the incoming URL, including the requested pose, as the share
     # target. A canonical URL or og:url here would lose that query.
-    description='转动雪美，慢放 48 段动作。挑一帧存成透明图，或做成 Windows、macOS 和 Linux 的鼠标指针。'
+    description=f'给雪美换上喜欢的衣服，转动视角，慢放 {len(CLIPS)} 段动作。挑一帧存成透明图，或做成 Windows、macOS 和 Linux 的鼠标指针。'
     preview=f'''  <meta name="description" content="{description}">
   <meta property="og:title" content="雪美的 3D 工坊 · Snowberry">
   <meta property="og:description" content="{description}">
@@ -30,12 +30,13 @@ def code(dest,pet_clips=()):
   <meta property="og:image" content="{public_url}media/studio.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="草莓装的雪美笑着送心，身旁的雪美穿着雏菊毛衣，脚下的弧形箭头表示可以转动模型。">
+  <meta property="og:image:alt" content="穿草莓装和雏菊毛衣的雪美，脚下是旋转箭头。左侧是五套衣服的图标。">
   <meta name="twitter:card" content="summary_large_image">'''
     text=text.replace('  <title>', preview+'\n  <title>')
     text=text.replace('href="index.html#collection"','href="index.html#actions"')
-    for asset in ('mark.svg','logo.svg','berry-hat.svg','daisy-coat.svg'):
+    for asset in ICONS:
         text=text.replace('"'+asset+'"','"media/'+asset+'"')
+        shutil.copyfile(SOURCE/asset,dest/'media'/asset)
     (dest/'studio.html').write_text(text,encoding='utf-8',newline='\n')
     for name in SCRIPT_NAMES:
         shutil.copyfile(SOURCE/name,dest/name)
@@ -58,7 +59,7 @@ def defer_tools(dest):
 
 
 def assets(build,dest):
-    for outfit in ('berry','daisy'):
+    for outfit in OUTFITS:
         file=build/'model'/outfit/'Snowberry.glb'
         if not file.is_file():
             raise ValueError('Run python make.py glb before building the homepage')
@@ -69,5 +70,5 @@ def assets(build,dest):
 def offline(source,target):
     for name in [*SCRIPT_NAMES,'studio.html','front.js']:
         shutil.copyfile(source/name,target/name)
-    for name in ['berry/scene.js','daisy/scene.js','data.js','reactions.js','tools.js']:
+    for name in ['data.js','reactions.js','tools.js',*(f'{o}/scene.js' for o in OUTFITS)]:
         shutil.copyfile(source/'media'/name,target/'media'/name)

@@ -181,5 +181,6 @@ if __name__ == '__main__':
     if opts.windows:
         check(opts.archive, {opts.name: opts.windows}, opts.notice)
     else:
-        roots = {name.title(): opts.build/name/'windows' for name in ('berry', 'daisy')}
+        outfits = json.loads((ROOT/'art/outfits.json').read_text('utf-8'))
+        roots = {name.title(): opts.build/name/'windows' for name in outfits}
         check(opts.archive, roots, opts.notice or ROOT/'art/NOTICE.txt')

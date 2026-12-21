@@ -7,12 +7,14 @@ from pathlib import Path
 import re
 from PIL import Image
 from atlas import COLUMNS, REPRESENTATIVE, reaction_front
-from theme import ROOT, STATES
+from theme import OUTFITS, ROOT, STATES
 from maker import tool_data
 
 REACTIONS=json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
 CLIPS=STATES+REACTIONS
 THUMB=192
+WARDROBE_ICONS=tuple({'berry':'berry-hat','daisy':'daisy-coat'}.get(outfit,outfit)+'.svg' for outfit in OUTFITS)
+ICONS=('mark.svg','logo.svg',*WARDROBE_ICONS)
 
 
 def tools(root):
@@ -28,18 +30,20 @@ def thumbnails(cache,root):
                 walk=.227,run=.143,brake=.29,joy=.41,shy=.426,nap=.313,
                 curious=.29,dance=.367,inspect=.424,sing=.625,
                 rise=.25,dive=.313,climb=.25,glide=.688,tug=.25,land=.25)
-    for outfit in ('berry','daisy'):
+    for outfit in OUTFITS:
         dest=root/'media'/outfit
         dest.mkdir(parents=True,exist_ok=True)
         sheet=Image.new('RGBA',(COLUMNS*THUMB,math.ceil(len(CLIPS)/COLUMNS)*THUMB))
         for i,s in enumerate(CLIPS):
             frames=cache/outfit/('finished' if i<len(STATES) else 'reactions')
             key=s['id']
-            index=int(sample.get(key,.076)*s['frames'])
+            point=sample.get(key,.076)*s['frames']
+            # Use the same rounded frame as the public gallery for emotes.
+            index=round(point) if i>=len(STATES)+16 else int(point)
             with Image.open(frames/key/f'{index:03}.png') as img:
                 thumb=img.convert('RGBA').resize((THUMB,THUMB),Image.Resampling.LANCZOS)
                 sheet.paste(thumb,((i%COLUMNS)*THUMB,(i//COLUMNS)*THUMB))
-        # The scheme mixer still uses a separate sheet of the original 32 tools.
+        # Retain the 32-tool asset for readers of earlier offline bundles.
         moves=sheet.crop((0,0,sheet.width,math.ceil(len(STATES)/COLUMNS)*THUMB))
         moves.save(dest/'moves.webp',quality=93,method=6)
         sheet.save(dest/'poses.webp',quality=93,method=6)
@@ -51,7 +55,7 @@ def reactions(cache,root):
     media.mkdir(parents=True,exist_ok=True)
     data=json.dumps(REACTIONS,ensure_ascii=False,separators=(',',':'))
     (media/'reactions.js').write_text('window.Snowberry.reactions='+data+';\n',encoding='utf-8')
-    for outfit in ('berry','daisy'):
+    for outfit in OUTFITS:
         for clip in REACTIONS:
             reaction_front(cache/outfit/'reactions',media/outfit,clip,outfit)
 
@@ -63,12 +67,12 @@ def pack(site,output):
         mime='image/svg+xml' if file.endswith('.svg') else 'image/webp'
         return 'data:'+mime+';base64,'+base64.b64encode((site/file).read_bytes()).decode('ascii')
     page=read('model.html')
-    for shape in ['mark.svg','logo.svg','berry-hat.svg','daisy-coat.svg']:
+    for shape in ICONS:
         page=page.replace('"'+shape+'"','"'+url(shape)+'"')
     page=page.replace('<link rel="stylesheet" href="model.css">','<style>'+read('model.css')+'</style>')
     page=re.sub(r'<script [^>]+></script>','',page)
     payload,images={},{}
-    for outfit in ['berry','daisy']:
+    for outfit in OUTFITS:
         s=read(f'media/{outfit}/scene.js')
         m=re.fullmatch(r'window\.Snowberry\.modelData\("([a-z]+)","([A-Za-z0-9+/=]+)"\);\n',s)
         if not m or m[1]!=outfit:

@@ -58,8 +58,11 @@
             <svg><use href="#star"/></svg><svg><use href="#star"/></svg>
           </div>
           <div class="wardrobe" role="group" aria-label="选择造型">
-            <button data-costume="berry" aria-pressed="true"><img src="berry-hat.svg" alt="">草莓装</button>
-            <button data-costume="daisy" aria-pressed="false"><img src="daisy-coat.svg" alt="">雏菊毛衣</button>
+            <button data-costume="berry" aria-pressed="true" aria-label="草莓装" title="草莓装"><img src="berry-hat.svg" alt=""><span>草莓</span></button>
+            <button data-costume="daisy" aria-pressed="false" aria-label="雏菊毛衣" title="雏菊毛衣"><img src="daisy-coat.svg" alt=""><span>雏菊</span></button>
+            <button data-costume="sailor" aria-pressed="false" aria-label="海风水手服" title="海风水手服"><img src="sailor.svg" alt=""><span>海风</span></button>
+            <button data-costume="honey" aria-pressed="false" aria-label="蜂蜜小裙" title="蜂蜜小裙"><img src="honey.svg" alt=""><span>蜂蜜</span></button>
+            <button data-costume="lilac" aria-pressed="false" aria-label="丁香花裙" title="丁香花裙"><img src="lilac.svg" alt=""><span>丁香</span></button>
           </div>
           <div class="camera-actions" role="group" aria-label="保存当前姿势">
             <button id="full-snap" title="按当前角度保存完整造型，1600 × 1600 透明 PNG" disabled>全身照</button>
@@ -96,7 +99,7 @@
             <div><h2 id="current">招手问好</h2><span id="meaning">正常选择</span></div>
             <div>
               <button id="prev-action" aria-label="上一个动作"><svg><use href="#prev"/></svg></button>
-              <span id="count">01 / 48</span>
+              <span id="count">01 / 64</span>
               <button id="next-action" aria-label="下一个动作"><svg><use href="#next"/></svg></button>
             </div>
           </div>
@@ -118,7 +121,7 @@
       <section class="index" aria-labelledby="title">
         <div class="book-title">
           <span><img src="mark.svg" alt=""><h1 id="title">动作图鉴</h1></span>
-          <small id="total">48 段</small>
+          <small id="total">64 段</small>
         </div>
         <div id="groups" role="group" aria-label="按用途筛选"></div>
           <div id="actions" role="group" aria-label="选择动作，可用方向键切换"></div>
@@ -199,8 +202,7 @@
     </section>
   </main>
   <footer class="wrap">
-    <p>非官方同人作品 · 角色权利归原权利人</p>
-    <p>自定义指针采用当前视角</p>
+    <p>非官方同人作品 · 同人美术仅限非商业用途</p>
   </footer>
 </body>
 </html>

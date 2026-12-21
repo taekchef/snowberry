@@ -12,7 +12,7 @@ from time import monotonic
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from motion import CURSORS, GAPS, OUTFITS, REACTIONS, SENSITIVITY, SIZES, TOOLS
+from motion import CURSORS, GAPS, REACTIONS, SENSITIVITY, SIZES, TOOLS
 
 
 class Shapes:
@@ -51,8 +51,11 @@ def main():
     theme.add_argument('--anonymous-busy', action='store_true',
                        help='test Xvfb with unnamed animated wait and progress cursors')
     args = parser.parse_args()
+    if not __debug__:
+        parser.error('Tests require Python assertions')
     root = args.package.resolve()
-    for script in ('snowberry.py', 'motion.py', 'shape.py', 'cursor_names.py'):
+    for script in ('snowberry.py', 'motion.py', 'gestures.py', 'gallery.py', 'shape.py', 'cursor_names.py',
+                   'live_pointer.py', 'pointer_pack.py', 'preferences.py'):
         assert (root/script).read_bytes() == Path(__file__).with_name(script).read_bytes(), script
     sys.path.insert(0, str(root))
     from snowberry import Controller, Gdk, Gtk, GLib, Sprites, display_issue, options
@@ -87,11 +90,16 @@ def main():
             fallback = CursorNames(display, assets.names)
             assert fallback.watch is None and fallback.role is None and fallback.connection is None
             fallback.close()
-    opts = options([])
+    # This geometry test never replaces other clients' cursors. The live
+    # pointer test launches a separate Xvfb instance for that purpose.
+    assert not options([]).no_pointer
+    opts = options(['--no-pointer'])
     assert (opts.size, opts.gap, opts.sensitivity) == (64, 8, 'normal')
     custom = options(['--size', '40', '--gap', '4', '--sensitivity', 'quick', '--no-context'])
     assert (custom.size, custom.gap, custom.sensitivity, custom.no_context) == (40, 4, 'quick', True)
     app = Controller(None, assets, opts)
+    assert not app.live_pointer and not app.pointer.get_active()
+    assert tuple(assets.outfits) == ('berry', 'daisy', 'sailor', 'honey', 'lilac')
     x11 = Shapes()
 
     def select(name, title):
@@ -145,7 +153,15 @@ def main():
                     assert cursor is not None, name
                     fixture.get_window().set_cursor(cursor)
                     display.flush()
-                    settle()
+                    # Receiving XFixes and rendering the next frame happen
+                    # on separate callbacks. Allow for a cold PNG decode on
+                    # the main loop before checking the resulting pose.
+                    deadline = monotonic()+3
+                    while True:
+                        settle()
+                        if (app.cursor.role == expected and app.motion.name == (expected or 'arrow')
+                                or monotonic() >= deadline):
+                            break
                     assert app.cursor.role == expected, (name, app.cursor.role, expected)
                     assert app.motion.name == (expected or 'arrow'), (name, app.motion.name)
                 print('OK • XFixes named, unknown and anonymous cursors'
@@ -153,15 +169,20 @@ def main():
             finally:
                 fixture.destroy()
         played = set()
-        assert [len(g.get_submenu().get_children()) for g in app.menu.get_popup().get_children()] == [16, 11, 8, 5, 8]
+        groups = app.menu.get_popup().get_children()
+        assert [g.get_label() for g in groups] == ['跟随', '表情', '常用', '调整', '拖放', '工具']
+        assert [len(g.get_submenu().get_children()) for g in groups] == [16, 16, 11, 8, 5, 8]
+        assert len(app.face_icons) == 16
+        assert all(icon.get_storage_type() == Gtk.ImageType.GICON for icon in app.face_icons.values())
         for group in app.menu.get_popup().get_children():
             for item in group.get_submenu().get_children():
                 item.activate()
                 name = app.preview[0]
                 assert assets.clips[name]['group'] == group.get_label()
-                assert assets.clips[name]['action'] == item.get_label()
+                title = item.get_accessible().get_name() if name in app.face_icons else item.get_label()
+                assert assets.clips[name]['action'] == title
                 app.follow(monotonic())
-                assert app.status.get_text() == '点播 · '+item.get_label()
+                assert app.status.get_text() == '点播 · '+title
                 played.add(name)
         assert played == set(assets.frames)
         app.follow(app.preview[1]+assets.frames[app.preview[0]]/20+.01)
@@ -181,8 +202,10 @@ def main():
         assert app.motion is None and not app.menu.get_sensitive()
         assert not subscription.watch and not subscription.connection
         scale = app.overlay.get_scale_factor()
-        for outfit in OUTFITS:
-            app.change_outfit(outfit)
+        for outfit, title in assets.outfits.items():
+            select('装扮', title)
+            assert app.outfit == outfit
+            assert all(icon.get_storage_type() == Gtk.ImageType.GICON for icon in app.face_icons.values())
             for size in SIZES:
                 app.change_size(size)
                 for name, frames in assets.frames.items():
@@ -210,7 +233,7 @@ def main():
         app.context.set_active(False)
         assert not app.cursor and not live.watch and not live.connection
         assert x11.rectangles(window, 2) == 0, 'input region after resume'
-        print(f'OK • {len(assets.frames)} clips × {len(OUTFITS)} outfits × {len(SIZES)} sizes, '
+        print(f'OK • {len(assets.frames)} clips × {len(assets.outfits)} outfits × {len(SIZES)} sizes, '
               f'X11 {scale}×, panel {panel}, composite {app.overlay.has_alpha}, empty input shape, '
               f'pause and resume ({monotonic()-start:.2f}s)')
     finally:

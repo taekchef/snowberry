@@ -1,2 +1,3 @@
 -r requirements.txt
 oidn==0.2.1
+imagequant==1.1.4

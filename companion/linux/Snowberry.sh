@@ -7,11 +7,15 @@ if [ -x /usr/bin/python3 ]; then
 else
   python=python3
 fi
+for option in "$@"; do
+  if [ "$option" = '--install-pointer' ]; then
+    exec "$python" -BsE pointer_pack.py "$@"
+  fi
+done
 if ! "$python" -BsE -c 'import gi
 gi.require_version("Gtk", "3.0")
-gi.require_version("GdkX11", "3.0")
-from gi.repository import Gtk, GdkX11' >/dev/null 2>&1; then
-  message='雪美跟随需要系统 Python 3、GTK 3 和 PyGObject。请查看目录中的 README.md。'
+from gi.repository import Gtk' >/dev/null 2>&1; then
+  message='请安装系统 Python 3、GTK 3 和 PyGObject。只安装雪美指针可运行 sh ./Snowberry.sh --install-pointer --outfit berry。'
   printf '%s\n' "$message" >&2
   if command -v zenity >/dev/null; then
     zenity --error --title=Snowberry --text="$message" || :

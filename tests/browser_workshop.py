@@ -56,7 +56,8 @@ def capture(page, folder, stamps, item, clip, fps, selected, sizing=None):
 
 def companion_export(page,folder,canvas,clip,tools,sizes,flat):
     """Export a non-tool animation with both its default and a reassigned tool."""
-    page.locator('#groups [data-group="跟随"]').click()
+    group='表情' if clip['id']=='shiver' else '跟随'
+    page.locator(f'#groups [data-group="{group}"]').click()
     page.locator('.pose[data-clip="'+clip['id']+'"]').click()
     expect(canvas).to_have_attribute('data-clip',clip['id'])
     pos=clip['frames']//3
@@ -68,7 +69,8 @@ def companion_export(page,folder,canvas,clip,tools,sizes,flat):
             page.locator('#snap').click()
         assert event.value.suggested_filename.endswith(f"-{clip['id']}-{pos+1:02}-front.png")
         with Image.open(event.value.path()) as image:
-            side=384 if page.evaluate('!!Snowberry.homepage') else 240
+            side=canvas.evaluate('c=>c.width') if page.evaluate('!!Snowberry.homepage') else 240
+            assert side>=240
             assert image.size==(side,side) and image.format=='PNG' and image.mode=='RGBA'
             assert image.getchannel('A').getextrema()==(0,255)
     page.locator('#make').click()
@@ -163,14 +165,17 @@ def run(page,dest,small,sweep=False,flat=False,straight=False):
     info=page.evaluate('() => ({states:Snowberry.states,reactions:Snowberry.reactions,sizes:Snowberry.sizes})')
     names={s['id']:s for s in info['states']}
     follow={s['id']:s for s in info['reactions']}
-    assert len(names)==32 and len(follow)==16 and not names.keys() & follow.keys()
+    assert len(names)==32 and len(follow)==32 and not names.keys() & follow.keys()
     size_list=info['sizes']
     expect(page.locator('dialog,details,[aria-haspopup="dialog"]')).to_have_count(0)
     expect(page.locator('#maker')).to_be_visible()
     expect(page.locator('#install-tip')).to_contain_text('main.cpl')
     if small:
-        page.locator('button[data-costume=daisy]').tap()
-        expect(canvas).to_have_attribute('data-outfit','daisy',timeout=30000)
+        for outfit in ('daisy','sailor','honey','lilac'):
+            button=page.locator(f'button[data-costume={outfit}]')
+            button.tap()
+            expect(canvas).to_have_attribute('data-outfit',outfit,timeout=30000)
+            expect(page.locator('#make-spec')).to_contain_text(button.get_attribute('title'))
     else:
         # Scrolling into view alone should start a render. Returning and
         # changing the pose mid-render must discard the earlier result.
@@ -237,7 +242,7 @@ def run(page,dest,small,sweep=False,flat=False,straight=False):
     back_to_model(page)
     expect(canvas).to_have_attribute('data-frame',str(selected))
     assert page.locator('#seek').input_value()==str(selected)
-    companion_export(page,folder,canvas,follow['land' if small else 'tug'],names,size_list,flat)
+    companion_export(page,folder,canvas,follow['shiver' if small else 'tug'],names,size_list,flat)
     if not small:
         finish_linux_export(page,folder/'follow/animated/text.ani-linux.tar.gz')
     assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')

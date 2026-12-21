@@ -58,13 +58,23 @@ nav a[aria-current]::after {content: ""; position: absolute; bottom: 10px; heigh
 }
 .clouds {position: absolute; inset: 0; background: url("clouds.svg") center bottom/100% 100% no-repeat; z-index: -1; pointer-events: none}
 .hero-content {min-height: 350px; height: min(29vw, 412px); display: flex; align-items: center; position: relative}
-.copy {width: 53%; z-index: 2; position: relative; margin-top: -7px}
+.copy {width: 53%; z-index: 2; position: relative; margin-top: -7px; container:copy / inline-size}
 [data-outfit=daisy] .hero {background: radial-gradient(ellipse at 37% 56%, #fffaeeb8, transparent 54%), linear-gradient(#b6e9dc,#d4efdf 55%,#fff0c4)}
+[data-outfit=sailor] .hero {background:linear-gradient(#b6e0ff,#deeff9 55%,#ffefc2)}
+[data-outfit=honey] .hero {background:linear-gradient(#ffd78b,#ffedc7 55%,#fff3cc)}
+[data-outfit=lilac] .hero {background:linear-gradient(#d5c6f8,#f4def4 55%,#fff0ce)}
 .edition {display:flex; align-items:center; width:max-content; margin-left:6px; gap:2px; font-size:14px; font-weight:700; padding:4px; background:#fffcf4bb; box-shadow:0 2px 1px #6c311b12; border:1px solid #fffcf4a8; border-radius:26px}
-.edition button {display:flex; align-items:center; padding:4px 14px; gap:6px; border-radius:25px; min-height:34px; white-space:nowrap}
+.edition button {display:flex; align-items:center; padding:4px 9px; gap:4px; border-radius:25px; min-height:34px; white-space:nowrap}
 .edition button:hover {background:#fffdf899}
 .edition button[aria-pressed=true] {background:white; color:#c32e4b; box-shadow:0 2px 6px #934e351f}
 .edition button[data-costume=daisy][aria-pressed=true] {color:#167460}
+.edition button[data-costume=sailor][aria-pressed=true] {color:#26579c}
+.edition button[data-costume=honey][aria-pressed=true] {color:#8e520d}
+.edition button[data-costume=lilac][aria-pressed=true] {color:#7841a5}
+@container copy (max-width:424px) {
+  .edition button span {display:none}
+  .edition button[data-costume] {justify-content:center;min-width:42px;min-height:36px}
+}
 h1 {margin: 9px 0 14px -6px; width: 88%}
 .copy p {font-size: clamp(15px,1.2vw,18px); font-weight: 500; color: #765047; letter-spacing:.035em; margin-left: 6px}
 .hero-actions {display: flex; align-items: center; gap: 18px; margin: 30px 0 0 5px}
@@ -182,37 +192,29 @@ h3 {font-size:18px; font-weight:700}
 #replay {color:#3e6b3e; font-weight:700}
 .small-link {gap:8px; color:var(--red); font-size:15px; font-weight:650}
 .guide {background:white; border:1.5px solid var(--line); padding:32px 38px 10px; border-radius:26px}
-.steps {display:grid; grid-template-columns:repeat(3,1fr); gap:28px; margin:0 0 26px}
+.steps {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:28px; margin:0 0 23px; padding:0; list-style:none}
 .steps b {background:#fff0ec; color:#df3d55; font:700 16px/32px Arial,sans-serif; width:32px; display:inline-block; border-radius:50%; text-align:center; margin-right:10px}
 .steps h3 {display:inline}
+.how {display:flex;align-items:center;justify-content:center;position:relative;gap:13px;height:122px;border-radius:18px;margin-bottom:16px;background:#fff4d7;font-size:14px;font-weight:600}
+.how img {position:absolute;width:30px;left:calc(50% + 39px);top:58%}
+.how>span {padding:8px 16px;border-radius:8px;background:white;box-shadow:0 3px 0 #74442917}
+.unzip svg {width:57px;height:50px}
+.prompt {flex-direction:column;background:#e4f6ec;gap:0}
+.prompt span,.prompt code {display:block;width:162px;padding:6px 13px}
+.prompt span {border-radius:10px 10px 0 0}
+.prompt code {border-radius:0 0 10px 10px;color:#fff6eb;background:#584556}
+.prompt kbd {display:inline-block;margin-left:15px;border-radius:5px;padding:1px 7px;background:white;color:#a91d47;box-shadow:0 2px 0 #f4999f}
+.apply {flex-direction:column;gap:9px;background:#ffe8eb;container-type:inline-size}
+.apply>span:first-child {padding:8px 6px;margin-inline:4px;font:600 12px/1.5 Arial,sans-serif;font-size:clamp(10px,4.7cqi,13px);text-align:center}
+.apply>span:first-child::after {content:"";display:inline-block;width:5px;height:5px;margin:0 2px 3px 7px;border:1.5px solid;border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+.apply>span:nth-child(2) {margin-left:81px;padding:4px 21px;color:white;background:#c53050}
+.apply img {top:66%;left:calc(50% + 52px)}
 .guide p,.viewer-content p {font-size:15px; line-height:1.85; color:var(--soft); margin-top:10px}
 .guide code {font:600 14px/1.6 Consolas,monospace}
-.mix-link {display:flex;align-items:center;gap:18px;background:#fff2eb;border-radius:19px;padding:9px 25px 9px 18px;margin-bottom:28px}
-.mix-art {display:flex;flex:none;align-items:center}
-.mix-art img {width:74px}
-.mix-art img+img {transform:rotate(7deg);margin-left:-6px}
-.mix-link h3 {font-size:17px}
-.guide .mix-link p {margin-top:3px;font-size:14px;line-height:1.7}
-.guide .mix-link a {display:flex;align-items:center;white-space:nowrap;margin-left:auto;text-decoration:none;font-size:15px;gap:4px}
-.mix-link a svg {width:16px}
-@media(max-width:900px) {
-  .mix-link {gap:13px;padding:14px 16px}
-  .mix-art img {width:60px}
-  .mix-art img+img {display:none}
-}
-@media(max-width:680px) {
-  .mix-link {display:grid;grid-template-columns:52px 1fr;gap:6px 10px;padding:14px;margin-bottom:23px}
-  .mix-art img {width:54px}
-  .mix-link h3 {font-size:15px}
-  .guide .mix-link p {font-size:13px;line-height:1.6}
-  .guide .mix-link a {grid-column:2;font-size:14px;margin-left:0}
-}
-details {border-top:1px solid var(--line)}
-summary {list-style:none; position:relative; padding:19px 31px 19px 0; font-weight:600; font-size:16px; cursor:pointer}
-summary::-webkit-details-marker {display:none}
-summary::after {content:"+"; position:absolute; top:50%; transform:translateY(-50%); right:4px; color:var(--pink); font:500 27px/1 Arial,sans-serif}
-details[open] summary::after {content:"−"}
-details p {margin:0 32px 22px 0 !important}
+.guide-notes {border-top:1px solid var(--line);padding:7px 0 14px}
+.guide-notes p {font-size:14px}
+.guide-tools {display:flex;flex-wrap:wrap;gap:2px 22px}
+.guide-tools a {display:inline-flex;align-items:center;min-height:36px;white-space:nowrap}
 footer {display:flex; align-items:center; justify-content:space-between; gap:20px; padding:42px 0; font-size:13px; color:var(--soft)}
 footer .logo {opacity:.75}
 
@@ -295,7 +297,7 @@ html.custom,html.custom * {cursor:none!important}
   .button {height:45px; padding:0 19px; font-size:14px; gap:8px}
   .button.outline {padding-inline:18px}
   .edition {font-size:12px; padding:3px}
-  .edition button {padding:3px 10px; min-height:30px}
+  .edition button {padding-block:3px}
   .edition img {width:22px}
   h1 {margin-bottom:10px}
   h2 {font-size:22px; gap:7px}
@@ -349,7 +351,6 @@ html.custom,html.custom * {cursor:none!important}
   .hero::before {background-size:auto; mask-image:linear-gradient(#000d,#0006,#000c)}
   .copy {width:100%; margin:0; text-align:center}
   .edition {margin:auto; font-size:13px}
-  .edition button {padding-inline:13px; min-height:34px}
   h1 {margin:6px auto 9px; width:min(89%,410px)}
   .copy p {font-size:14px; margin:0 auto; max-width:100%}
   .hero-actions {margin:18px 0 0; justify-content:center; gap:13px}
@@ -378,7 +379,6 @@ html.custom,html.custom * {cursor:none!important}
   .guide p {margin-top:6px}
   .steps {margin-bottom:18px}
   .steps h3 {font-size:16px}
-  summary {font-size:14px; padding-block:16px}
   footer {display:block; padding:30px 0}
   footer p {max-width:none; margin-top:12px}
   .viewer-content {padding:14px 19px 23px}

@@ -92,6 +92,8 @@
 
   const key = (id,outfit=app.outfit) => outfit ? outfit + '/' + id : id;
   function get(state,outfit=app.outfit) {
+    if ((outfit && !app.outfits.includes(outfit)) || !app.states.includes(state))
+      return Promise.reject(new Error('Invalid cursor'));
     const id = key(state.id,outfit);
     if (!available) return Promise.resolve(null);
     if (cache.has(id)) {

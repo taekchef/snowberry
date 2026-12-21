@@ -1,4 +1,4 @@
-"""The studio's social preview, built from the same two outfits and title strokes."""
+"""The studio's social preview, with the same wardrobe icons as the viewer."""
 from io import BytesIO
 import sys
 
@@ -7,7 +7,8 @@ import resvg_py
 
 from theme import ROOT
 from compose import shrink
-from showcase import brand, center, gingham, scallop, shadow, sparkle
+from model_view import WARDROBE_ICONS
+from showcase import brand, center, gingham, put, scallop, shadow, sparkle
 
 sys.path.insert(0, str(ROOT/'art'))
 from lettering import LETTERS, BERRY, BROWN, X
@@ -50,6 +51,8 @@ def paint(cache, dest):
     brand(card, 118, 112, 216)
     label = vector(title(), 480).rotate(3, resample=Image.Resampling.BICUBIC, expand=True)
     center(card, label, (306, 332))
+    for index, icon in enumerate(WARDROBE_ICONS):
+        put(card, icon, 59, (151+76*index, 533-3*index), 5 if index%2==0 else -4)
     for x, y, size, color in [(86, 222, 23, '#fffdfb'), (114, 190, 10, '#ffae64'),
                                (500, 229, 16, '#fff9e7'), (465, 191, 9, '#f58a98'),
                                (594, 106, 17, '#ffb428'), (562, 143, 10, '#fffdfb'),

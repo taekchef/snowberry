@@ -1,35 +1,42 @@
-Snowberry · 雪美的草莓指针
+Snowberry 3.2 体验版  ·  雪美的草莓指针
 
-想试用系统指针
-  Windows    解压 Snowberry-Berry.zip 或 Snowberry-Daisy.zip，进入 Snowberry-Windows，
-             双击 Install.cmd，按 Y 添加方案，再在「鼠标属性 → 指针」里选择并应用。
-  macOS      解压 Snowberry-macOS.zip，按系统版本用 Mousecape 导入一个 .cape。
-  Linux      解压 Snowberry-Linux.tar.gz，进入 Snowberry-Linux，
-             用普通用户运行 python3 install.py，在桌面设置里选择主题。
+在线试用和下载    https://taekchef.github.io/snowberry/
+图解与校验值      https://github.com/taekchef/snowberry/tree/downloads/v3.2.0-beta.1
 
-想让雪美跟着鼠标跑
-  按平台打开名称含 Companion 的独立程序包，先读包内说明。
-  试试斜着拖、往上提、再松手。默认大小 64，间距 8，可调五档大小和三档间距，
-  起跑灵敏度也可单独调整。想看操作示范可以先打开 Snowberry-Flight.mp4。
-  打开 Snowberry-Fit.webp 可同时比较小巧、默认和放大的效果。
-  普通指针包会把角色绘制在指针里。使用跟随模式时，建议用系统默认指针
-  或独立的 Strawberry 草莓工具图案，画面中就只有一只雪美。
-  独立图案的压缩包名含 Pointers，跟随版里也有一份。
+先看看
+  体验版桌面包含草莓装和 64 个动作。五套服装都可以在小剧场里试穿。
+  打开 Snowberry-Play.html，点一个表情、换件衣服，试试在草地上画颗心。
+  想看全部 64 个动作，打开官网的动作图鉴，或完整解压离线站点后打开 index.html。
+  想旋转模型、调角色和指针的比例，打开预览包里的 studio.html。
 
-想看每一个动作
-  解压 Snowberry-Preview.zip，打开里面的 index.html，试试跟随、急停、连击和换装。
-  打开预览包里的 studio.html，旋转模型，分别调整角色和工具的比例，按系统导出单项指针。
-  在动作图鉴的「系统指针」里选像素尺寸，在深浅背景上试用，点一下可以确认落点。
-  拖动进度条停在喜欢的一帧，再点「用这个动作做指针」进入工坊。
-  打开总目录的 index.html 浏览离线工作室，可切换服装、逐帧查看、制作自己的指针组合。
-  打开 Snowberry-3D.html 可单独使用三维工坊。打开 .blend 查看全部 48 个动作标记。
-  Snowberry-WebP.zip 包含两套装扮共 96 段透明动画，解压后可在浏览器里单独播放。
-  Snowberry-Maker.html 可把你自己的透明图像制作成 Windows、macOS 或 Linux 指针。
-  Snowberry-CursorKit.zip 是独立工具包。
+带她回家
+  一台电脑只需一个对应系统的包，里面已有配套的草莓指针。
+  请先核对文件来源和校验值，再完整解压。旧指针里已有雪美时，先换回系统指针。
 
-分享和改编
-  如果想把下载页发给朋友，Snowberry-Guide.pdf 里的按钮可以直接点。
-  也可以用手机扫描 Snowberry-Guide.png 上的二维码打开官网。
-  工具代码按 MIT 开放。角色和衍生美术权利归原权利人，代码许可不含角色授权。
-  非官方同人项目。官网 https://taekchef.github.io/snowberry/
-  源代码 https://github.com/taekchef/snowberry
+  Windows 10 / 11 x64
+    解压 Snowberry-Companion-Windows.zip，打开 Snowberry-Companion 文件夹。
+    双击 Snowberry.exe。点任务栏右下角的雪美，可以点播或退出。
+    退出时会恢复系统保存的指针方案。程序没有数字签名。
+
+  macOS 12 起，实验版
+    解压 Snowberry-Companion-macOS.zip，双击 Snowberry.command，按 Y 再回车。
+    如果提示需要苹果命令行工具，按提示安装，完成后再双击一次，按 Y 回车。
+    以后打开 Snowberry.app 即可。配套指针需另装 Mousecape，手动导入并应用。
+    在 Mousecape 按 ⌘R 可以恢复默认指针，之后从菜单栏退出雪美。
+    此版本需要在本机编译，尚未在 Mac 上实测。
+
+  Linux
+    解压 Snowberry-Companion-Linux.tar.gz。在有 Snowberry.sh 的文件夹打开终端。
+    输入 sh ./Snowberry.sh 再回车。需要 Python 3、GTK 3 和 PyGObject。
+    X11 会启动跟随和草莓指针。终端可以最小化，别关掉。想关闭时点「退出」。
+    Wayland 只支持系统指针。选「安装雪美指针」，再到系统设置里选 Snowberry。
+    选回原主题即可恢复。
+
+试一试
+  晃两个来回，画爱心、圆圈或 Z。松开按键再画，画完停一下。成功后等 4 秒再试。
+  按住拖远再松手，她会悬空踢腿，落地弹一下。停久一点，还能看到扫地、浇水和加餐。
+  想看图解，打开 Snowberry-Quickstart.pdf。三页按系统分。
+  想看画法，打开 Snowberry-Moves.html。
+
+  非官方同人作品。MIT 代码许可不含角色、形象、模型与动画授权。
+  同人美术仅限非商业用途。公开展示或再发布前请另行核实使用权。

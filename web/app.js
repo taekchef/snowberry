@@ -22,7 +22,7 @@
   };
   const app = window.Snowberry;
   const initial = new URLSearchParams(location.search).get('outfit') || read('outfit');
-  app.outfit = initial === 'daisy' ? 'daisy' : 'berry';
+  app.outfit = app.outfits.includes(initial) ? initial : app.outfits[0];
   const media = () => 'media/' + app.outfit + '/';
   const actionPage = key => 'model.html?outfit=' + app.outfit + '&clip=' + key;
   const modal = $('#viewer');
@@ -643,7 +643,7 @@
   const orbitPlay = $('#orbit-play');
   const dial = $('#angle');
   const notes = {
-    spin:'左右拖动看一圈。下载 Blender 文件后，可编辑模型和 48 段动作。',
+    spin:'左右拖动看一圈。下载 .blend 可编辑模型和动作。',
     clay:'去掉服装和毛发的色彩，观察脸颊、耳窝与裙摆的体积。',
     wire:'展示原网格的部分边线，便于小屏查看。完整拓扑可在 Blender 中查看。'
   };
@@ -722,18 +722,18 @@
 
   // Keep the pointer, views and downloads on one outfit, even during a slow load.
   function outfitUI() {
-    const daisy = app.outfit === 'daisy';
-    const name = daisy ? '雏菊毛衣' : '草莓装';
+    const outfit = app.outfit[0].toUpperCase()+app.outfit.slice(1);
+    const name = $('[data-costume="'+app.outfit+'"]').title;
     document.body.dataset.outfit = app.outfit;
     for (const b of $$('[data-costume]')) setPressed(b,b.dataset.costume===app.outfit);
     for (const el of $$('[data-costume-label]')) el.textContent = name;
-    $('[data-scheme]').textContent = daisy ? 'FlurryDaisy' : 'FlurryBerry';
+    for (const el of $$('[data-scheme]')) el.textContent = 'Flurry'+outfit;
     for (const a of $$('[data-mix]')) a.href = 'mix.html?outfit='+app.outfit;
     for (const a of $$('[data-zip]')) {
-      a.href = daisy ? 'Snowberry-Daisy.zip' : 'Snowberry-Berry.zip';
+      a.href = 'Snowberry-'+outfit+'.zip';
       a.title = '下载雪美' + name + ' · 动态和静态 Windows 指针';
     }
-    $('#blend').href = daisy ? 'Snowberry-Daisy.blend' : 'Snowberry.blend';
+    $('#blend').href = app.outfit==='berry' ? 'Snowberry.blend' : 'Snowberry-'+outfit+'.blend';
     for (const a of $$('[data-3d]')) a.href = actionPage('arrow');
     $('#hello').src = media() + 'hello.webp';
     updateGrid();

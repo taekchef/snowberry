@@ -193,7 +193,8 @@ static void scale_frame(BYTE *out, const BYTE *in, int edge, bool flip) {
 
 static bool draw_frame(Painter *p, unsigned outfit, Clip clip, unsigned frame,
                        unsigned edge, bool flip) {
-    if (outfit > 1 || (unsigned)clip >= SNOW_COUNT || frame >= clips[clip].frames) return false;
+    if (outfit >= OUTFIT_COUNT || (unsigned)clip >= SNOW_COUNT ||
+        frame >= clips[clip].frames) return false;
     const BYTE *strip = strip_pixels(p, outfit, clip);
     if (!strip || !surface(p, edge)) return false;
     const BYTE *src = strip + frame * ATLAS_EDGE * ATLAS_EDGE * 4;

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>雪美的小剧场 · Snowberry</title>
+<link rel="icon" href="@mark@">
+<style>@styles@</style>
+</head>
+<body>
+<svg class="icons" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" width="0" height="0">
+<defs>
+  <symbol id="play" viewBox="0 0 24 24"><path d="M7 5.5q0-2.6 2.4-1.1L20 11q1.5 1 0 2L9.4 19.6Q7 21 7 18.5Z" stroke-linejoin="round" fill="currentColor"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="4.25"/></symbol>
+  <symbol id="loop" viewBox="0 0 24 24"><path d="m13 3 3 3-3 3m3-3H8a5 5 0 0 0-5 5v2m8 8-3-3 3-3m-3 3h8a5 5 0 0 0 5-5v-2"/></symbol>
+  <symbol id="face" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8.2"/><path d="M4.5 9A3.6 3.6 0 1 1 9 5m6 0a3.6 3.6 0 1 1 4.5 4M9 12v.3m6-.3v.3M10 16q2 2 4 0"/></symbol>
+  <symbol id="orbit" viewBox="0 0 24 24"><path d="M8 7C0 8-2 15 8 17l-2.7 2.3M8 17l-2-3m10 3c8-1 10-8 0-10l2.7-2.3M16 7l2 3"/></symbol>
+  <symbol id="sun" viewBox="-30 -30 60 60"><path d="M0-26Q3-5 21 0 3 4 0 26-3 4-21 0-3-5 0-26" fill="currentColor"/></symbol>
+  <symbol id="flower" viewBox="-26 -26 52 52">
+    <g fill="currentColor"><ellipse rx="7" ry="13" cy="-10"/><ellipse rx="7" ry="13" cy="-10" transform="rotate(72)"/><ellipse rx="7" ry="13" cy="-10" transform="rotate(144)"/><ellipse rx="7" ry="13" cy="-10" transform="rotate(216)"/><ellipse rx="7" ry="13" cy="-10" transform="rotate(288)"/></g>
+    <circle r="6" fill="#ffb434"/>
+  </symbol>
+</defs>
+</svg>
+<header><div class="brand"><img src="@mark@" alt=""><img src="@logo@" alt="Snowberry"></div>
+<h1>雪美的小剧场</h1><span class="edition">3.2　·　离线版</span></header>
+<main>
+  <section class="theatre">
+    <div class="set" id="stage" aria-label="雪美的表演区">
+      <svg class="meadow" viewBox="0 0 600 495" preserveAspectRatio="none" aria-hidden="true">
+        <g fill="#fff" opacity=".67">
+          <path d="M0 132q16-24 41-12c14-47 80-54 93-4q32-7 42 24L0 151Z"/>
+          <path d="M600 82q-12-15-31-7c-9-37-66-34-74 6q-29-5-35 18l140-5Z"/>
+        </g>
+        <g color="#fffad7"><use href="#sun" x="76" y="157" width="38" height="38"/><use href="#sun" x="57" y="188" width="20" height="20"/><use href="#sun" x="495" y="246" width="31" height="31"/></g>
+        <path d="M0 330Q100 237 249 322T600 291V495H0Z" fill="#9fdbb1"/>
+        <path d="M0 298Q95 324 209 365Q295 402 425 324T600 295V495H0Z" fill="#7dcc99"/>
+        <path d="M0 327Q38 297 78 338Q117 315 166 362L479 388Q509 316 557 339Q570 308 600 308V495H0Z" fill="#62b888"/>
+        <g fill="#d6edac"><path d="M0 378Q239 319 600 371V495H0Z"/></g>
+        <path d="M0 399Q365 330 600 411V495H0Z" fill="#bde499"/>
+        <g stroke="#93cc83" stroke-width="5" stroke-linecap="round" fill="none">
+          <path d="M65 442l-4-6m12 5 3-9m7 11 6-5M531 417l-4-6m12 5 3-9m7 11 6-5M170 466l-4-6m12 5 3-9M477 477l-6-8m14 5 3-9"/>
+        </g>
+        <g color="#fffbea"><use href="#flower" x="63" y="363" width="41" height="41"/><use href="#flower" x="109" y="385" width="26" height="26"/>
+          <use href="#flower" x="464" y="393" width="29" height="29"/><use href="#flower" x="500" y="353" width="42" height="42"/></g>
+        <g color="#ff95a6"><use href="#flower" x="105" y="348" width="27" height="27"/><use href="#flower" x="489" y="379" width="21" height="21"/></g>
+      </svg>
+      <div id="shadow"></div>
+      <canvas id="figure" aria-label="雪美的三维表演" width="768" height="768"></canvas>
+      <div id="still" hidden role="img" aria-label="雪美动作选帧"></div>
+      <canvas id="ink" aria-hidden="true"></canvas>
+      <div class="label"><span id="number">01</span><b id="title">发抖</b></div>
+      <button class="orbit" id="turn" aria-label="换个角度看" title="侧面 · 背面 · 正面">
+        <svg><use href="#orbit"/></svg><span>转一转</span></button>
+      <div id="notice" role="status">正在准备舞台…</div>
+      <div id="result" role="status" hidden></div>
+    </div>
+    <div class="scrub" role="group" aria-label="播放控制">
+      <button class="mainbtn" id="toggle" aria-label="暂停"><svg><use href="#pause"/></svg></button>
+      <input type="range" id="seek" min="0" max="47" value="0" step="1" aria-label="按帧查看">
+      <output for="seek" id="count">01 / 48</output>
+      <button id="speed" aria-label="播放速度 1 倍">1×</button>
+    </div>
+    <p class="hint">试试在草地上晃两下，或画 <b>♡</b><b>○</b><b>Z</b></p>
+  </section>
+  <section class="album">
+    <div class="wear" role="group" aria-label="给雪美换装">@wardrobe@</div>
+    <div class="toolbar"><h2><svg><use href="#face"/></svg>表情点播</h2>
+    <button id="advance" aria-pressed="true"><svg><use href="#loop"/></svg>连播</button></div>
+    <div class="poses" id="poses" role="group" aria-label="选择动作"></div>
+  </section>
+</main>
+<footer>非官方同人作品　·　同人美术仅限非商业用途</footer>
+<noscript>需要使用浏览器打开并允许页面脚本，才能播放小剧场。</noscript>
+<script>@script@</script>
+</body>
+</html>

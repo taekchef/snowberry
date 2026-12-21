@@ -8,6 +8,7 @@
   <link rel="icon" href="mark.svg">
   <link rel="stylesheet" href="mix.css">
   <script src="media/data.js" defer></script>
+  <script src="media/reactions.js" defer></script>
   <script src="media/tools.js" defer></script>
   <script src="media/scheme.js" defer></script>
   <script src="cursor-encode.js" defer></script>
@@ -41,7 +42,7 @@
   <div class="intro">
     <div>
       <h1>自选<span>指针方案</span></h1>
-      <p>给 17 个 Windows 系统位置分别选衣服和动作。图标和点击落点保持不变。</p>
+      <p>给 17 款 Windows 指针各配一套衣服和动作。</p>
     </div>
     <div class="actions">
       <input type="file" id="recipe" accept=".json,application/json" hidden>
@@ -59,8 +60,11 @@
     <section class="card stage-card" aria-label="给当前指针换装并预览">
       <div id="stage" data-paper="peach">
         <div class="costume" role="group" aria-label="当前用途的服装">
-          <button data-outfit="berry" aria-pressed="true"><img src="berry-hat.svg" alt="">草莓装</button>
-          <button data-outfit="daisy" aria-pressed="false"><img src="daisy-coat.svg" alt="">雏菊毛衣</button>
+          <button data-outfit="berry" aria-pressed="true" aria-label="草莓装" title="草莓装"><img src="berry-hat.svg" alt=""><span>草莓</span></button>
+          <button data-outfit="daisy" aria-pressed="false" aria-label="雏菊毛衣" title="雏菊毛衣"><img src="daisy-coat.svg" alt=""><span>雏菊</span></button>
+          <button data-outfit="sailor" aria-pressed="false" aria-label="海风水手服" title="海风水手服"><img src="sailor.svg" alt=""><span>海风</span></button>
+          <button data-outfit="honey" aria-pressed="false" aria-label="蜂蜜小裙" title="蜂蜜小裙"><img src="honey.svg" alt=""><span>蜂蜜</span></button>
+          <button data-outfit="lilac" aria-pressed="false" aria-label="丁香花裙" title="丁香花裙"><img src="lilac.svg" alt=""><span>丁香</span></button>
         </div>
         <div id="artwork">
           <svg class="star a"><use href="#spark"/></svg><svg class="star b"><use href="#spark"/></svg>
@@ -101,8 +105,8 @@
       </div>
     </section>
     <section class="card motion-card" aria-label="选择雪美的动作">
-      <h2><b>2</b>挑动作<span id="group-count">32 款</span></h2>
-      <div id="tabs" role="group" aria-label="按原用途筛选动作"></div>
+      <h2><b>2</b>挑动作<span id="group-count">64 段</span></h2>
+      <div id="tabs" role="group" aria-label="筛选动作"></div>
       <div id="motions" class="scroll" role="group" aria-label="选择动作"></div>
     </section>
   </div>
@@ -110,9 +114,9 @@
     <details>
       <summary>下载后怎么用？</summary>
       <p>完整解压 Snowberry-Mix.zip，在里面双击 Install.cmd 并按 Y。在“鼠标属性 → 指针”里选择 Snowberry - FlurryMix 的 Animated 动态版或 Still 静态版，点击“应用”。</p>
-      <p>重新安装会更新同名方案。两套原版的方案都会保留。下次用“导入搭配”打开自选包里的 catalog.json，就能接着调整。也可以按 Win + R 输入 main.cpl，手动指定任何一款。</p>
+      <p>下次用「导入搭配」打开包里的 catalog.json 就能继续调整。重新安装只会更新同名方案。</p>
     </details>
-    <p>离线可用 · 自选包包含 17 款动态与 17 款静态指针</p>
+    <p>含动态版和静态版</p>
   </div>
   <div class="toast" role="status" id="toast" hidden></div>
 </main>

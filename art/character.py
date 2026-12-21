@@ -9,6 +9,7 @@ from forms import ZERO, bead, grid, material, oval, pivot, stroke
 from body import arm, body_mesh
 from face import CENTER, ear, expression, eye, fur_color, head_point
 from outfit import berry_hat, dress
+from tailoring import pattern
 from textiles import fleece, jersey, painted, threadwork, eyebrows
 
 
@@ -89,11 +90,19 @@ class Flurry:
         self.root = pivot("雪美 · Flurry")
         self.body = pivot("CTRL · hips", self.root)
         self.feet = body_mesh(self.body, m)
-        self.skirt, self.collar = dress(self.body, m, sweater)
+        tailor = pattern(costume)
+        if tailor:
+            self.skirt, self.collar = tailor.dress(self.body, m)
+        else:
+            self.skirt, self.collar = dress(self.body, m, sweater)
         self.arms = [arm(self.body, m, side, sweater) for side in (-1, 1)]
+        if tailor:
+            for shoulder in self.arms:
+                tailor.sleeve(shoulder, m)
         self.neck = pivot("CTRL · neck", self.body, (0, -.013, CENTER-.703))
         self.head = pivot("CTRL · head", self.neck, (0, 0, .703))
-        grid("Flurry · sculpt", 192, 136, head_point, m['face'], self.head, color=fur_color)
+        grid("Flurry · sculpt", 192, 136, head_point, m['face'], self.head, color=fur_color,
+             cap=True)
         self.ears = [ear(self.head, m, side) for side in (-1, 1)]
         self.eyes = [eye(self.head, m, side,small) for side in (-1, 1)]
         (self.smile, self.mouth, self.oh, self.pout, self.frown, self.gasp,
@@ -114,7 +123,9 @@ class Flurry:
                         r,g,b,a = pixel.color
                         if g<.55*r:
                             pixel.color = (r,g*.36,b*.65,a)
-        if sweater:
+        if tailor:
+            self.hat, self.top = tailor.accessory(self.head, m)
+        elif sweater:
             self.hat = self.top = None
         else:
             for side, ear_node in zip((-1, 1), self.ears):

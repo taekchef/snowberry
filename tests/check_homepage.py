@@ -11,6 +11,8 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
+from zipfile import ZipFile
 
 from PIL import Image, ImageChops
 import numpy as np
@@ -23,7 +25,7 @@ sys.path.insert(0, str(ROOT / 'site'))
 from asset_urls import art_revision
 from compose import shrink
 from pointer import hotspot
-from theme import STATES
+from theme import LABELS, OUTFITS, STATES
 from ani import load as read_ani
 from scene_packet import decode as unpack_scene
 
@@ -31,6 +33,11 @@ REACTIONS = json.loads((ROOT/'art/reactions.json').read_text('utf-8'))
 SMALL = {s['id'] for s in REACTIONS} | {'arrow','grab','grabbing','context','person','text','help','link'}
 BIG = {s['id'] for s in REACTIONS}
 DETAIL = {'text','link','no-drop','unavailable'}
+STARTERS = {
+    'Windows': ('Snowberry-Companion-Windows.zip', 'Snowberry-Companion/Snowberry.exe'),
+    'macOS': ('Snowberry-Companion-macOS.zip', 'Snowberry-Companion-macOS/Snowberry.command'),
+    'Linux': ('Snowberry-Companion-Linux.tar.gz', 'Snowberry-Companion-Linux/Snowberry.sh'),
+}
 
 
 class Page(HTMLParser):
@@ -42,14 +49,22 @@ class Page(HTMLParser):
         self.urls = set()
         self.platforms = set()
         self.choices = set()
+        self.outfits = []
+        self.guides = []
 
     def handle_starttag(self, tag, attrs):
         a = dict(attrs)
         if 'id' in a:
             assert a['id'] not in self.ids, a['id']
             self.ids.add(a['id'])
-        if 'aria-labelledby' in a:
-            self.anchors.update(a['aria-labelledby'].split())
+        for attr in ('aria-labelledby','aria-controls','aria-describedby'):
+            if attr in a:
+                self.anchors.update(a[attr].split())
+        if 'data-outfit' in a:
+            assert tag == 'button'
+            self.outfits.append((a['data-outfit'], a['aria-label']))
+        if 'data-guide' in a:
+            self.guides.append(a['data-guide'])
         if 'data-os' in a:
             self.platforms.add(a['data-os'])
         if 'data-platform' in a:
@@ -94,18 +109,19 @@ def check_studio(folder, build):
         data=json.loads(js.split(' = ',1)[1].removesuffix(';\n'))
         if name=='data':
             assert data['homepage'] and data['columns']==8
+            assert tuple(data['outfits'])==OUTFITS
             assert data['publicURL']=='https://taekchef.github.io/snowberry/'
             assert [s['id'] for s in data['states']]==[s['id'] for s in STATES]
         else:
             assert [s['id'] for s in data]==[s['id'] for s in REACTIONS]
-    for look in ('berry','daisy'):
+    for look in OUTFITS:
         js=(folder/'media'/look/'scene.js').read_text('ascii')
         payload=js.removeprefix(f'window.Snowberry.modelData("{look}","').removesuffix('");\n')
         scene=unpack_scene(base64.b64decode(payload,validate=True))
         assert scene.startswith(b'glTF') and int.from_bytes(scene[8:12],'little')==len(scene), look
         if build:
             assert scene==(build/'model'/look/'Snowberry.glb').read_bytes(),look
-    print('3D studio, 48 animation choices and both GLB packets OK.')
+    print(f'3D studio, {len(STATES)+len(REACTIONS)} animation choices and {len(OUTFITS)} GLB packets OK.')
 
 
 def check_page(folder, dist):
@@ -119,6 +135,19 @@ def check_page(folder, dist):
     page = Page()
     page.feed(html)
     media = art_revision(folder)
+    # A classic bundle works from the downloaded Pages archive via file://.
+    # It must use the same clip table, motion engine and UI as the ES modules.
+    runtime=(folder/'runtime.js').read_text('utf-8')
+    catalog=(folder/'media/actions.js').read_text('utf-8')
+    motion=(ROOT/'site/motion.js').read_text('utf-8').replace('export function ','function ')
+    source=(ROOT/'site/app.js').read_text('utf-8').split('\n',2)[-1]
+    assert 'const clips = '+catalog.removeprefix('export default ') in runtime
+    assert motion in runtime and source in runtime
+    assert html.count('<script ')==1 and '<script defer src="runtime.js?v=' in html
+    assert 'type="module"' not in html and 'rel="modulepreload"' not in html
+    if dist and (dist/'Snowberry-Preview.zip').is_file():
+        with ZipFile(dist/'Snowberry-Preview.zip') as preview:
+            assert preview.read('Snowberry-Preview/snowberry.js')==runtime.encode('utf-8')
     for name in ('index.html','studio.html','app.js','motion.js','style.css'):
         text = (folder/name).read_text('utf-8')
         stamp = f' data-media="{media}"'
@@ -140,19 +169,35 @@ def check_page(folder, dist):
     assert not (page.anchors - page.ids), (page.anchors-page.ids)
     for ref in page.refs:
         assert (folder/ref).is_file() and (folder/ref).resolve().is_relative_to(folder), ref
-    assert page.choices == page.platforms == {'Windows','Linux','macOS'}
+    assert page.outfits == list(LABELS.items())
+    assert page.choices == page.platforms == set(STARTERS)
+    assert page.guides == list(STARTERS)
+    assert 'id="install-doc" href="guide-Windows.html"' in html
+    for platform,(name,starter) in STARTERS.items():
+        guide=folder/f'guide-{platform}.html'
+        article=guide.read_text('utf-8')
+        assert name in html and name in article,name
+        assert Path(starter).name in html and Path(starter).name in article,starter
+        assert f'href="index.html?os={platform}#get"' in article,platform
+        for clip in ('shiver','love','sparkle','yawn'):
+            assert f'href="index.html?clip={clip}#actions"' in article,(platform,clip)
+        links=Page()
+        links.feed(article)
+        assert not (links.anchors-links.ids),links.anchors-links.ids
+        for ref in links.refs:
+            assert (folder/ref).is_file() and (folder/ref).resolve().is_relative_to(folder),ref
+    assert html.index('id="choices"') < html.index('id="steps"') < html.index('<footer>')
+    assert html.count('class="figure ')==3*len(STARTERS)
     dl = re.search(r"const dl = '(https://[^']+)';", app).group(1)
+    assert dl == 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/'
     assert dl+'Snowberry-Source.zip' in page.urls
-    assert dl+'Snowberry-Preview.zip' in page.urls
-    for reel in ('flight','wine','x11'):
-        assert f'data-video="{reel}"' in html
-        assert (folder/'media'/(reel+'.mp4')).read_bytes()==(ROOT/'docs'/(reel+'.mp4')).read_bytes()
-        poster = folder/'media'/(reel+'.jpg')
-        assert poster.read_bytes() == (ROOT/'docs'/poster.name).read_bytes(), reel
-        with Image.open(poster) as pic:
-            assert pic.format=='JPEG' and pic.width>=480, (reel, pic.size)
-            assert abs(pic.width/pic.height-{'flight':4/5,'wine':16/9,'x11':1460/1120}[reel])<.01, reel
-            pic.verify()
+    assert 'https://github.com/taekchef/snowberry/releases/tag/v3.2.0' in page.urls
+    assert {'media/flight.mp4','media/flight.jpg'} <= page.refs
+    for name in ('flight.mp4','flight.jpg'):
+        assert (folder/'media'/name).read_bytes()==(ROOT/'docs'/name).read_bytes(),name
+    with Image.open(folder/'media/flight.jpg') as pic:
+        assert pic.format=='JPEG' and pic.width>=480 and abs(pic.width/pic.height-4/5)<.01
+        pic.verify()
     assert (folder/'media/share.jpg').read_bytes() == (ROOT/'docs/share.jpg').read_bytes()
     with Image.open(folder/'media/share.jpg') as card:
         assert card.size==(1200,630)
@@ -160,15 +205,22 @@ def check_page(folder, dist):
     if dist:
         sums = {p: h for h,p in (line.split('  ',1) for line in
                 (dist/'SHA256SUMS.txt').read_text('utf-8').splitlines())}
-        names = ['Snowberry-Source.zip','Snowberry-Preview.zip']
-        for os in sorted(page.choices):
-            ext = '.tar.gz' if os=='Linux' else '.zip'
-            names += [f'Snowberry-{type_}{os}{ext}' for type_ in ('','Companion-')]
-        for name in names:
+        for name in ['Snowberry-Source.zip',*(p[0] for p in STARTERS.values())]:
             assert sums[name] == hashlib.sha256((dist/name).read_bytes()).hexdigest(), name
-        print('All six platform packages, preview and source match local SHA-256.')
+        for os_name,(name,starter) in STARTERS.items():
+            guide=Path(starter).with_name('Snowberry-Guide.png').as_posix()
+            expected=(ROOT/'docs'/f'guide-{os_name}.png').read_bytes()
+            if name.endswith('.zip'):
+                with ZipFile(dist/name) as package:
+                    assert package.getinfo(starter).file_size>0
+                    assert package.read(guide)==expected
+            else:
+                with tarfile.open(dist/name,'r:gz') as package:
+                    assert package.getmember(starter).size>0
+                    assert package.extractfile(guide).read()==expected
+        print('Three packages and source match local SHA-256. All launchers and illustrated guides OK.')
     if shutil.which('node'):
-        for name in ['app.js','motion.js','media/actions.js','mesh.js','model.js','front.js',
+        for name in ['runtime.js','app.js','motion.js','media/actions.js','mesh.js','model.js','front.js',
                      'cursor-encode.js','cape-encode.js','xcursor-encode.js','compositor.js','workshop.js','media/tools.js']:
             subprocess.run(['node','--input-type=module','--check'],check=True,
                            input=(folder/name).read_bytes())
@@ -230,7 +282,9 @@ def check_assets(folder, cache, build):
     root = folder/'media'
     data = (root/'actions.js').read_text('utf-8')
     clips = json.loads(data.removeprefix('export default ').removesuffix(';\n'))
-    assert len(clips)==len(set(s['id'] for s in clips))==48
+    assert len(REACTIONS)==len(STATES)==32
+    assert len(clips)==len(set(s['id'] for s in clips))==64
+    assert clips[16]['id']=='shiver'
     for clip, row in zip(clips, REACTIONS+STATES, strict=True):
         key = row['id']
         for field in ('id','frames','action'):
@@ -256,10 +310,13 @@ def check_assets(folder, cache, build):
     for name in ('berry','flower','stage'):
         with Image.open(root/(name+'.webp')) as prop:
             assert prop.getbbox() and prop.mode=='RGBA', name
-    for outfit in ('berry','daisy'):
+    for file in ('thumbs.webp','cover.webp','spin.webp'):
+        assert len({hashlib.sha256((root/outfit/file).read_bytes()).digest()
+                    for outfit in OUTFITS})==len(OUTFITS),('Duplicate outfit art',file)
+    for outfit in OUTFITS:
         frames = small = native = 0
         origin = root/outfit
-        sheet((origin/'thumbs.webp').read_bytes(),144,48,cols=8,strict=False)
+        sheet((origin/'thumbs.webp').read_bytes(),144,len(clips),cols=8,strict=False)
         sheet((origin/'cover.webp').read_bytes(),448,1,cols=1)
         for clip in clips:
             key,n = clip['id'], clip['frames']
@@ -271,12 +328,12 @@ def check_assets(folder, cache, build):
             if 'points' in clip:
                 inputs=build/outfit/'windows' if build else None
                 native+=check_cursor(origin/'native',clip,inputs)
-        assert frames==1856 and small==sum(c['frames'] for c in clips if c['id'] in SMALL)
+        assert frames==2536 and small==sum(c['frames'] for c in clips if c['id'] in SMALL)
         assert native==1360*4 and len(list((origin/'native').glob('*.webp')))==128
         spin_input = cache/outfit/'finished/spin' if cache else None
         check_sheet(origin/'spin.webp',384,48,spin_input)
-        assert len(list(origin.glob('*.webp')))==48+len(SMALL)+3
-        print(f'{outfit}: {frames} large, {small} follower, {native} native, 48 thumbnails, 48 angles OK.',flush=True)
+        assert len(list(origin.glob('*.webp')))==len(clips)+len(SMALL)+3
+        print(f'{outfit}: {frames} large, {small} follower, {native} native, {len(clips)} thumbnails, 48 angles OK.',flush=True)
 
 
 if __name__=='__main__':

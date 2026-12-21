@@ -2,12 +2,39 @@
 // This file has no access to input APIs, windows or persistent storage.
 import Foundation
 
-enum CompanionSize: Int, CaseIterable {
+enum CompanionSize: Int, CaseIterable, Codable {
     case tiny = 40, small = 48, standard = 64, large = 80, largest = 96
     var points: CGFloat { CGFloat(rawValue) }
 }
 
-enum Spacing: Int, CaseIterable {
+struct Outfit: Decodable, Equatable {
+    let id, title: String
+}
+
+// Only recommend a matching cape. Changing clothes, size or reduced motion
+// never changes a system preference or silently imports a different cape.
+enum StrawberryCape: String, CaseIterable {
+    case animated32, animated48, static32, static48
+
+    static func recommended(size: CompanionSize, still: Bool) -> StrawberryCape {
+        switch size {
+        case .tiny, .small, .standard: return still ? .static32 : .animated32
+        case .large, .largest: return still ? .static48 : .animated48
+        }
+    }
+
+    var points: Int { self == .animated48 || self == .static48 ? 48 : 32 }
+    var isStill: Bool { self == .static32 || self == .static48 }
+    var title: String { "\(points) pt · " + (isStill ? "静态" : "动态") }
+
+    func path(majorVersion: Int) -> String {
+        let platform = majorVersion >= 26 ? "macOS-26-and-later" : "macOS-15-and-earlier"
+        let style = isStill ? "Static" : "Animated"
+        return "Pointers/\(platform)/\(style)/Strawberry-\(points)pt.cape"
+    }
+}
+
+enum Spacing: Int, CaseIterable, Codable {
     case near = 4, standard = 8, far = 16
     var points: CGFloat { CGFloat(rawValue) }
     var title: String {
@@ -19,8 +46,8 @@ enum Spacing: Int, CaseIterable {
     }
 }
 
-enum Sensitivity: String, CaseIterable {
-    case easy = "轻松", standard = "标准", fast = "快速"
+enum Sensitivity: String, CaseIterable, Codable {
+    case easy = "舒缓", standard = "标准", fast = "灵敏"
     private var factor: Double {
         switch self {
         case .easy: return 1.25
@@ -32,9 +59,29 @@ enum Sensitivity: String, CaseIterable {
     var stopRunning: Double { 445 * factor }
 }
 
+// This allowlist is the entire optional preference payload. No cursor
+// coordinates, input samples, animations, or Mousecape state are persisted.
+struct SavedSettings: Codable, Equatable {
+    let outfit: String
+    let size: CompanionSize
+    let spacing: Spacing
+    let sensitivity: Sensitivity
+    let still: Bool
+    let respondToClicks: Bool
+
+    static func decode(_ data: Data?, for catalog: Catalog) -> SavedSettings? {
+        guard let data = data,
+              let value = try? JSONDecoder().decode(Self.self, from: data),
+              catalog.outfits.contains(where: { $0.id == value.outfit }) else { return nil }
+        return value
+    }
+}
+
 enum Clip: String, CaseIterable {
     case walk, run, rise, dive, climb, glide, brake, tug, land
     case joy, shy, nap, curious, dance, inspect, sing
+    case shiver, sneeze, yawn, stretch, clap, laugh, surprise, idea
+    case cry, pout, sigh, love, sparkle, sweep, water, snack
     case arrow, link, text, precision, move, wait, unavailable, help
     case ew, ns, nwse, nesw, grab, grabbing
     case zoomIn = "zoom-in", zoomOut = "zoom-out"
@@ -56,6 +103,7 @@ enum Clip: String, CaseIterable {
         default: return false
         }
     }
+    var gesture: Bool { self == .shiver || self == .love || self == .sparkle || self == .yawn }
 
     // The source is 20 fps. Adjust only locomotion, never timed expressions.
     func cadence(speed: Double) -> Double {
@@ -86,6 +134,7 @@ struct Catalog {
         }
         let fps, edge, menuEdge, columns: Int
         let clips: [String: Item]
+        let outfits: [Outfit]
     }
 
     let edge: Int
@@ -93,12 +142,19 @@ struct Catalog {
     let columns: Int
     let fps: Double
     let groups: [Group]
+    let outfits: [Outfit]
     private let entries: [Clip: Index.Item]
 
     init(data: Data) throws {
         let index = try JSONDecoder().decode(Index.self, from: data)
-        let titles = ["跟随", "常用", "调整", "拖放", "工具"]
+        let titles = ["跟随", "表情", "常用", "调整", "拖放", "工具"]
         guard index.fps == 20, index.edge == 192, index.menuEdge == 48, index.columns == 8,
+              index.outfits.first?.id == "berry",
+              Set(index.outfits.map(\.id)).count == index.outfits.count,
+              index.outfits.allSatisfy({ outfit in
+                  !outfit.title.isEmpty && !outfit.id.isEmpty &&
+                      outfit.id.utf8.allSatisfy { (97...122).contains($0) }
+              }),
               index.clips.count == Clip.allCases.count,
               Set(index.clips.values.map(\.icon)) == Set(0..<Clip.allCases.count)
         else { throw AssetError.badCatalog }
@@ -112,6 +168,7 @@ struct Catalog {
         groups = titles.map { title in
             Group(title: title, clips: Clip.allCases.filter { table[$0]?.group == title })
         }
+        outfits = index.outfits
         edge = index.edge
         menuEdge = index.menuEdge
         columns = index.columns
@@ -138,6 +195,217 @@ private struct Sample {
 
     func distance(to point: CGPoint) -> Double {
         hypot(position.x - point.x, position.y - point.y)
+    }
+}
+
+// Each axis retains only a bounding box for each of the last four
+// strokes and the reversal in progress. No series of positions is kept.
+private struct ShakeAxis {
+    private struct Extent {
+        let start: Double
+        var low, high, near, far: CGFloat
+
+        init(time: Double, along: CGFloat, across: CGFloat) {
+            start = time
+            low = along
+            high = along
+            near = across
+            far = across
+        }
+
+        mutating func add(_ value: CGFloat, _ cross: CGFloat) {
+            low = min(low, value)
+            high = max(high, value)
+            near = min(near, cross)
+            far = max(far, cross)
+        }
+    }
+
+    private var legs: [Extent] = []
+    private var turn: Extent?
+    private var peak: CGFloat = 0
+    private var sign: CGFloat = 0
+
+    mutating func update(from prior: Sample, to next: Sample, horizontal: Bool) -> Bool {
+        let value = horizontal ? next.position.x : next.position.y
+        let cross = horizontal ? next.position.y : next.position.x
+        if turn == nil || (legs.isEmpty && next.time - (turn?.start ?? 0) > 0.75) {
+            turn = Extent(time: prior.time, along: horizontal ? prior.position.x : prior.position.y,
+                          across: horizontal ? prior.position.y : prior.position.x)
+        }
+        guard var swing = turn else { return false }
+        swing.add(value, cross)
+        let progress = (value - peak) * sign
+        if legs.isEmpty || progress <= -24 {
+            if swing.high - swing.low < 24 {
+                turn = swing.far - swing.near > 32 ? nil : swing
+                return false
+            }
+            // A reversal counts only after a full 24 pt return stroke.
+            if legs.count == 4 { legs.removeFirst() }
+            legs.append(swing)
+            sign = value == swing.high ? 1 : -1
+            peak = value
+            turn = Extent(time: next.time, along: value, across: cross)
+        } else {
+            legs[legs.count - 1].add(value, cross)
+            if progress > 0 {
+                peak = value
+                turn = Extent(time: next.time, along: value, across: cross)
+            } else {
+                turn = swing
+            }
+        }
+        guard legs.count == 4, next.time - legs[0].start <= 0.75 else { return false }
+        var bounds = legs[0]
+        for leg in legs.dropFirst() {
+            bounds.add(leg.low, leg.near)
+            bounds.add(leg.high, leg.far)
+        }
+        return bounds.far - bounds.near <= min(32, 0.67 * (bounds.high - bounds.low))
+    }
+}
+
+// Keep at most one short, relative stroke, never global screen coordinates.
+// Positive y here runs down the screen, unlike AppKit's pointer coordinates.
+private struct Drawing {
+    private var path: [CGPoint] = []
+    private var offset = CGPoint.zero
+    private var started = 0.0
+    private var moved: Double?
+    private var ignoring = false
+
+    mutating func ignoreUntilRest(at time: Double) {
+        self = Drawing()
+        moved = time
+        ignoring = true
+    }
+
+    mutating func update(from prior: Sample, to next: Sample) -> Clip? {
+        if prior.position != next.position {
+            if moved == nil { started = prior.time }
+            // The tip of a heart can move less than 3 pt over several
+            // frames. It still counts as movement for the pen-up delay.
+            moved = next.time
+            if ignoring || next.time - started > 2.5 {
+                ignoreUntilRest(at: next.time)
+                return nil
+            }
+            offset.x += next.position.x - prior.position.x
+            offset.y += prior.position.y - next.position.y
+            let last = path.last ?? .zero
+            if hypot(offset.x - last.x, offset.y - last.y) >= 3 {
+                if path.isEmpty { path.append(.zero) }
+                if path.count == 256 {
+                    path = stride(from: 0, to: path.count, by: 2).map { path[$0] } + [last]
+                }
+                path.append(offset)
+            }
+        }
+        guard let end = moved, next.time - end >= 0.13 else { return nil }
+        defer { self = Drawing() }
+        guard !ignoring, end - started >= 0.18, path.count >= 10 else { return nil }
+        return classify()
+    }
+
+    private func classify() -> Clip? {
+        var left = CGFloat.zero, right = CGFloat.zero, top = CGFloat.zero, bottom = CGFloat.zero
+        for p in path {
+            left = min(left, p.x)
+            right = max(right, p.x)
+            top = min(top, p.y)
+            bottom = max(bottom, p.y)
+        }
+        let width = right - left, height = bottom - top
+        guard min(width, height) >= 52, max(width, height) <= 620,
+              (0.56...1.8).contains(width / height) else { return nil }
+        let points = path.map { CGPoint(x: ($0.x - left) / width, y: ($0.y - top) / height) }
+        let first = points[0], last = points[points.count - 1]
+        let gap = hypot(first.x - last.x, first.y - last.y)
+        let count = CGFloat(points.count)
+        var length = CGFloat.zero, area = CGFloat.zero
+        var previous = last
+        for p in points {
+            length += hypot(p.x - previous.x, p.y - previous.y)
+            area += previous.x * p.y - previous.y * p.x
+            previous = p
+        }
+        // A Z must visit both corners in order and stay near its three lines.
+        if first.x < 0.18 && first.y < 0.18 && last.x > 0.82 && last.y > 0.82 &&
+           (2.85...4.12).contains(length - gap) {
+            var stage = 0
+            var deviation = CGFloat.zero
+            for p in points {
+                if stage == 0 && p.x > 0.8 && p.y < 0.195 { stage = 1 }
+                if stage == 1 && p.x < 0.2 && p.y > 0.805 { stage = 2 }
+                deviation += min(p.y, 1 - p.y, abs(p.x + p.y - 1) * 0.7071)
+            }
+            if stage == 2 && deviation / count < 0.093 { return .yawn }
+        }
+        guard gap <= 0.23 && (2.65...4.22).contains(length) else { return nil }
+        area = abs(area) / 2
+        let notch = points.contains { $0.x > 0.392 && $0.x < 0.608 && $0.y > 0.147 && $0.y < 0.451 }
+        if notch {
+            let lobeL = points.contains { (0.08...0.375).contains($0.x) && $0.y < 0.11 }
+            let lobeR = points.contains { (0.625...0.92).contains($0.x) && $0.y < 0.11 }
+            let tip = points.contains { $0.x > 0.32 && $0.x < 0.68 && $0.y > 0.922 }
+            return area > 0.4 && area < 0.78 && lobeL && lobeR && tip ? .love : nil
+        }
+        guard area > 0.618 && area < 0.887 else { return nil }
+        var wobble = CGFloat.zero
+        for p in points {
+            let radius = hypot(p.x - 0.5, p.y - 0.5)
+            guard radius > 0.295 else { return nil }
+            wobble += abs(radius - 0.5)
+        }
+        return wobble / count < 0.086 ? .sparkle : nil
+    }
+}
+
+private struct Gestures {
+    private var horizontal = ShakeAxis(), vertical = ShakeAxis()
+    private var drawing = Drawing()
+    private var candidate: Sample?
+    private var lastMove: Double?
+    var allowedAfter = 0.0
+
+    private mutating func clear() {
+        horizontal = ShakeAxis()
+        vertical = ShakeAxis()
+        drawing = Drawing()
+        candidate = nil
+        lastMove = nil
+    }
+
+    mutating func update(from prior: Sample, to next: Sample, enabled: Bool) -> Clip? {
+        guard enabled, next.time >= allowedAfter else {
+            clear()
+            return nil
+        }
+        guard next.time - prior.time <= 0.25, prior.distance(to: next.position) <= 160 else {
+            clear()
+            drawing.ignoreUntilRest(at: next.time)
+            return nil
+        }
+        if let end = candidate, end.distance(to: next.position) <= 4 {
+            guard next.time - end.time >= Direction.coast else { return nil }
+            clear()
+            allowedAfter = next.time + 4
+            return .shiver
+        }
+        if let shape = drawing.update(from: prior, to: next) {
+            clear()
+            allowedAfter = next.time + 4
+            return shape
+        }
+        candidate = nil
+        if let last = lastMove, next.time - last > 0.25 { clear() }
+        guard prior.position != next.position else { return nil }
+        lastMove = next.time
+        let across = horizontal.update(from: prior, to: next, horizontal: true)
+        let down = vertical.update(from: prior, to: next, horizontal: false)
+        if across || down { candidate = next }
+        return nil
     }
 }
 
@@ -257,14 +525,29 @@ struct Motion {
     private var enteredAt = 0.0
     private var reaction: (clip: Clip, start: Sample, manual: Bool)?
     private var rotation = 0
+    private var gestures = Gestures()
+    private static let idleSequences: [[Clip]] = [
+        [.curious, .inspect, .sing, .dance, .arrow],
+        [.curious, .sweep, .water, .snack, .yawn, .arrow],
+        [.stretch, .clap, .laugh, .love, .sparkle, .arrow],
+        [.surprise, .shiver, .idea, .sing, .yawn, .arrow],
+        [.curious, .sneeze, .sigh, .idea, .clap, .arrow],
+    ]
 
     init(_ catalog: Catalog, sensitivity: Sensitivity = .standard) {
         self.catalog = catalog
         self.sensitivity = sensitivity
     }
 
-    mutating func preview(_ clip: Clip, now: Double, point: CGPoint) {
+    mutating func restart(sensitivity: Sensitivity) {
+        let cooldown = gestures.allowedAfter, sequence = rotation
         self = Motion(catalog, sensitivity: sensitivity)
+        gestures.allowedAfter = cooldown
+        rotation = sequence
+    }
+
+    mutating func preview(_ clip: Clip, now: Double, point: CGPoint) {
+        restart(sensitivity: sensitivity)
         let start = Sample(time: now, position: point)
         previous = start
         activeAt = now
@@ -350,10 +633,8 @@ struct Motion {
 
     private func resting(_ idle: Double) -> Clip {
         guard idle >= 6 else { return .arrow }
-        let extras: [Clip] = [.inspect, .sing, .dance]
         var elapsed = idle - 6
-        for clip in [.curious, extras[rotation], extras[(rotation + 1) % 3],
-                     extras[(rotation + 2) % 3], .arrow] {
+        for clip in Self.idleSequences[rotation] {
             if elapsed < catalog.duration(clip) { return clip }
             elapsed -= catalog.duration(clip)
         }
@@ -366,13 +647,16 @@ struct Motion {
         if let press = down {
             // Keep the last clip running while a short tap is being resolved.
             // Dragging never waits for this threshold.
-            return sample.time - press.time < 0.10 ? current : .grab
+            if sample.time - press.time >= 0.10 { return .grab }
+            return current.gesture ? .arrow : current
         }
         if secondaryDown { return .context }
         let now = sample.time
         if let event = reaction {
-            if now - event.start.time < catalog.duration(event.clip) &&
-                (event.manual || event.clip == .land || event.start.distance(to: sample.position) <= 12) {
+            let distance = event.start.distance(to: sample.position)
+            let close = event.clip.gesture ? distance < 12 : distance <= 12
+            if now - event.start.time + 1e-8 < catalog.duration(event.clip) &&
+                (event.manual || event.clip == .land || close) {
                 return event.clip
             }
             reaction = nil
@@ -419,18 +703,34 @@ struct Motion {
         return Int(phase * Double(count) + 1e-8) % count
     }
 
-    mutating func sample(now: Double, point: CGPoint, held: Bool, secondary: Bool = false) -> Pose {
+    mutating func sample(now: Double, point: CGPoint, held: Bool, secondary: Bool = false,
+                         allowGestures: Bool = true) -> Pose {
         let next = Sample(time: now, position: point)
         let dt = now - (previous?.time ?? now)
         if let prior = previous, now >= prior.time, now - prior.time <= 0.45 {
             let moved = travel(from: prior, to: next)
             if moved || held || down != nil || secondary || secondaryDown {
-                if now - activeAt > 6 { rotation = (rotation + 1) % 3 }
+                if now - activeAt > 6 { rotation = (rotation + 1) % Self.idleSequences.count }
                 activeAt = now
+            }
+            if !allowGestures, let event = reaction, event.clip.gesture, !event.manual { reaction = nil }
+            let free = allowGestures && !held && !secondary && down == nil && !secondaryDown &&
+                !ignoreHeld && reaction?.manual != true
+            if let clip = gestures.update(from: prior, to: next, enabled: free) {
+                // A deliberate gesture wins over braking. Clear only the old
+                // stride so the next movement can start in any direction.
+                speed = 0
+                tap = nil
+                ranAt = nil
+                movedAt = nil
+                progress = nil
+                direction = Direction(facingRight: direction.facingRight)
+                activeAt = now
+                reaction = (clip, next, false)
             }
         } else {
             // A long scheduling gap or screen change is not a mouse flick.
-            self = Motion(catalog, sensitivity: sensitivity)
+            restart(sensitivity: sensitivity)
             enteredAt = now
             activeAt = now
             ignoreHeld = held || secondary
@@ -485,6 +785,17 @@ struct Placement {
     private var crossingRight: Bool?
     private var offset = CGPoint.zero
 
+    // The hotspot is at the upper left of the berry. Reserve its visible
+    // width on a right-side crossing and ease under its curved lower edge.
+    // These bounds include 1x and 2x images at the recommended cursor size.
+    private func reach(_ size: CGFloat) -> CGFloat { size >= 80 ? 34 : 24 }
+
+    private func underBerry(x: CGFloat, size: CGFloat) -> CGFloat {
+        let depth: CGFloat = size >= 80 ? 28 : (size <= 48 ? 20 : 18)
+        let slope = depth - (x + (size <= 48 ? 0 : 8)) / 2
+        return max(0, min(depth, slope, reach(size) - x, size + x + 2))
+    }
+
     // Keep offsets in pointer coordinates. First move to the open side,
     // cross the pointer's height there, then rejoin the moving target.
     private mutating func route(_ goal: CGPoint, at point: CGPoint, within bounds: CGRect,
@@ -503,7 +814,7 @@ struct Placement {
             return current + (to > current ? amount : -amount)
         }
         // One extra point protects the requested gap when rounding the window.
-        let sideX = throughRight ? gap + 1 : -margin
+        let sideX = throughRight ? reach(size) : -margin
         let clear = above ? offset.y >= gap + 1 : offset.y <= -margin
         if clear {
             let dx = goal.x - offset.x, dy = goal.y - offset.y
@@ -520,7 +831,7 @@ struct Placement {
             let dy = point.y - last.position.y
             offset.x = advance(offset.x, sideX, room: room, closing: above ? -dy : dy)
         } else {
-            let room = throughRight ? bounds.maxX - point.x : point.x - bounds.minX
+            let room = throughRight ? bounds.maxX - point.x - (sideX - gap - 1) : point.x - bounds.minX
             let dx = point.x - last.position.x
             offset.y = advance(offset.y, goal.y, room: room, closing: throughRight ? dx : -dx)
         }
@@ -534,7 +845,7 @@ struct Placement {
         let gap = spacing.points
         // Leave clearance for a 32 pt berry at the standard size and a
         // 48 pt berry at larger sizes. The system click point never moves.
-        let ordinaryDrop = max(size <= 48 ? 18 : 12, gap + (size / 8).rounded())
+        let ordinaryDrop = max(size >= 80 ? 22 : (size <= 48 ? 18 : 12), gap + (size / 8).rounded())
         let heldDrop = max(size >= 80 ? 24 : 18, gap + (size * 5 / 32).rounded())
         suspended = clip == .tug || (suspended && clip == .land)
         let suspension = hanging.step(towards: suspended, dt: dt)
@@ -554,7 +865,10 @@ struct Placement {
         // approaches adjust the horizontal step using the actual displacement.
         let span = size + 2 * gap
         let speed = min(480, max(360, span * 5))
-        let lead = (span + 2) * 140 / speed + 3
+        // Allow enough time to cross on the berry's wider side even on a
+        // narrow display when a descent becomes a diagonal near the corner.
+        let extra = reach(size) - gap - 1
+        let lead = (span + 2 + extra) * 140 / speed + 3 + extra
         let threshold = size + max(drop, gap + lead)
         if !above && roomBelow < threshold && roomAbove >= size + drop {
             above = true
@@ -563,10 +877,17 @@ struct Placement {
         }
         if dt < 0 || dt >= 0.45 {
             crossingRight = nil
-        } else if oldAbove != above && crossingRight == nil {
-            // Hold the chosen side through the crossing, even if the regular
-            // horizontal spring changes direction near the same corner.
-            crossingRight = point.x <= bounds.midX
+        } else if oldAbove != above && crossingRight == nil ||
+                    crossingRight != nil && above && offset.y <= -size - gap - 1 && roomBelow > size + gap + 30 {
+            // While still safely underneath, anticipate a diagonal turn on
+            // narrow displays. Commit to that side before crossing vertically.
+            let vx = (point.x - (previous?.position.x ?? point.x)) / max(0.001, dt)
+            let forecast = point.x + max(-60, min(60, vx * 0.15))
+            let roomRight = bounds.maxX - forecast - reach(size)
+            let roomLeft = forecast - bounds.minX - gap - 1
+            if crossingRight == nil || abs(roomRight - roomLeft) > 18 {
+                crossingRight = roomRight > roomLeft
+            }
         }
         // Bound the peak speed of a long horizontal spring travel.
         let side = horizontal.step(towards: right, dt: dt, rate: min(29, 1800 / Double(span)))
@@ -590,6 +911,10 @@ struct Placement {
         previous = Sample(time: now, position: point)
         var x = min(max((point.x + shift.x).rounded(), bounds.minX), bounds.maxX - size)
         var y = min(max((point.y + shift.y).rounded(), bounds.minY), bounds.maxY - size)
+        if y + size <= point.y {
+            let ceiling = point.y - size - underBerry(x: x - point.x, size: size)
+            y = max(bounds.minY, min(y, floor(ceiling)))
+        }
         if x - gap < point.x && point.x < x + size + gap &&
             y - gap < point.y && point.y < y + size + gap {
             // Last resort for a discontinuity or a very narrow display.

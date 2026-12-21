@@ -50,6 +50,8 @@ def try_motion(page, dest):
     """Use real page controls and atlas data, with separate pointer and pose clocks."""
     page.locator('#try').click()
     expect(page.locator('#try')).to_have_attribute('aria-pressed','true')
+    expect(page.locator('.draw-tip svg')).to_be_visible()
+    expect(page.locator('.drag-tip')).to_be_hidden()
     box=page.locator('#pet').bounding_box()
     x,y=box['x']+box['width']/2,box['y']+box['height']/2
     page.evaluate("""() => {
@@ -60,6 +62,10 @@ def try_motion(page, dest):
     }""")
     page.mouse.move(x,y)
     expect(page.locator('#pet.mirroring')).to_be_visible()
+    for dx in (72,0,72,0):
+        page.mouse.move(x+dx,y)
+    expect(page.locator('#hello span')).to_have_text('好冷呀',timeout=15000)
+    expect(page.locator('#follower')).to_be_visible()
     page.mouse.down()
     page.mouse.move(x+55,y-82,steps=4)
     expect(page.locator('#hello span')).to_have_text('抓紧我',timeout=15000)
@@ -135,9 +141,31 @@ def screen(page, widths):
           }
           const brand=box(document.querySelector('.brand'));
           if (brand.right>box(document.querySelector('nav')).left+1) errors.push('brand');
-          for (const a of document.querySelectorAll('.bar a,.foot a,.links a,#custom')) {
+          for (const a of document.querySelectorAll('.bar a,.foot a,.links a,#custom,#install-doc,#video-link,.wardrobe button')) {
             if (visible(a) && Math.min(box(a).width,box(a).height)<32)
               errors.push('small touch target '+a.textContent);
+          }
+          const looks=Array.from(document.querySelectorAll('.wardrobe button'));
+          for(const look of looks) {
+            if(box(look).bottom>box(document.querySelector('.wardrobe')).bottom+1)
+              errors.push('off wardrobe '+look.dataset.outfit);
+            const center=box(look);
+            if (center.top>=0 && center.bottom<innerHeight &&
+                !look.contains(document.elementFromPoint(center.x+center.width/2,center.y+center.height/2)))
+              errors.push('covered outfit '+look.dataset.outfit);
+          }
+          if(looks.length!==5 || Math.max(...looks.map(el=>box(el).y))-Math.min(...looks.map(el=>box(el).y))>1)
+            errors.push('wardrobe row');
+          const tabs=Array.from(document.querySelectorAll('.tabs button'));
+          if(tabs.length!==3 || Math.max(...tabs.map(el=>box(el).y))-Math.min(...tabs.map(el=>box(el).y))>1)
+            errors.push('action tabs');
+          if(tabs.some(tab=>box(tab).width<36 || box(tab).height<32))errors.push('small action tab');
+          for(const fig of document.querySelectorAll('[data-guide]:not([hidden]) .figure')) {
+            for(const drawing of fig.children) {
+              const rect=box(drawing);
+              if(rect.width<3 || rect.height<3 || rect.right>box(fig).right+1 || rect.left<box(fig).left-1 ||
+                 rect.bottom>box(fig).bottom+5 || rect.top<box(fig).top-1)errors.push('diagram '+drawing.outerHTML.slice(0,70));
+            }
           }
           // SVG and canvas intrinsic sizes follow different CSS layout rules.
           // The same 1000-unit pose must map to the same box at each breakpoint.
@@ -217,6 +245,99 @@ def cold_outfit(page, url, dest):
     page.remove_listener('request',record)
     page.locator('[data-outfit=berry]').click()
     expect(page.locator('#pet.ready')).to_be_visible()
+
+
+def wardrobe(page, url):
+    """A new outfit must keep the inspected frame and change all three previews."""
+    looks=('berry','daisy','sailor','honey','lilac')
+    page.goto(url+'?outfit=sailor&clip=tug&frame=7#actions')
+    selected=page.locator('[data-outfit][aria-pressed=true]')
+    expect(selected).to_have_attribute('data-outfit','sailor')
+    for look in (*looks[2:],*looks[:2]):
+        expect(page.locator('#pet.ready')).to_be_visible()
+        expect(page.locator('#stage')).to_have_attribute('aria-busy','false')
+        expect(selected).to_have_attribute('data-outfit',look)
+        expect(page.locator('#scrub')).to_have_value('7')
+        assert urlsplit(page.locator('#pet .cover').get_attribute('src')).path.endswith('/'+look+'/cover.webp')
+        for item in ('.tile .thumb','.gift .thumb','[data-guide]:not([hidden]) .mini-pair .thumb'):
+            image=page.locator(item).first.evaluate('el=>getComputedStyle(el).backgroundImage')
+            assert '/'+look+'/thumbs.webp' in image,(look,item,image)
+        qs=parse_qs(urlsplit(page.locator('#custom').get_attribute('href')).query)
+        assert qs['outfit']==[look] and qs['frame']==['7'] and qs['clip']==['tug']
+        page.locator('#toggle-look').click()
+    expect(selected).to_have_attribute('data-outfit','sailor')
+    # A fast sequence of outfit switches must finish on the final choice.
+    for look in ('lilac','sailor','honey','berry'):
+        page.locator(f'[data-outfit="{look}"]').click()
+    expect(page.locator('#pet.ready')).to_be_visible()
+    expect(selected).to_have_attribute('data-outfit','berry')
+    expect(page.locator('#stage')).to_have_attribute('aria-busy','false')
+    expect(page.locator('#scrub')).to_have_value('7')
+    expect(page.locator('#note')).to_be_empty()
+
+
+def expressions(page, url):
+    """Opening a pose from an app or workshop link should keep the right gallery."""
+    page.goto(url+'?outfit=lilac&clip=shiver&frame=15#actions')
+    expect(page.locator('[data-tab=emote]')).to_have_attribute('aria-pressed','true')
+    expect(page.locator('#stage')).to_have_attribute('aria-busy','false')
+    expect(page.locator('.tile')).to_have_count(16)
+    expect(page.locator('[data-id=shiver]')).to_have_attribute('aria-pressed','true')
+    expect(page.locator('#gesture')).to_have_text('来回晃一晃')
+    expect(page.locator('#count')).to_have_text('15 / 48')
+    expect(page.locator('#fit')).to_be_visible()
+    expect(page.locator('#tool')).to_be_hidden()
+    expect(page.locator('[data-id=shiver] .thumb')).to_have_css('background-size','800% 800%')
+    for key,prompt in [('sparkle','画个圆'),('love','画颗心'),('yawn','写个 Z')]:
+        page.locator('[data-id='+key+']').click()
+        expect(page.locator('#gesture')).to_have_text(prompt)
+    page.locator('[data-id=snack]').click()
+    expect(page.locator('#now')).to_have_text('偷吃小草莓')
+    page.locator('[data-tab=follow]').click()
+    expect(page.locator('[data-id=run]')).to_have_attribute('aria-pressed','true')
+    page.locator('[data-tab=emote]').click()
+    expect(page.locator('[data-id=snack]')).to_have_attribute('aria-pressed','true')
+    page.locator('#next').click()
+    expect(page.locator('#count')).to_have_text('15 / 48')
+    params=parse_qs(urlsplit(page.locator('#custom').get_attribute('href')).query)
+    assert params['clip']==['shiver'] and params['frame']==['15'] and params['outfit']==['lilac']
+
+
+def installation(page, name):
+    """One action installs the pair. The visible guide must match that OS."""
+    expect(page.locator('[data-os][aria-pressed=true]')).to_have_attribute('data-os',name)
+    link=page.locator('#choices .fetch')
+    ext='tar.gz' if name=='Linux' else 'zip'
+    target='https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/'
+    expect(link).to_have_count(1)
+    local=page.locator('html').get_attribute('data-local')
+    file=f'Snowberry-Companion-{name}.{ext}'
+    if local is None:
+        expect(link).to_have_attribute('href',target+file)
+        expect(link).to_have_text(f'下载 {name} 版')
+    else:
+        expect(page.locator('#fit-share')).to_be_hidden()
+        expect(page.locator('#all-releases')).to_be_hidden()
+        expect(page.locator('a[href*="v3.2.0"]')).to_have_count(0)
+        if local=='../':
+            expect(link).to_have_attribute('href','../'+file)
+            expect(link).to_have_attribute('download',file)
+        else:
+            expect(link).to_have_attribute('href','#steps')
+            expect(link).to_have_text(f'看 {name} 用法')
+    group=page.locator('[data-guide]:visible')
+    expect(group).to_have_count(1)
+    expect(group).to_have_attribute('data-guide',name)
+    expect(group.locator('ol li .figure:visible')).to_have_count(3)
+    targets={'Windows':'Snowberry.exe','Linux':'sh ./Snowberry.sh','macOS':'Snowberry.command'}
+    expect(group).to_contain_text(targets[name])
+    expect(group).to_contain_text(file)
+    if local is not None:
+        expect(group).to_contain_text('Snowberry-Preview' if local=='../' else '单独保存')
+    doc=page.locator('#install-doc')
+    expect(doc).to_have_attribute('href',f'guide-{name}.html')
+    expect(doc).to_have_text(name+' 详细图解 →')
+    assert not doc.get_attribute('target')
 
 
 def catalog(folder):
@@ -441,7 +562,10 @@ def size_sample(page, edge, gap, held):
     body=page.locator('#fit-pet').bounding_box()
     label=page.locator('#fit-size').bounding_box()
     box=page.locator('.swatch').bounding_box()
-    assert tip['width']==tip['height']==32 and body['width']==body['height']==edge
+    # Firefox exposes float32 DOMRects. An exact CSS width of 96 can be
+    # reported as 95.99999 when centered at a fractional origin.
+    for rect,expected in ((tip,32),(body,edge)):
+        assert all(abs(rect[key]-expected)<.001 for key in ('width','height')),(rect,expected)
     left=body['x']-tip['x']-3
     top=body['y']-tip['y']-3
     assert abs(left-(-edge/2 if held else gap+21-edge*.20))<.1,(edge,gap,left)
@@ -466,7 +590,25 @@ def swipe(page, target, dx, dy=0, secondary=False):
 def fitting(page, url, dest):
     page.goto(url)
     expect(page.locator('#pet.ready')).to_be_visible()
+    # With browser toolbars visible, changing outfits, trying the pet and
+    # the download must all fit without a preliminary scroll.
+    original=page.viewport_size
+    if original['width']==320:
+        for w,h in [(320,480),(375,555),(390,660),(430,740)]:
+            page.set_viewport_size(dict(width=w,height=h))
+            for selector in ('.wardrobe','#try','.calls [data-download]','[data-platform=Linux]'):
+                expect(page.locator(selector)).to_be_in_viewport(ratio=.99)
+        page.set_viewport_size(original)
     page.locator('#try').tap()
+    expect(page.locator('.drag-tip')).to_be_visible()
+    expect(page.locator('.draw-tip')).to_be_hidden()
+    page.locator('[data-tab=emote]').tap()
+    expect(page.locator('[data-id=shiver]')).to_have_attribute('aria-pressed','true')
+    swipe(page,'#detail',-81)
+    expect(page.locator('[data-id=sneeze]')).to_have_attribute('aria-pressed','true')
+    expect(page.locator('#follower')).to_be_hidden()
+    expect(page.locator('#try')).to_have_attribute('aria-pressed','true')
+    swipe(page,'#detail',81)
     page.locator('#tune').tap()
     expect(page.locator('#fit')).to_be_in_viewport()
     for selector in ('[data-size="96"]','[data-gap="16"]','[data-threshold="0.8"]'):
@@ -480,6 +622,11 @@ def fitting(page, url, dest):
     page.locator('#fit-try').tap()
     expect(page.locator('#try')).to_have_attribute('aria-pressed','false')
     page.locator('#actions').evaluate("el=>el.scrollIntoView()")
+    page.locator('[data-tab=emote]').tap()
+    expect(page.locator('[data-id=shiver]')).to_have_attribute('aria-pressed','true')
+    swipe(page,'#detail',-81)
+    expect(page.locator('[data-id=sneeze]')).to_have_attribute('aria-pressed','true')
+    page.locator('[data-tab=follow]').tap()
     page.locator('.tile').last.tap()
     expect(page.locator('#now')).to_have_text('弹一下站稳')
     size_sample(page,64,8,True)
@@ -499,15 +646,16 @@ def fitting(page, url, dest):
     expect(page.locator('.tile').last).to_have_attribute('aria-pressed','true')
     field.tap(position={'x':90,'y':71})
     expect(page.locator('#hit')).to_be_visible(timeout=1000)
-    assert abs(int(page.locator('#hit').evaluate('el=>el.offsetLeft'))-90)<=1
+    # The 550 ms flash may already have closed on a busy runner. Its
+    # absolute position remains available after offsetLeft returns to zero.
+    x,y=page.locator('#hit').evaluate('el=>[parseFloat(el.style.left),parseFloat(el.style.top)]')
+    assert abs(x-90)<=1 and abs(y-71)<=1, (x,y)
     expect(page.locator('#hit')).to_be_hidden()
     for name in ('Windows','macOS','Linux'):
         platform=page.locator(f'[data-platform="{name}"]')
         expect(platform).to_have_attribute('href','?os='+name+'#get')
         platform.tap()
-        expect(page.locator(f'[data-os="{name}"]')).to_have_attribute('aria-pressed','true')
-        expect(page.locator('#choices .fetch')).to_have_count(2)
-        assert all(name in a.get_attribute('href') for a in page.locator('#choices .fetch').all())
+        installation(page,name)
         if not url.startswith('file:'):
             assert urlsplit(page.url).fragment=='get'
             assert parse_qs(urlsplit(page.url).query)['os']==[name]
@@ -529,13 +677,15 @@ def fitting(page, url, dest):
     expect(page.locator('#count')).to_have_text('03 / 14')
     page.goto(url+'?os=macOS#get')
     expect(page.locator('#get')).to_be_in_viewport()
-    expect(page.locator('[data-os=macOS]')).to_have_attribute('aria-pressed','true')
+    installation(page,'macOS')
     page.locator('[data-os=Windows]').tap()
     if not url.startswith('file:'):
         page.reload()
         expect(page.locator('#get')).to_be_in_viewport()
-        expect(page.locator('[data-os=Windows]')).to_have_attribute('aria-pressed','true')
-        assert all('Windows' in a.get_attribute('href') for a in page.locator('#choices .fetch').all())
+    installation(page,'Windows')
+    page.goto(url+'?os=Linux#steps')
+    expect(page.locator('#steps-title')).to_be_in_viewport()
+    installation(page,'Linux')
 
 
 def early_maker(page, url, dest):
@@ -674,12 +824,23 @@ def main():
                 capture(page,args.capture,'wide')
                 if not args.offline:
                     cold_outfit(page,url,args.capture)
+                expressions(page,url)
+                wardrobe(page,url)
                 try_motion(page,args.capture)
                 widths=[320,360,390,416,524,620,740,741,768,848,849,935,1024,1050,1140,1376,1600]
                 screen(page,widths)
                 page.locator('[data-tab=cursor]').click()
                 screen(page,widths)
                 page.set_viewport_size(dict(width=width,height=860))
+                for name in ('Windows','macOS','Linux'):
+                    page.locator(f'[data-os={name}]').click()
+                    installation(page,name)
+                    if args.capture:
+                        page.locator('#get').screenshot(path=args.capture/('guide-'+name+'.png'),animations='disabled')
+                page.evaluate("""Object.defineProperty(navigator,'clipboard',{configurable:true,value:undefined})""")
+                page.locator('#copy-command').click()
+                expect(page.locator('#command-status')).to_contain_text('已选中')
+                assert page.evaluate('getSelection().toString()')=='sh ./Snowberry.sh'
                 gallery(page,url,catalog(folder),args.capture)
                 bookmark(page,url,args.capture)
                 if not args.offline:
@@ -690,7 +851,7 @@ def main():
         if not args.offline:
             flat_view(pw,args.chrome,url,errors)
     assert not errors,errors
-    print('OK: responsive layout, touch, inline settings, pixel preview and gallery ↔ 3D studio.')
+    print('OK: responsive layout, 5 looks, 3 package guides, touch, settings, pixel preview and gallery ↔ 3D studio.')
 
 
 if __name__=='__main__':

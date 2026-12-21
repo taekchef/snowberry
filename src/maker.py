@@ -10,7 +10,7 @@ import runpy
 from PIL import Image
 import resvg_py
 
-from theme import ROOT,STATES,catalog
+from theme import ROOT,STATES,tool_catalog
 from icons import symbol
 
 
@@ -47,7 +47,7 @@ def sample():
 def build(out):
     template=(ROOT/'examples/maker.html').read_text(encoding='utf-8')
     mark='data:image/svg+xml;base64,'+base64.b64encode((ROOT/'web/mark.svg').read_bytes()).decode('ascii')
-    data=catalog()
+    data=tool_catalog()
     data['demo']='data:image/webp;base64,'+sample()
     data['toolAtlas']='data:image/webp;base64,'+tool_data()
     source=['window.Snowberry='+json.dumps(data,ensure_ascii=False,separators=(',',':')).replace('<','\\u003c')+';']

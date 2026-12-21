@@ -3,16 +3,19 @@ Windows 10 和 11
 
 Berry    草莓装       Snowberry - FlurryBerry
 Daisy    雏菊毛衣     Snowberry - FlurryDaisy
+Sailor   海风水手服   Snowberry - FlurrySailor
+Honey    蜂蜜小裙     Snowberry - FlurryHoney
+Lilac    丁香花裙     Snowberry - FlurryLilac
 
 1. 完整解压后，打开你喜欢的服装文件夹，双击 Install.cmd，按 Y 添加方案。
 2. 在“鼠标属性 → 指针”中选对应名称，Animated 为动态，Still 为静态。点击“应用”。
-3. 两套可同时保留。切回原方案并应用后，在相应文件夹运行 Uninstall.cmd 即可移除那一套。
+3. 五套可同时保留。切回原方案并应用后，在相应文件夹运行 Uninstall.cmd 即可移除那一套。
 
 如果之前装过同名方案，先保存自己的修改，切回系统方案再安装。新版沿用同名目录和注册项，
 确认安装后会更新对应的 17 个系统位置。目录后缀 -v2 表示安装器的目录格式。
 
-想随移动速度小跑、急停和回应连点，请使用单独的 Snowberry-Companion-Windows.zip。
-可配合默认指针，或使用跟随包内的小草莓工具图案，避免桌面上同时出现两只雪美。
+想体验跟随和草莓指针一起动，请先切回原来的系统方案，再运行 Snowberry-Companion-Windows.zip
+内的 Snowberry.exe。它会临时启用草莓指针，点任务栏里的雪美 → 退出雪美即可恢复。
 
 也可直接按 Win + R，输入 main.cpl，手动为单个位置指定 animated 下的 .ani 文件。
 每套 32 款中，17 款对应 Windows 系统位置。其余 15 款可手动指定或用于支持自定义指针的应用。

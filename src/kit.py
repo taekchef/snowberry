@@ -1,10 +1,11 @@
 """Build the standalone engine from an explicit allowlist. No themed art."""
 import argparse
+import json
 from pathlib import Path
 from shutil import copyfile
 
 from package_windows import archive
-from theme import ROOT
+from theme import ROOT, tool_catalog
 from maker import build as build_maker
 
 
@@ -13,7 +14,7 @@ def build(out):
         raise ValueError('Use an empty output directory for a clean kit export')
     manifest = [
         '.gitignore', 'requirements.txt', 'examples/berry.py', 'examples/gallery.html', 'examples/preview.png',
-        'art/states.json', 'web/native.js', 'web/mark.svg', 'web/cursor-encode.js','web/cape-encode.js','web/xcursor-encode.js',
+        'art/states.json', 'art/outfits.json', 'web/native.js', 'web/mark.svg', 'web/cursor-encode.js','web/cape-encode.js','web/xcursor-encode.js',
         'web/compositor.js', 'web/workshop.js', 'examples/maker.html', 'examples/maker.js',
         'src/maker.py', 'tests/browser_maker.py','tests/check_workshop_files.py',
         'tests/test_js_encoder.py','tests/test_web_cape.py','tests/test_web_xcursor.py','requirements-browser.txt',
@@ -33,7 +34,14 @@ def build(out):
     for rel, name in entries.items():
         dest = out/name
         dest.parent.mkdir(parents=True,exist_ok=True)
-        if name=='docs/LINUX.md':
+        if name=='art/outfits.json':
+            dest.write_text('{"sample":"小草莓"}\n',encoding='utf-8')
+        elif name=='art/states.json':
+            states=tool_catalog()['states']
+            for s in states:
+                s.pop('hotspots')
+            dest.write_text(json.dumps(states,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+        elif name=='docs/LINUX.md':
             from linux import custom_readme
             dest.write_bytes(custom_readme('MyTheme','Snowberry-MyTheme-Linux',False))
         elif name=='src/linux.py':

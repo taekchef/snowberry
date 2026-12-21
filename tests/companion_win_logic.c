@@ -158,6 +158,309 @@ static void idle(void) {
     assert(m.clip == SNOW_RISE);
 }
 
+static void idle_variety(void) {
+    Input i = pointer(1.);
+    Motion m = {0};
+    step(&m, i);
+    for (unsigned visit=0; visit<2*IDLE_SETS; ++visit) {
+        unsigned set = visit % IDLE_SETS;
+        assert(!m.idling && m.idle_set == set);
+        rest(&m, &i, 6000);
+        unsigned idle_ms = 6000;
+        for (unsigned n=0; n<5; ++n) {
+            Clip clip = idle_sets[set][n];
+            assert(m.idling && m.idle_set == set && m.clip == clip);
+            assert(frame_at(&m) == 0);
+            rest(&m, &i, duration(clip));
+            idle_ms += duration(clip);
+        }
+        if (idle_ms < 19800) {
+            assert(m.clip == SNOW_ARROW);
+            rest(&m, &i, 19800-idle_ms);
+        }
+        assert(m.clip == SNOW_NAP);
+        rest(&m, &i, 65000);
+        assert(m.clip == SNOW_NAP && m.idle_set == set);
+        tick_at(&m, &i, 16, 12, 0);
+    }
+    for (Clip id=SNOW_SHIVER; id<SNOW_COUNT; ++id) {
+        m=(Motion){0};
+        step(&m, i);
+        play_once(&m, id, i.now);
+        rest(&m, &i, duration(id)-1);
+        assert(m.clip==id && frame_at(&m)+1==clips[id].frames);
+        rest(&m, &i, 1);
+        assert(m.clip==SNOW_ARROW);
+    }
+}
+
+/* Travel in exact screen pixels, distributing rounding errors across each
+ * stroke. Direction and amplitude are expressed in logical coordinates. */
+static void strokes(Motion *m, Input *i, bool vertical, int signed_span, unsigned count,
+                    unsigned ticks, unsigned hz) {
+    Millis start = i->now;
+    for (unsigned n=0; n<count; ++n) {
+        int p = 0;
+        for (unsigned k=1; k<=ticks; ++k) {
+            int q = (int)lround(signed_span*i->scale*k/ticks);
+            Millis at = start + (Millis)lround((n*ticks+k)*1000./hz);
+            tick_at(m, i, (unsigned)(at-i->now), vertical ? 0 : q-p, vertical ? q-p : 0);
+            p = q;
+        }
+        signed_span = -signed_span;
+    }
+}
+
+static void shakes(void) {
+    assert(duration(SNOW_SHIVER)==2400);
+    const unsigned rates[]={20,30,60,90,120};
+    const double scales[]={1.,1.25,1.5,2.,3.};
+    for (unsigned h=0; h<5; ++h)
+    for (unsigned s=0; s<5; ++s)
+    for (int vertical=0; vertical<=1; ++vertical)
+    for (int sign=-1; sign<=1; sign+=2)
+    for (int span=24; span<=72; span+=48) {
+        Motion m={0};
+        Input i=pointer(scales[s]);
+        step(&m,i);
+        rest(&m,&i,1000);
+        strokes(&m,&i,vertical,sign*span,4,(unsigned)lround(rates[h]*7./60.),rates[h]);
+        assert(m.shake.pending && m.clip!=SNOW_SHIVER);
+        tick_at(&m,&i,86,0,0);
+        assert(m.clip!=SNOW_BRAKE && m.clip!=SNOW_LAND && m.clip!=SNOW_SHIVER);
+        tick_at(&m,&i,3,0,0);
+        assert(m.clip!=SNOW_SHIVER);
+        tick_at(&m,&i,1,0,0);
+        assert(m.shake.cooldown==i.now+4000);
+        for (unsigned n=0; n<48; ++n) {
+            assert(m.clip==SNOW_SHIVER && frame_at(&m)==n && !mirror(&m));
+            tick_at(&m,&i,50,0,0);
+        }
+        assert(m.clip==SNOW_ARROW);
+        rest(&m,&i,720);
+        assert(m.clip==SNOW_ARROW);
+    }
+
+    /* Qualifying motion may already be faster than the normal brake.
+     * Up to four DIPs of residual travel are harmless. */
+    for (int vertical=0;vertical<=1;++vertical) {
+        Motion m={0};
+        Input i=pointer(1.);
+        step(&m,i);
+        strokes(&m,&i,vertical,120,4,6,60);
+        assert(m.running);
+        for (int n=0;n<4;++n) tick_at(&m,&i,20,vertical ? 1 : 0,vertical ? 0 : 1);
+        tick_at(&m,&i,10,0,0);
+        assert(m.clip==SNOW_SHIVER);
+        Millis trigger=i.now;
+        rest(&m,&i,175);
+        tick_at(&m,&i,16,11,0);
+        assert(m.clip==SNOW_SHIVER);
+        tick_at(&m,&i,16,1,0);
+        assert(gait(m.clip));
+        strokes(&m,&i,vertical,72,4,7,60);
+        rest(&m,&i,330);
+        assert(m.clip!=SNOW_SHIVER && m.shake.cooldown==trigger+4000);
+        rest(&m,&i,(unsigned)(trigger+4000-i.now));
+        strokes(&m,&i,vertical,-72,4,7,60);
+        rest(&m,&i,90);
+        assert(m.clip==SNOW_SHIVER);
+        i.primary=!vertical;
+        i.secondary=vertical;
+        tick_at(&m,&i,15,0,0);
+        assert(m.clip==(vertical ? SNOW_CONTEXT : SNOW_ARROW));
+        i.primary=i.secondary=false;
+        tick_at(&m,&i,15,0,0);
+        assert(m.clip==(vertical ? SNOW_CONTEXT : SNOW_JOY));
+    }
+
+    for (int vertical=0;vertical<=1;++vertical)
+    for (int test=0;test<13;++test) {
+        Motion m={0};
+        Input i=pointer(1.);
+        step(&m,i);
+        switch(test) {
+        case 0: strokes(&m,&i,vertical,6,8,4,60); break;
+        case 1: strokes(&m,&i,vertical,23,4,7,60); break;
+        case 2: strokes(&m,&i,vertical,72,4,20,60); break;
+        case 3: strokes(&m,&i,vertical,72,2,7,60); break;
+        case 4: strokes(&m,&i,vertical,400,1,20,60); break;
+        case 5: case 6:
+            i.primary=test==5;
+            i.secondary=test==6;
+            tick_at(&m,&i,16,0,0);
+            strokes(&m,&i,vertical,72,4,7,60);
+            i.primary=i.secondary=false;
+            tick_at(&m,&i,16,0,0);
+            break;
+        case 7:
+            strokes(&m,&i,vertical,72,4,7,60);
+            i.primary=true; tick_at(&m,&i,40,0,0);
+            i.primary=false; tick_at(&m,&i,40,0,0);
+            assert(m.clip==SNOW_JOY);
+            break;
+        case 8:
+            strokes(&m,&i,vertical,72,4,7,60);
+            tick_at(&m,&i,16,0,920);
+            break;
+        case 9:
+            strokes(&m,&i,vertical,72,4,7,60);
+            m.ready=false;
+            break;
+        case 10:
+            strokes(&m,&i,vertical,72,2,7,60);
+            rest(&m,&i,265);
+            strokes(&m,&i,vertical,72,2,7,60);
+            break;
+        case 11:
+            strokes(&m,&i,vertical,72,4,7,60);
+            i.scale=2;
+            break;
+        case 12:
+            strokes(&m,&i,vertical,72,4,7,60);
+            tick_at(&m,&i,510,0,0);
+            break;
+        }
+        for(int j=0;j<60;++j) {
+            tick_at(&m,&i,17,0,0);
+            assert(m.clip!=SNOW_SHIVER && m.shake.cooldown==0);
+        }
+    }
+    for(int radius=10;radius<=110;radius+=2) {
+        Input i=pointer(1.);
+        Motion m={0};
+        int px=radius,py=0;
+        step(&m,i);
+        for(int n=1;n<=64;++n) {
+            double a=n*6.283185307179586/16.;
+            int x=(int)lround(radius*cos(a)), y=(int)lround(radius*sin(a));
+            tick_at(&m,&i,16,x-px,y-py);
+            px=x;py=y;
+        }
+        rest(&m,&i,350);
+        assert(m.clip!=SNOW_SHIVER && !m.shake.cooldown);
+    }
+    for (int excess=0;excess<=1;++excess) {
+        Input i=pointer(1.);
+        Motion m={0};
+        step(&m,i);
+        for(int n=0;n<4;++n)
+            tick_at(&m,&i,187+n%2+(n==3 ? excess : 0),n%2 ? -72 : 72,0);
+        rest(&m,&i,90);
+        assert((m.clip==SNOW_SHIVER)==!excess);
+    }
+}
+
+/* Trace a tilted starting phase, so the start and final sample are on
+ * moving arcs. Exercise a slow heart's two cusps at high sample rates. */
+static void draw(Motion *m, Input *i, Clip shape, bool reverse, int count, int hz, double size) {
+    Millis start = i->now;
+    int last_x = 0, last_y = 0;
+    for (int j = 0; j <= count; ++j) {
+        double t = (reverse ? count-j : j)/(double)count;
+        double a = 6.283185307179586*(t+.22);
+        double x = cos(a), y = sin(a);
+        if (shape == SNOW_LOVE) {
+            x = sin(a)*sin(a)*sin(a);
+            y = (-13*cos(a)+5*cos(2*a)+2*cos(3*a)+cos(4*a))/16;
+        } else if (shape == SNOW_YAWN) {
+            int k = (int)fmin(2, 3*t);
+            x = 2*(3*t-k)-1;
+            y = k == 0 ? -1 : k == 1 ? x : 1;
+            if (k == 1) x = -x;
+        }
+        int px = (int)lround(size*i->scale*x);
+        int py = (int)lround(size*1.2*i->scale*y);
+        if (j) {
+            Millis at = start+(Millis)lround(1000.*j/hz);
+            tick_at(m, i, (unsigned)(at-i->now), px-last_x, py-last_y);
+            assert(!gesture_clip(m->clip));
+        }
+        last_x = px;
+        last_y = py;
+    }
+}
+
+static void erased(const Motion *m) {
+    assert(!m->trace.count && !m->trace.pending && !m->trace.discarded);
+    assert(!m->trace.current.x && !m->trace.current.y);
+    for (unsigned j = 0; j < TRACE_CAPACITY; ++j)
+        assert(!m->trace.points[j].x && !m->trace.points[j].y);
+    assert(!m->shake.x.count && !m->shake.y.count);
+}
+
+static void drawings(void) {
+    const int hz[] = {30, 60, 90, 120}, samples[] = {24, 60, 207, 276};
+    const double scale[] = {1, 1.25, 1.5, 2, 3};
+    const Clip shape[] = {SNOW_SPARKLE, SNOW_LOVE, SNOW_YAWN};
+    for (unsigned s = 0; s < 5; ++s)
+    for (unsigned h = 0; h < 4; ++h)
+    for (unsigned kind = 0; kind < 3; ++kind)
+    for (int reverse = 0; reverse <= (kind != 2); ++reverse) {
+        Input i = pointer(scale[s]);
+        Motion m = {0};
+        step(&m, i);
+        draw(&m, &i, shape[kind], reverse, samples[h], hz[h], h >= 2 ? 55 : 118);
+        assert(m.trace.count && m.trace.count <= TRACE_CAPACITY);
+        assert(m.trace.points[0].x == 0 && m.trace.points[0].y == 0);
+        rest(&m, &i, 86);
+        assert(m.trace.pending && m.clip != SNOW_BRAKE && m.clip != SNOW_LAND);
+        rest(&m, &i, 43);
+        assert(!gesture_clip(m.clip));
+        tick_at(&m, &i, 1, 0, 0);
+        assert(m.clip == shape[kind] && m.shake.cooldown == i.now+4000);
+        erased(&m);
+        for (unsigned j = 0; j < clips[shape[kind]].frames; ++j) {
+            assert(m.clip == shape[kind] && frame_at(&m) == j && !mirror(&m));
+            tick_at(&m, &i, 50, 0, 0);
+        }
+        assert(m.clip == SNOW_ARROW);
+        strokes(&m, &i, true, 72, 4, 7, 60);
+        rest(&m, &i, 180);
+        assert(!gesture_clip(m.clip));
+    }
+
+    for (int mode = 0; mode < 11; ++mode) {
+        Input i = pointer(1);
+        Motion m = {0};
+        step(&m, i);
+        i.primary = mode == 1;
+        i.secondary = mode == 2;
+        draw(&m, &i, mode == 0 ? SNOW_YAWN : SNOW_SPARKLE, true,
+             mode == 4 ? 360 : 60, 60, mode == 3 ? 22 : 75);
+        if (mode == 5) tick_at(&m, &i, 15, 161, 0);
+        if (mode == 6) tick_at(&m, &i, 251, 0, 0);
+        if (mode == 7) m.ready = false;
+        if (mode == 8) clear_gestures(&m);
+        if (mode == 9) i.primary = true;
+        if (mode == 10) i.scale = 1.5;
+        rest(&m, &i, 320);
+        assert(!m.shake.cooldown && !gesture_clip(m.clip));
+        erased(&m);
+    }
+    /* Exercise decimation, interruption and the shared cooldown. */
+    for (int button = 0; button < 2; ++button) {
+        Input i = pointer(1);
+        Motion m = {0};
+        step(&m, i);
+        draw(&m, &i, SNOW_SPARKLE, false, 276, 120, 233);
+        assert(m.trace.count < 200 && m.trace.count > 120);
+        rest(&m, &i, 130);
+        assert(m.clip == SNOW_SPARKLE);
+        tick_at(&m, &i, 16, 11, 0);
+        assert(m.clip == SNOW_SPARKLE);
+        i.primary = button;
+        tick_at(&m, &i, 16, button ? 0 : 1, 0);
+        assert(!gesture_clip(m.clip));
+        i.primary = false;
+        tick_at(&m, &i, 16, 0, 0);
+        draw(&m, &i, SNOW_LOVE, false, 60, 60, 85);
+        rest(&m, &i, 130);
+        assert(!gesture_clip(m.clip));
+        erased(&m);
+    }
+}
+
 static void quiet_pointer(void) {
     const double scales[] = {1., 1.25, 1.5, 2., 3.};
     for (unsigned s=0; s<sizeof(scales)/sizeof(*scales); ++s) {
@@ -710,6 +1013,9 @@ int main(void) {
     footfall();
     interaction();
     idle();
+    idle_variety();
+    shakes();
+    drawings();
     quiet_pointer();
     edges();
     directions();
@@ -723,6 +1029,8 @@ int main(void) {
     puts("Companion: 50 motion cases, 170 gait transitions, eight directions, adaptive pace, "
          "72 vertical paths, 48 swing reversals, taps, drag, landing, "
          "75 size/spacing/DPI cases, 2100 bottom turns, 450 corner round trips, "
-         "late tugs, post-motion jitter, idle cycle and monitor bounds passed.");
+         "late tugs, post-motion jitter, four quiet routines, 16 expressions, "
+         "200 axis shakes, 100 drawings, rejection, interruption, cooldown, "
+         "path erasure and monitor bounds passed.");
     return 0;
 }

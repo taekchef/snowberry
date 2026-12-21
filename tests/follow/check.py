@@ -46,6 +46,78 @@ def drag(name, start, path, hold=12, edge=64, gap=8):
     return Trace(name, samples, {release-1: 'tug', release: 'land', release+73: 'arrow'}, edge, gap)
 
 
+def shake(name, *, vertical=False, distance=72, ticks=7, strokes=4, pressed=False, trigger=False):
+    """Four strokes then a quiet hold. Timing is independent of the renderer."""
+    path = [(610, 350, 0)]*HZ
+    for stroke in range(strokes):
+        for tick in range(1, ticks+1):
+            step = round(distance*(tick if not stroke % 2 else ticks-tick)/ticks)
+            x, y = (0, step) if vertical else (step, 0)
+            path.append((610+x, 350+y, int(pressed)))
+    stop = len(path)-1
+    path += [(*path[-1][:2], 0)]*(3*HZ+1)
+    expected = {stop+3*HZ:'arrow'}
+    if trigger:
+        expected.update({stop+n:'shiver' for n in (20, 60, 129)})
+    return Trace('shake-'+name, path, expected)
+
+
+def gesture(shape,n=76,width=176,height=148,reverse=False,phase=0,px=606,py=290):
+    pts=[]
+    for i in range(n+1):
+        t=i/n
+        a=tau*(t+phase)
+        if shape=='heart':
+            x=sin(a)**3
+            y=-(13*cos(a)-5*cos(2*a)-2*cos(3*a)-cos(4*a))/16
+        elif shape=='circle':
+            x,y=cos(a),sin(a)
+        elif shape=='z':
+            k=min(2,int(3*t))
+            f=3*t-k
+            x=(2*f-1)*(1 if k!=1 else -1)
+            y=(-1,2*f-1,1)[k]
+        elif shape=='square':
+            k=min(3,int(4*t))
+            f=8*t-2*k-1
+            x,y=((f,-1),(1,f),(-f,1),(-1,-f))[k]
+        elif shape=='spiral':
+            x,y=t*cos(2*a),t*sin(2*a)
+        elif shape=='eight':
+            x,y=sin(2*a),sin(a)
+        pts.append((round(px+width*x/2),round(py+height*y/2)))
+    return pts[::-1] if reverse else pts
+
+
+def shapes():
+    # Real click-free 60 Hz samples include the quiet interval before and
+    # after each gesture. A press should suppress the entire drawing.
+    for shape, label, extra, reaction in [
+        ('heart','heart',{},'love'),
+        ('heart','backward',dict(reverse=True,phase=.5),'love'),
+        ('circle','round',dict(phase=.71),'sparkle'),
+        ('circle','oval',dict(reverse=True,width=95,height=136),'sparkle'),
+        ('z','zed',dict(n=69),'yawn'),
+        ('z','reverse-z',dict(reverse=True),None),
+        ('square','rectangle',{},None),
+        ('heart','tiny',dict(width=38,height=37),None),
+        ('circle','tiny-oval',dict(width=46,height=42),None),
+        ('circle','pressed',{},None),
+        ('spiral','spiral',{},None),
+        ('eight','eight',{},None),
+        ('circle','too-slow',dict(n=220),None),
+    ]:
+        points=gesture(shape,**extra)
+        track=[(*points[0],0)]*HZ
+        track.extend((x,y,int(label=='pressed')) for x,y in points)
+        stop=len(track)-1
+        track.extend([(*points[-1],0)]*(3*HZ+1))
+        expected={stop+3*HZ:'arrow'}
+        if reaction:
+            expected.update({stop+n:reaction for n in (20,54,113)})
+        yield Trace('draw-'+('yes-' if reaction else 'no-')+label,track,expected)
+
+
 def traces():
     # The transition into suspension used to jump a full width on a slow pull.
     yield drag('bottom', (850, 680), [(850, 680+2*i) for i in range(1, 43)])
@@ -76,6 +148,16 @@ def traces():
                                ('up', 0, -1, 'rise'), ('up-right', 1, -1, 'climb')]:
         path = [(650+2*dx*i, 350+2*dy*i, 0) for i in range(70)]
         yield Trace(name, path, {24: clip, 48: clip})
+    yield shake('across', trigger=True)
+    yield shake('vertical', vertical=True, trigger=True)
+    yield shake('negative-jitter', distance=6)
+    yield shake('negative-slow', ticks=20)
+    yield shake('negative-once', strokes=2)
+    yield shake('negative-drag', pressed=True)
+    circle = [(652,350,0)]*HZ + [(610+round(42*cos(i*tau/19)), 350+round(42*sin(i*tau/19)), 0)
+                                    for i in range(1,39)] + [(652,350,0)]*HZ
+    yield Trace('shake-negative-circle', circle, {})
+    yield from shapes()
 
 
 def linux_rows(paths):
@@ -97,8 +179,7 @@ def command(engine, work):
         compiler = ['cc', '-std=c11', '-O2', '-I', work, '-I', source, HERE/'windows.c', '-lm']
     else:
         from companion.macos import build as mac
-        manifest = dict(fps=mac.FPS, edge=mac.EDGE, menuEdge=mac.MENU_EDGE,
-                        columns=mac.COLS, clips=mac.catalog())
+        manifest = mac.manifest()
         (work/'frames.json').write_text(json.dumps(manifest), encoding='utf-8')
         compiler = ['swiftc', '-swift-version', '5', '-parse-as-library']
         if sys.platform.startswith('linux') and shutil.which('ld.lld'):
@@ -143,6 +224,19 @@ def verify(engine, paths):
         assert jump <= .5*q.edge, (engine, q.name, jump)
         if q.name == 'swing':
             assert {p[2] for p in frames if p[0] == 'tug'} == {0, 1}, engine
+        if q.name.startswith('shake-negative'):
+            assert all(p[0] != 'shiver' for p in frames), (engine, q.name, 'false positive')
+        elif q.name.startswith('shake-'):
+            hits = [i for i,p in enumerate(frames) if p[0]=='shiver']
+            assert len(hits) >= 139 and hits[-1]-hits[0]+1 == len(hits), (engine,q.name,hits)
+            assert {p[1] for p in frames if p[0]=='shiver'}==set(range(COUNTS['shiver'])), (engine,q.name)
+        if q.name.startswith('draw-no-'):
+            assert not {p[0] for p in frames} & {'love','sparkle','yawn','shiver'}, (engine,q.name)
+        if q.name.startswith('draw-yes-'):
+            match=next(clip for clip in q.expected.values() if clip!='arrow')
+            hits=[i for i,p in enumerate(frames) if p[0]==match]
+            assert len(hits)>=COUNTS[match]*3-4 and hits[-1]-hits[0]+1==len(hits), (engine,q.name,hits)
+            assert {p[1] for p in frames if p[0]==match}==set(range(COUNTS[match])), (engine,q.name)
         report[q.name] = dict(frames=frames, maxX=max(x for x, y in shifts), peak=jump)
     assert next(rows, None) is None, 'unexpected samples'
     for a, b in [('right', 'left'), ('up-right', 'up-left'), ('down-right', 'down-left')]:

@@ -1,32 +1,49 @@
-/* All inputs to scripts are fixed at build time. The editable data consists
-   solely of positions in the state catalog, plus one bit per costume. */
+/* All inputs to scripts are fixed at build time. Recipes store 17 numbered
+   combinations of one tool gesture and one outfit, never executable text. */
 (() => {
   'use strict';
   const app=window.Snowberry;
-  const {states,sizes,fps,front,native,compositor}=app;
+  const {states,reactions,sizes,fps,front,native,compositor}=app;
+  const clips=[...states,...reactions];
+  const rows=Math.ceil(clips.length/app.columns);
+  const category=clip=>clip.group || (reactions.indexOf(clip)<16?'跟随':'表情');
   const $=id=>document.getElementById(id);
   const all=s=>Array.from(document.querySelectorAll(s));
   const roles=states.filter(s=>s.role);
-  const byId=id=>states.find(s=>s.id===id);
-  const costumes=['berry','daisy'];
-  const title={berry:'草莓装',daisy:'雏菊毛衣'};
-  const stamp={berry:'berry-hat.svg',daisy:'daisy-coat.svg'};
+  const byId=id=>clips.find(s=>s.id===id);
+  const costumes=app.outfits;
+  const wardrobe=all('[data-outfit]');
+  const title=Object.fromEntries(wardrobe.map(b=>[b.dataset.outfit,b.title]));
+  const stamp=Object.fromEntries(wardrobe.map(b=>[b.dataset.outfit,b.querySelector('img').getAttribute('src')]));
   const pressed=(b,v)=>b.setAttribute('aria-pressed',String(v));
   const args=new URLSearchParams(location.search);
-  const initial=args.get('outfit')==='daisy'?'daisy':'berry';
+  const initial=costumes.includes(args.get('outfit'))?args.get('outfit'):costumes[0];
   const defaults=()=>roles.map(tool=>({tool,clip:tool,outfit:initial}));
   const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
-  const makeCode=entries=>entries.map(({clip,outfit})=>
-    alphabet[states.indexOf(clip)+32*costumes.indexOf(outfit)]).join('');
-  const fromCode=code=>roles.map((tool,j)=>{
-    const value=alphabet.indexOf(code.charAt(j));
-    return {tool,clip:states[value%32],outfit:costumes[value>>5]};
-  });
-  const source=location.hash.match(/^#v2-([A-Za-z0-9_-]{17})$/);
-  let setup=source?fromCode(source[1]):defaults();
+  const isDefault=entry=>entry.clip===entry.tool && entry.outfit===initial;
+  // Old links share a single letter between 2 outfits and 32 clips. A
+  // separate letter for each field now covers all 5 outfits and 64 clips.
+  function bookmark(entries) {
+    const legacy=entries.every(e=>costumes.indexOf(e.outfit)<2 && states.includes(e.clip));
+    return (legacy?'v2-':'v3-')+entries.map(({outfit,clip})=>{
+      const a=costumes.indexOf(outfit),b=clips.indexOf(clip);
+      return legacy?alphabet[a*32+b]:alphabet[a]+alphabet[b];
+    }).join('');
+  }
+  function restore(hash) {
+    const legacy=/^#v2-[A-Za-z0-9_-]{17}$/.test(hash);
+    if (!legacy && !/^#v3-[A-Za-z0-9_-]{34}$/.test(hash)) return defaults();
+    const code=hash.slice(4);
+    const entries=roles.map((tool,i)=>{
+      const first=alphabet.indexOf(code[legacy?i:2*i]);
+      return {tool,outfit:costumes[legacy?first>>5:first],
+              clip:clips[legacy?first%32:alphabet.indexOf(code[2*i+1])]};
+    });
+    return entries.every(e=>e.clip && e.outfit)?entries:defaults();
+  }
+  let setup=restore(location.hash);
   let selected=Math.max(0,roles.indexOf(byId(args.get('role'))));
   let group='全部';
-  const baseline=makeCode(defaults());
   const historyStack=[];
   let noteId=0;
   function notice(message) {
@@ -36,7 +53,7 @@
     noteId=setTimeout(()=>{ $('toast').hidden=true; },3300);
   }
   function record() {
-    historyStack.push({code:makeCode(setup),selected});
+    historyStack.push({entries:setup.slice(),selected});
     if (historyStack.length>64) historyStack.shift();
   }
   function reveal(parent,child) {
@@ -49,7 +66,7 @@
   }
   function select(i) {
     selected=(i+roles.length)%roles.length;
-    if (group!=='全部' && setup[selected].clip.group!==group) group='全部';
+    if (group!=='全部' && category(setup[selected].clip)!==group) group='全部';
     refresh();
   }
   function change(part) {
@@ -60,7 +77,7 @@
     refresh();
   }
   function replace(entries,confirmation) {
-    if (makeCode(setup)!==makeCode(entries)) record();
+    if (bookmark(setup)!==bookmark(entries)) record();
     setup=entries;
     group='全部';
     refresh();
@@ -69,7 +86,7 @@
   $('undo-change').onclick=()=>{
     const saved=historyStack.pop();
     if (!saved) return;
-    setup=fromCode(saved.code);
+    setup=saved.entries;
     select(saved.selected);
   };
   $('reset').onclick=()=>replace(defaults(),'已还原默认搭配');
@@ -79,16 +96,16 @@
   };
   $('shuffle').onclick=()=>{
     // Mix in the extension gestures without duplicating an action.
-    const clips=states.slice();
-    const one=()=>clips.splice(Math.floor(Math.random()*clips.length),1)[0];
-    const entries=roles.map(tool=>({tool,clip:one(),outfit:Math.random()>.5?'berry':'daisy'}));
+    const choices=clips.slice();
+    const one=()=>choices.splice(Math.floor(Math.random()*choices.length),1)[0];
+    const entries=roles.map(tool=>({tool,clip:one(),outfit:costumes[Math.floor(Math.random()*costumes.length)]}));
     replace(entries,'已换一组搭配，可以点“撤销”返回');
   };
   $('all-costumes').onclick=()=>{
     const outfit=setup[selected].outfit;
     replace(setup.map(row=>({...row,outfit})),'已为全部用途换上'+title[outfit]);
   };
-  for (const b of all('[data-outfit]')) b.onclick=()=>change({outfit:b.dataset.outfit});
+  for (const b of wardrobe) b.onclick=()=>change({outfit:b.dataset.outfit});
   $('prev').onclick=()=>select(selected-1);
   $('next').onclick=()=>select(selected+1);
   for (const b of all('#swatches button')) b.onclick=()=>{
@@ -113,12 +130,13 @@
     $('slots').append(b);
     return b;
   });
-  const motions=states.map((clip,i)=>{
+  $('motions').style.setProperty('--grid',app.columns*100+'% '+rows*100+'%');
+  const motions=clips.map((clip,i)=>{
     const b=document.createElement('button');
     b.dataset.clip=clip.id;
-    b.title=clip.action+' · '+clip.cue;
+    b.title=clip.action+' · '+(clip.cue||clip.name);
     b.innerHTML='<i aria-hidden="true"></i><svg aria-hidden="true"><use href="#ok"/></svg>';
-    b.querySelector('i').style.backgroundPosition=(i%8*100/7)+'% '+Math.floor(i/8)*100/3+'%';
+    b.querySelector('i').style.backgroundPosition=(i%app.columns*100/(app.columns-1))+'% '+Math.floor(i/app.columns)*100/(rows-1)+'%';
     b.append(clip.action);
     b.onclick=()=>change({clip});
     $('motions').append(b);
@@ -126,15 +144,15 @@
   });
   function filter() {
     let n=0;
-    states.forEach((s,i)=>{
-      const on=group==='全部'||s.group===group;
+    clips.forEach((s,i)=>{
+      const on=group==='全部'||category(s)===group;
       motions[i].hidden=!on;
       if (on) n++;
     });
-    $('group-count').textContent=n+' 款';
+    $('group-count').textContent=n+' 段';
     for (const b of all('#tabs button')) pressed(b,b.dataset.group===group);
   }
-  for (const name of ['全部',...new Set(states.map(s=>s.group))]) {
+  for (const name of ['全部',...new Set([...reactions,...states].map(category))]) {
     const b=document.createElement('button');
     b.textContent=b.dataset.group=name;
     b.onclick=()=>{group=name;filter();$('motions').scrollTop=0;};
@@ -285,37 +303,36 @@
   };
   function refresh() {
     const {outfit,clip,tool}=setup[selected];
-    const code=makeCode(setup);
-    $('reset').disabled=code===baseline;
+    $('reset').disabled=setup.every(isDefault);
     $('undo-change').disabled=!historyStack.length;
-    $('restore-one').disabled=code[selected]===baseline[selected];
+    $('restore-one').disabled=isDefault(setup[selected]);
     $('counter').textContent=(selected+1)+' / '+roles.length;
     $('return').href=$('home').href='index.html?outfit='+outfit;
     $('name').textContent=tool.name+' · '+clip.action;
     $('large').setAttribute('aria-label',title[outfit]+' · '+tool.name+' · '+clip.action);
     $('all-costumes').textContent='全部换成'+title[outfit];
     $('all-costumes').disabled=setup.every(s=>s.outfit===outfit);
-    $('motions').style.setProperty('--moves','url("media/'+outfit+'/moves.webp")');
-    for (const b of all('[data-outfit]')) pressed(b,b.dataset.outfit===outfit);
+    $('motions').style.setProperty('--moves','url("media/'+outfit+'/poses.webp")');
+    for (const b of wardrobe) pressed(b,b.dataset.outfit===outfit);
     slots.forEach((b,i)=>{
       const s=setup[i];
       pressed(b,i===selected);
-      b.dataset.edited=String(code[i]!==baseline[i]);
+      b.dataset.edited=String(!isDefault(s));
       b.querySelector('small').textContent=s.clip.action;
       b.querySelector('img').src=stamp[s.outfit];
       b.setAttribute('aria-label',s.tool.name+'，'+title[s.outfit]+'，'+s.clip.action);
     });
-    motions.forEach((b,i)=>pressed(b,clip===states[i]));
+    motions.forEach((b,i)=>pressed(b,clip===clips[i]));
     filter();
     resize(pix);
     try {
       const url=new URL(location.href);
       url.searchParams.set('role',tool.id);
-      url.hash='v2-'+code;
+      url.hash=bookmark(setup);
       history.replaceState(null,'',url);
     } catch { /* A file URL may have an opaque origin. */ }
     reveal($('slots'),slots[selected]);
-    reveal($('motions'),motions[states.indexOf(clip)]);
+    reveal($('motions'),motions[clips.indexOf(clip)]);
     preview(setup[selected]);
   }
   $('import').onclick=()=>$('recipe').click();
@@ -400,7 +417,7 @@
         await add('animated/'+tool.id+'.ani',ani);
         await add('static/'+tool.id+'.cur',cur);
         const {still,...state}=tool;
-        details.push({...state,clip:clip.id,frames:clip.frames,action:clip.action,cue:clip.cue,outfit});
+        details.push({...state,clip:clip.id,frames:clip.frames,action:clip.action,cue:clip.cue||clip.name,outfit});
         if (cancel()) return;
         meter.value=index+1;
         await compositor.next();

@@ -16,6 +16,7 @@ from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 from PIL import Image
 
 from ani import load
+from theme import OUTFITS
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -189,7 +190,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     inputs = cli.add_mutually_exclusive_group()
     inputs.add_argument('--build', type=Path, default=ROOT/'build',
-                        help='Root containing berry/windows and daisy/windows')
+                        help='Root containing one windows directory for each outfit')
     inputs.add_argument('--windows', type=Path, help='Single folder with catalog.json, static and animated')
     cli.add_argument('--name', default='Local', help='ASCII theme name for --windows')
     cli.add_argument('--author', help='Display credit in Mousecape')
@@ -200,7 +201,7 @@ def main():
         sources = {opts.name: opts.windows}
         author, notice = opts.author or opts.name, opts.notice
     else:
-        sources = {key.title(): opts.build/key/'windows' for key in ('berry', 'daisy')}
+        sources = {key.title(): opts.build/key/'windows' for key in OUTFITS}
         author = opts.author or 'Snowberry contributors'
         notice = opts.notice or ROOT/'art/NOTICE.txt'
     package(sources, opts.out, author, notice)

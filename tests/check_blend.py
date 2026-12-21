@@ -31,7 +31,9 @@ body = bpy.data.objects['CTRL · hips']
 neck = bpy.data.objects['CTRL · neck']
 assert head.parent == neck and neck.parent == body
 props = [o for o in bpy.data.objects if o.name.startswith("PROP · ")]
-assert len(props) == 22
+registered = {o.name.split(' · ')[1] for o in props}
+used = set()
+assert len(registered) == len(props)
 frame = 1
 
 
@@ -46,6 +48,8 @@ for state in states:
     for i in range(state['frames']):
         scene.frame_set(frame+i)
         p = pose(name, i/state['frames'])
+        assert p.props.keys() <= registered, (name, p.props.keys()-registered)
+        used.update(p.props)
         match(root.location,(p.dx,p.depth,p.jump))
         match(head.rotation_euler,(p.pitch,p.tilt,p.yaw))
         match(body.rotation_euler,(p.forward,p.lean,0.))
@@ -64,6 +68,7 @@ for state in states:
             else:
                 assert obj.scale.x < .0001
     frame += state['frames']
+assert registered == used, ('unused props',registered-used)
 print(f"Verified {len(states)} markers and {frame-1} frames. {len(scene.objects)} objects, {len(bpy.data.actions)} actions.")
 if '--' in sys.argv:
     out = Path(sys.argv[sys.argv.index('--')+1]).resolve()

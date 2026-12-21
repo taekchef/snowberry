@@ -3,15 +3,19 @@
 'use strict';
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),zlib=require('node:zlib');
-const args=process.argv.slice(2).filter(a=>a!=='--smooth');
+const args=process.argv.slice(2).filter(a=>a!=='--smooth'&&a!=='--emotions'&&!a.startsWith('--outfit='));
 const samples=process.argv.includes('--smooth')?4:1;
 const root=path.resolve(args[0]||'build/model');
 const home=args[1];
 const gallery=home && JSON.parse(fs.readFileSync(path.join(home,'media','actions.js'),'utf8')
   .replace(/^export default /,'').replace(/;\s*$/,''));
-const catalog=[...require('../art/states.json'),...require('../art/reactions.json')];
+const states=require('../art/states.json'),reactions=require('../art/reactions.json');
+const emotions=process.argv.includes('--emotions');
+if (emotions) assert.equal(reactions.length,32);
+const catalog=emotions?reactions.slice(16):[...states,...reactions];
+const outfits=Object.keys(require('../art/outfits.json'));
 global.document={createElement:()=>({remove(){}})};
-global.window={Snowberry:{scenes:{}}};
+global.window={Snowberry:{scenes:{},outfits,states,reactions}};
 require('../web/mesh.js');
 const app=window.Snowberry;
 const {center,edge,exportZoom,width}=app.geometry.framing;
@@ -77,6 +81,7 @@ async function check(outfit) {
   let frames=0,points=0,maxR=0,maxW=0;
   let high,wide;
   for (const state of catalog) {
+    let reach=0,radius3D=0,highFrame=0,wideFrame=0;
     assert.equal(scene.clips.get(state.id).count,state.frames);
     const floor=gallery?.find(c=>c.id===state.id)?.ground;
     if (gallery) assert.equal(floor.length,state.frames);
@@ -121,10 +126,19 @@ async function check(outfit) {
       assert(Number.isFinite(vertical) && visible>2000);
       if(vertical>maxR) {maxR=vertical;high=[state.id,t];}
       const adjusted=horizontal*width(state.id)**2;
+      if (emotions) {
+        if (horizontal>reach) {reach=horizontal;wideFrame=t;}
+        if (vertical>radius3D) {radius3D=vertical;highFrame=t;}
+      }
       if(adjusted>maxW) {maxW=adjusted;wide=[state.id,t];}
       points+=visible;
       frames++;
     }
+    if (emotions) console.log(outfit,state.id,'half-frame %',{
+      vertical:+(200*Math.sqrt(radius3D)/edge).toFixed(2),highFrame,
+      horizontal:+(200*Math.sqrt(reach)/edge).toFixed(2),wideFrame,
+      portrait:+(200*Math.sqrt(reach)*width(state.id)/edge).toFixed(2)
+    });
   }
   const v=2*Math.sqrt(maxR)/edge;
   const h=2*Math.sqrt(maxW)/edge;
@@ -135,7 +149,11 @@ async function check(outfit) {
   assert(v<.985&&h<.965,'Potential clipping at default zoom');
   assert(v*exportZoom<.97,'Camera leaves too little room to generate a cursor');
 }
-(async()=>{for (const outfit of ['berry','daisy']) await check(outfit);})().catch(error=>{
+(async()=>{
+  const selected=process.argv.find(arg=>arg.startsWith('--outfit='))?.slice(9);
+  if (selected) assert.ok(outfits.includes(selected),'Unknown outfit');
+  for (const outfit of selected?[selected]:outfits) await check(outfit);
+})().catch(error=>{
   console.error(error);
   process.exitCode=1;
 });

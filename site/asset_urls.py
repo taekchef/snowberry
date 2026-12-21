@@ -32,7 +32,7 @@ def stamp(folder):
     script = app.read_text('utf-8')
     script = re.sub(r"(?<=from '\./)([\w/.-]+\.js)(?=')", versioned, script)
     app.write_text(script, encoding='utf-8', newline='\n')
-    for path in (folder/'index.html', folder/'studio.html'):
+    for path in (folder/'index.html', folder/'studio.html', *folder.glob('guide-*.html')):
         html = path.read_text('utf-8')
         html = html.replace('<html ', f'<html data-media="{media}" ', 1)
         assets = r'([\w./-]+\.(?:css|js|webp|jpg|mp4))(?=")'

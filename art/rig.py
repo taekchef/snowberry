@@ -38,7 +38,8 @@ class Rig:
         self.controls = [model.root, model.body, model.neck, model.head, model.skirt, model.collar,
                          *model.ears, *model.arms, *model.feet, model.smile,
                          model.mouth, model.oh, model.pout, model.frown, model.gasp, model.blush,
-                         *self.props.nodes.values(), self.props.rotor]
+                         *self.props.nodes.values(), self.props.rotor, *model.chattering,
+                         *model.scowls,*model.star_eyes]
         if model.hat:
             self.controls.extend((model.hat, model.top))
         for eye in model.eyes:
@@ -69,7 +70,10 @@ class Rig:
             f.ears[i].rotation_euler = ear_angles(s, p.flutter, p.curl)
             lid, curved, brow, glance, lowered, rest, wide, tight, worried = f.eyes[i]
             shut = p.blink_l if s == -1 else p.blink_r
-            open_eye = shut < .34 and not p.startled
+            open_eye = shut < .34 and not p.startled and not p.scowl
+            show(f.scowls[i], shut < .34 and p.scowl)
+            show(f.star_eyes[i], p.twinkle)
+            show(glance, not p.twinkle)
             show(lid, open_eye and p.worry <= .52)
             show(worried, open_eye and p.worry > .52)
             show(wide, shut < .34 and p.startled)
@@ -103,7 +107,9 @@ class Rig:
         round_mouth = not gasp and p.oh > .34
         pout = not (gasp or round_mouth) and p.pout
         frown = not (gasp or round_mouth or pout) and p.frown
-        smiling = not (gasp or round_mouth or pout or frown)
+        smiling = not (gasp or round_mouth or pout or frown or p.chatter)
+        for shape, node in enumerate(f.chattering, 1):
+            show(node, p.chatter == shape)
         show(f.smile, smiling)
         show(f.mouth, smiling and p.happy >= .34)
         show(f.oh, round_mouth)

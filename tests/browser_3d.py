@@ -15,7 +15,7 @@ def check_face_edges(page):
       canvas.width=canvas.height=384;
       const view=viewer(canvas), gl=canvas.getContext('webgl2');
       const stats=[];
-      for (const look of ['berry','daisy']) {
+      for (const look of window.Snowberry.outfits) {
         const model=await load(look);
         const head=model.order.find(n=>n.name==='CTRL · head');
         let paint;
@@ -24,10 +24,14 @@ def check_face_edges(page):
           model.update(id,t);
           for (const n of model.order) {
             if (n===head) continue;
-            const child=n.parent===head || n.name.startsWith('CTRL · glance');
-            if (!paint || !child || /^CTRL · (ear |strawberry hat)/.test(n.name)) n.hidden=true;
+            const child=n.parent===head || n.parent?.parent===head;
+            const ink=n.name.match(/eye|smile|delight|surprised|puzzled|frown|gasp|blush|glance|brow|chilled|scowl|starlight/);
+            if (!paint || !child || !ink) n.hidden=true;
           }
         }});
+        const memory=[gl.ARRAY_BUFFER,gl.ELEMENT_ARRAY_BUFFER].map(target=>gl.getBufferParameter(target,gl.BUFFER_SIZE));
+        if (memory.some(n=>!n) || memory[0]+memory[1]>model.binary.byteLength)
+          throw Error('Unexpected geometry buffer sizes for '+look+': '+memory);
         function image(id,t,yaw,pitch,withPaint,clay=false) {
           paint=withPaint;
           view.draw(id,t,yaw,pitch,1.15,clay);
@@ -36,8 +40,10 @@ def check_face_edges(page):
           if (gl.isEnabled(gl.STENCIL_TEST) || gl.getError()) throw Error('WebGL state leak');
           return px;
         }
-        for (const pose of [['arrow',0,0,0],['unavailable',21,-1.05,-.26],
-                            ['shy',13,1.02,.12],['inspect',22,-1.48,.2]]) {
+        const poses=[['arrow',0,0,0],['unavailable',21,-1.05,-.26],
+                     ['shy',13,1.02,.12],['inspect',22,-1.48,.2]];
+        if (look==='berry') poses.push(['shiver',11,1.24,.08],['pout',21,-1.18,-.31],['sparkle',19,1.14,.32]);
+        for (const pose of poses) {
           const plain=image(...pose,false), ink=image(...pose,true);
           const clay=image(...pose,true,true);
           let color=0, alpha=0, clayAlpha=0, clayColor=0;
@@ -57,7 +63,7 @@ def check_face_edges(page):
       view.release();
       return stats;
     }""")
-    assert len(samples)==8
+    assert len(samples)==4*len(page.evaluate('Snowberry.outfits'))+3
     for look,clip,color,alpha,stencil in samples:
         assert color>10 and (not stencil or alpha==0), (look,clip,color,alpha,stencil)
     return samples
@@ -71,11 +77,15 @@ def exercise(page,shots,folder,small=False,sweep=False):
     spots=page.locator('.shadow i').evaluate_all('items=>items.map(i=>parseFloat(i.style.left))')
     assert len(spots)==3 and 0<spots[1]<spots[0]<spots[2]<100,spots
     clips=page.evaluate('Snowberry.states.concat(Snowberry.reactions)')
+    outfits=page.evaluate('Snowberry.outfits')
+    assert outfits==['berry','daisy','sailor','honey','lilac']
+    assert page.locator('[data-costume]').evaluate_all('bs=>bs.map(b=>b.dataset.costume)')==outfits
     reactions=page.evaluate('Snowberry.reactions.map(clip=>clip.id)')
-    assert len(clips)==page.locator('.pose').count()==48
-    assert len(reactions)==16
-    expect(page.locator('#total')).to_have_text('48 段')
-    expect(page.locator('#count')).to_have_text('01 / 48')
+    assert len(clips)==page.locator('.pose').count()==64
+    assert len(reactions)==32 and reactions[16]=='shiver' and reactions[-1]=='snack'
+    expect(page.locator('#total')).to_have_text('64 段')
+    expect(page.locator('#count')).to_have_text('01 / 64')
+    expect(page.locator('#groups button')).to_have_text(['全部','跟随','表情','常用','调整','拖放','工具'])
     # Keyboard users should be able to cross the action rail in one Tab
     # stop and still reach all of its items with the arrow keys.
     expect(page.locator('.pose[tabindex="0"]')).to_have_count(1)
@@ -131,7 +141,7 @@ def exercise(page,shots,folder,small=False,sweep=False):
               )).map(e=>e.id || e.className);
             }""")
             assert not clipped,(width,clipped)
-            targets=page.locator('#papers button,.wardrobe button,.headline button,#get,#back')
+            targets=page.locator('#papers button,.wardrobe button,.headline button,#groups button,#get,#back')
             assert targets.evaluate_all("""items=>items.every(el=>!el.offsetWidth ||
               Math.min(el.offsetWidth, el.offsetHeight)>=32)"""),width
             assert page.evaluate("""() => ['#title','#total'].every(selector=>{
@@ -152,8 +162,10 @@ def exercise(page,shots,folder,small=False,sweep=False):
         for paper in ('night','peach','milk','mint'):
             page.locator('#papers [data-paper='+paper+']').tap(position=dict(x=3,y=17))
             expect(page.locator('.stage')).to_have_attribute('data-paper',paper)
-        page.locator('[data-costume="daisy"]').tap()
-        expect(canvas).to_have_attribute('data-outfit','daisy',timeout=25000)
+        for part in outfits[1:]:
+            page.locator(f'[data-costume="{part}"]').tap()
+            expect(canvas).to_have_attribute('data-outfit',part,timeout=25000)
+            expect(canvas).to_have_attribute('data-frame','11')
         page.locator('#groups [data-group="拖放"]').tap()
         page.locator('[data-clip="grabbing"].pose').tap()
         expect(canvas).to_have_attribute('data-clip','grabbing')
@@ -163,8 +175,18 @@ def exercise(page,shots,folder,small=False,sweep=False):
         # comparing the two feet at opposite points in the stride.
         page.locator('#reset-view').tap()
         expect(page.locator('.shadow')).to_have_css('opacity','1')
+        page.locator('#groups [data-group="表情"]').tap()
+        assert page.locator('.pose:visible').evaluate_all('bs=>bs.map(b=>b.dataset.clip)')==reactions[16:]
+        expect(page.locator('#total')).to_have_text('16 段')
+        expect(canvas).to_have_attribute('data-clip','shiver')
+        expect(page.locator('#seek')).to_have_attribute('max','47')
+        page.locator('#seek').fill('27')
+        expect(canvas).to_have_attribute('data-frame','27')
+        full_photo(page,shots,'touch-shiver')
+        page.locator('#prev-action').tap()
+        expect(canvas).to_have_attribute('data-clip','snack')
         page.locator('#groups [data-group="跟随"]').tap()
-        assert page.locator('.pose:visible').count()==len(reactions)
+        assert page.locator('.pose:visible').evaluate_all('bs=>bs.map(b=>b.dataset.clip)')==reactions[:16]
         expect(page.locator('#total')).to_have_text('16 段')
         expect(canvas).to_have_attribute('data-clip','walk')
         page.locator('#prev-action').tap()
@@ -180,15 +202,16 @@ def exercise(page,shots,folder,small=False,sweep=False):
         assert page.locator('.shadow i').evaluate_all('items=>items.map(i=>parseFloat(i.style.left))')!=left
         full_photo(page,shots,'touch-glide')
         return
-    for part in ('berry','daisy'):
-        if part=='daisy':
-            page.locator('[data-costume="daisy"]').click()
+    for part in outfits:
+        if part!='berry':
+            page.locator(f'[data-costume="{part}"]').click()
             expect(canvas).to_have_attribute('data-outfit',part,timeout=25000)
         with page.expect_download(timeout=15000) as event:
             page.locator('#get').click()
         download=event.value
-        assert download.suggested_filename==('Snowberry.glb' if part=='berry' else 'Snowberry-Daisy.glb')
+        assert download.suggested_filename==('Snowberry.glb' if part=='berry' else f'Snowberry-{part.capitalize()}.glb')
         assert download.path().read_bytes()==(folder/part/'Snowberry.glb').read_bytes()
+        download.delete()
         for clip in (page.locator('.pose').all() if sweep else
                      [page.locator('.pose[data-clip="'+k+'"]') for k in ['link','zoom-in','text',*reactions]]):
             name=clip.get_attribute('data-clip')
@@ -210,7 +233,8 @@ def exercise(page,shots,folder,small=False,sweep=False):
         page.locator('#closer').click()
         page.locator('button[data-paper="night"]').click()
         page.screenshot(path=shots/(part+'-live.png'))
-        with page.expect_download(timeout=15000) as event:
+        # The 1600 px transparent export also runs on software WebGL.
+        with page.expect_download(timeout=60000) as event:
             page.locator('#snap').click()
         with Image.open(event.value.path()) as image:
             assert image.format=='PNG' and image.mode=='RGBA' and max(image.size)==1600
@@ -228,11 +252,10 @@ def exercise(page,shots,folder,small=False,sweep=False):
         page.locator('#groups [data-group="调整"]').click()
         assert 0<page.locator('.pose:visible').count()<len(clips)
         page.locator('#groups button').first.click()
-    check_face_edges(page)
     # Sample the actual model, without relying on a machine-specific frame
     # rate. The playback cursor can be fractional, saved poses must be exact.
     page.evaluate("""async () => {
-      const model=await window.Snowberry.geometry.load('daisy');
+      const model=await window.Snowberry.geometry.load(document.getElementById('doll').dataset.outfit);
       const update=model.update;
       window.samples=[];
       model.update=(id,t)=>{window.samples.push(t);update(id,t);};
@@ -244,13 +267,14 @@ def exercise(page,shots,folder,small=False,sweep=False):
     expect(page.locator('#toggle')).to_have_attribute('aria-label','播放')
     page.wait_for_function('window.samples.at(-1)===Number(document.getElementById("seek").value)',timeout=12000)
     assert canvas.get_attribute('data-frame')==page.locator('#seek').input_value()
+    check_face_edges(page)
 
 
 def full_photo(page,shots,label):
     canvas=page.locator('#doll')
     view=canvas.get_attribute('aria-label')
     value=page.locator('#seek').input_value()
-    with page.expect_download(timeout=30000) as event:
+    with page.expect_download(timeout=60000) as event:
         page.locator('#full-snap').click()
     assert event.value.suggested_filename.endswith('-full.png')
     assert '-'+canvas.get_attribute('data-clip')+'-' in event.value.suggested_filename
@@ -313,7 +337,7 @@ def main():
             expect(page.locator('#current')).to_have_text('比个爱心')
             browser.close()
         assert not errors,errors
-    print('OK: both outfits, playhead, camera, filters, downloads, desktop and touch.')
+    print('OK: five outfits, playhead, camera, filters, downloads, desktop and touch.')
 
 
 if __name__=='__main__':

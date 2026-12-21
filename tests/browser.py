@@ -143,18 +143,21 @@ def costumes(page,touch=False):
     page.wait_for_function("document.querySelector('#turntable').getBoundingClientRect().y < innerHeight")
     page.evaluate("new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))))")
     known={}
-    for chosen in ('berry','daisy','berry'):
-        other='daisy' if chosen=='berry' else 'berry'
+    outfits=page.evaluate('Snowberry.outfits')
+    assert outfits==['berry','daisy','sailor','honey','lilac']
+    for chosen in (*outfits,'berry'):
         btn=page.locator(f'[data-costume="{chosen}"]')
         if touch: btn.tap()
         else: btn.click()
         expect(btn).to_have_attribute('aria-pressed','true')
-        expect(page.locator(f'[data-costume="{other}"]')).to_have_attribute('aria-pressed','false')
+        expect(page.locator('[data-costume][aria-pressed="false"]')).to_have_count(len(outfits)-1)
         expect(page.locator('body')).to_have_attribute('data-outfit',chosen)
         expect(page.locator('#hello')).to_be_hidden(timeout=15000)
         page.wait_for_function("() => [...document.querySelectorAll('.card img')].every(img => img.complete && img.naturalWidth>0)")
         assert page.locator(f'.card img[src^="media/{chosen}/stills/"]').count()==32
         assert page.locator(f'[data-zip][href="Snowberry-{chosen.capitalize()}.zip"]').count()==3
+        expect(page.locator('[data-scheme]')).to_have_text(['Flurry'+chosen.capitalize()]*2)
+        expect(page.locator('.apply')).to_contain_text('Snowberry - Flurry'+chosen.capitalize()+' (Animated)')
         assert page.locator(f'[data-mix][href="mix.html?outfit={chosen}"]').count()==3
         scene='model.html?outfit='+chosen+'&clip='
         expect(page.locator('.hero [data-3d]')).to_have_attribute('href',scene+'arrow')
@@ -165,13 +168,14 @@ def costumes(page,touch=False):
         expect(page.locator('#raw-frame')).to_be_visible()
         page.locator('#seek').fill('18')
         pic=page.locator('#raw-frame').evaluate("c=>c.toDataURL()")
-        if other in known:
-            assert pic!=known[other][0] and portrait!=known[other][1]
+        for other in known.keys()-{chosen}:
+            assert pic!=known[other][0] and portrait!=known[other][1],(chosen,other)
         if chosen in known:
             assert (pic,portrait)==known[chosen],chosen
         known[chosen]=(pic,portrait)
         page.locator('#dismiss').click()
-        if chosen=='daisy': expect(page.locator('#blend')).to_have_attribute('href','Snowberry-Daisy.blend')
+        blend='Snowberry.blend' if chosen=='berry' else 'Snowberry-'+chosen.capitalize()+'.blend'
+        expect(page.locator('#blend')).to_have_attribute('href',blend)
     if not touch:
         page.locator('[data-costume=daisy]').click()
         page.reload()
@@ -207,13 +211,13 @@ def exercise(page,touch=False,quick=False):
     expect(page.locator('#target')).to_be_hidden()
     page.locator('#replay').click()
     expect(page.locator('#hits')).to_have_text('0 / 5')
-    page.locator('summary').first.click()
-    expect(page.locator('details[open]')).to_have_count(1)
+    page.locator('#install').scroll_into_view_if_needed()
+    expect(page.locator('.steps .how:visible')).to_have_count(3)
+    expect(page.locator('.guide a.maker')).to_have_attribute('href','Snowberry-Maker.html')
+    expect(page.locator('.guide-notes')).to_contain_text('Uninstall.cmd')
     if not quick:
         check_download(page,'.small-link','Snowberry-Berry.zip')
-        page.locator('summary').last.click()
         check_download(page,'a.kit','Snowberry-CursorKit.zip')
-        page.locator('summary').last.click()
     print('Practice desk, text, targets, help passed',flush=True)
 
 
@@ -369,6 +373,8 @@ def layouts(page):
         }''')
         assert details[0]<=w and details[2]<1 and details[4]>75 and details[5]<50,(w,details)
         assert details[6]<=details[7]+1 and details[8]<=36,(w,details)
+        assert page.evaluate("""() => Array.from(document.querySelectorAll('.steps li,.how,.guide-notes'))
+            .every(box=>box.scrollWidth<=box.clientWidth+1)"""),('Installation guide',w)
     print('Responsive sweep passed',flush=True)
 
 

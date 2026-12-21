@@ -15,7 +15,7 @@ from compose import shrink
 from formats import ani, cur
 from icons import TOOL_POINTS, svg
 from package_windows import archive, finish
-from theme import catalog, ROOT, SIZES
+from theme import tool_catalog, ROOT, SIZES
 
 ORIGIN = -2
 SIDE = 59
@@ -51,7 +51,7 @@ def frame(key, phase):
 def build(dest):
     for name in ('animated','static'):
         (dest/name).mkdir(parents=True, exist_ok=True)
-    info = catalog()
+    info = tool_catalog()
     # Solo tools use their own 59-unit viewBox. The paired layout's 100-unit
     # anchors are not valid here. Store only the per-resolution hotspots.
     info.pop('anchors')
@@ -63,7 +63,6 @@ def build(dest):
         state['frames'] = count
         state['hotspots'] = {str(n): hotspot(key,n) for n in SIZES}
         state['action'] = state['name']
-        state.pop('cue', None)
         first = frame(key, 0.)
         # Match the animated/static scheme layout even for a stationary tool.
         frames = ([first] + [frame(key, i/(2*count)) for i in range(1, count)]

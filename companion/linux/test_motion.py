@@ -1,6 +1,7 @@
 """Run with python3 companion/linux/test_motion.py, no active desktop needed."""
 import json
 from itertools import product
+from math import cos, sin, tau
 from pathlib import Path
 import unittest
 
@@ -299,8 +300,143 @@ class AnimationTests(unittest.TestCase):
         self.assertEqual(self.sample(31, 144, 119).name, 'walk')
         self.assertEqual(self.sample(95, 1000, 590).name, 'arrow')
 
+    def test_idle_changes_only_between_sessions(self):
+        seen = []
+        for session in range(5):
+            poses = []
+            for i in range(22*FPS):
+                pose = self.sample(22*session+i/FPS, 140+session*30, 120)
+                if not poses or poses[-1] != pose.name:
+                    poses.append(pose.name)
+            self.assertEqual(poses[-1], 'nap')
+            self.assertLessEqual(len(poses), 9)
+            seen.append(poses)
+        self.assertIn('sweep', seen[1])
+        self.assertIn('clap', seen[2])
+        self.assertIn('shiver', seen[3])
+        self.assertEqual(seen[0], seen[4][1:] if seen[4][0] in ('run', 'walk') else seen[4])
+
+    @staticmethod
+    def strokes(size=72, ticks=7, count=4, vertical=False):
+        samples = [(0., 0.)]*60
+        for n in range(count):
+            for i in range(1, ticks+1):
+                offset = size*(1-i/ticks if n % 2 else i/ticks)
+                samples.append((0., offset) if vertical else (offset, 0.))
+        return samples
+
+    def test_shake_shivers_then_settles_once(self):
+        for sign, vertical, size in product((-1, 1), (False, True), (24, 72, 120)):
+            motion = Motion(FRAMES)
+            trace = self.strokes(size*sign, vertical=vertical)
+            output = [motion.sample(i/60, x+610, y+350)
+                      for i, (x, y) in enumerate(trace+[(0., 0.)]*180)]
+            stop = output[len(trace)-1:]
+            self.assertNotIn('shiver', [p.name for p in stop[:6]])
+            for n in (6, 20, 60, 129):
+                self.assertEqual(stop[n].name, 'shiver', (sign, vertical, size, n))
+            self.assertEqual(stop[-1].name, 'arrow')
+            self.assertNotIn('brake', [p.name for p in stop])
+            self.assertEqual([p.index for p in stop if p.name == 'shiver' and p.index == 0],
+                             [0, 0, 0])
+            self.assertEqual({p.index for p in stop if p.name == 'shiver'}, set(range(48)))
+
+    def test_shake_rejects_jitter_drag_warps_and_circles(self):
+        for trace, kwargs in [
+                (self.strokes(size=6), {}), (self.strokes(size=23), {}),
+                (self.strokes(ticks=20), {}), (self.strokes(count=2), {}),
+                (self.strokes(count=3), {}), (self.strokes(size=300, ticks=1), {}),
+                (self.strokes(), {'held': True}), (self.strokes(), {'secondary': True}),
+                (self.strokes(), {'gestures': False}),
+                ([(i*6, 0) for i in range(54)], {}),
+                *[([(radius*cos(tau*i/16), radius*sin(tau*i/16)) for i in range(48)], {})
+                  for radius in (12, 16, 50, 80)]]:
+            motion = Motion(FRAMES)
+            for i, (x, y) in enumerate(trace+[trace[-1]]*40):
+                pose = motion.sample(i/60, x+610, y+350, **kwargs)
+                self.assertNotEqual(pose.name, 'shiver', (trace[:3], i))
+
+    def test_shake_cancel_and_cooldown(self):
+        for interrupt, name in [((12, 0, False), ('walk', 'run')), ((0, 0, True), ('arrow',))]:
+            motion = Motion(FRAMES)
+            trace = self.strokes()+[(0, 0)]*12
+            for i, point in enumerate(trace):
+                pose = motion.sample(i/60, *point)
+            self.assertEqual(pose.name, 'shiver')
+            start = len(trace)
+            self.assertIn(motion.sample(start/60, *interrupt).name, name)
+            for i, point in enumerate(self.strokes()+[(0, 0)]*200, start+1):
+                self.assertNotEqual(motion.sample(i/60, *point).name, 'shiver')
+            for i, point in enumerate(trace, i+1):
+                pose = motion.sample(i/60, *point)
+            self.assertEqual(pose.name, 'shiver')
+
+    def test_slow_hearts_and_ellipses_wait_for_a_real_stop(self):
+        for hz, shape, reverse in product((30, 60, 90, 120), ('love', 'sparkle'), (-1, 1)):
+            motion = Motion(FRAMES)
+            count = round(2.25*hz)
+            for i in range(count+1):
+                angle = tau*(.528+reverse*i/count)
+                if shape == 'love':
+                    # At the two cusps the pointer can reverse within 3 px.
+                    x = sin(angle)**3
+                    y = (-13*cos(angle)+5*cos(2*angle)+2*cos(3*angle)+cos(4*angle))/16
+                else:
+                    x, y = cos(angle), sin(angle)
+                px, py = round(520+39*x), round(200+37*y)
+                self.assertNotIn(motion.sample(i/hz, px, py).name, ('love', 'sparkle', 'shiver'))
+            for t in (.15, .32, .5):
+                self.assertEqual(motion.sample(count/hz+t, px, py).name, shape)
+            self.assertEqual(motion.drawing.points, [])
+            self.assertNotEqual(motion.sample(count/hz+.52, px+12, py).name, shape)
+
+    def test_z_direction_press_opt_out_and_shared_cooldown(self):
+        vertices = [(20, 50), (160, 50), (20, 170), (160, 170)]
+        path = [(x+(u-x)*i/20, y+(v-y)*i/20) for (x, y), (u, v)
+                in zip(vertices, vertices[1:]) for i in range(20)]+[vertices[-1]]
+        for line, kwargs in [(path[::-1], {}), (path, {'held': True}),
+                             (path, {'gestures': False}), (path, {})]:
+            motion = Motion(FRAMES)
+            for i, point in enumerate(line+[line[-1]]*12):
+                pose = motion.sample(i/60, *point, **kwargs)
+            self.assertEqual(pose.name == 'yawn', line == path and not kwargs)
+            self.assertFalse(motion.drawing.points)
+        self.assertNotEqual(motion.sample(1.22, *path[-1], held=True).name, 'yawn')
+        for i, point in enumerate(self.strokes()+[(0, 0)]*20, 75):
+            self.assertNotEqual(motion.sample(i/60, *point).name, 'shiver')
+
+    def test_sparkle_keeps_exact_clip_length_at_60_hz(self):
+        points = [(320+round(82*cos(tau*i/64)), 270+round(72*sin(tau*i/64))) for i in range(65)]
+        motion = Motion(FRAMES)
+        poses = [motion.sample(i/60, *p) for i, p in enumerate([points[0]]*20+points+[points[-1]]*160)]
+        self.assertEqual([p.index for p in poses if p.name == 'sparkle'],
+                         [i//3 for i in range(3*FRAMES['sparkle'])])
+
+    def test_drawing_is_relative_bounded_and_cleared(self):
+        m = Motion(FRAMES)
+        for i in range(500):
+            m.sample(i/300, 5500+4*i, -1200)
+            self.assertLessEqual(len(m.drawing.points), 256)
+        self.assertEqual(m.drawing.points[0], (0., 0.))
+        self.assertEqual(m.drawing.points[-1], (1996., 0.))
+        m.sample(1.81, 7496, -1200)
+        self.assertEqual(m.drawing.points, [])
+        for held, enabled in ((True, True), (False, False)):
+            m.reset()
+            m.sample(2, 100, 125)
+            m.sample(2.1, 140, 125)
+            self.assertTrue(m.drawing.points)
+            m.sample(2.2, 140, 125, held=held, gestures=enabled)
+            self.assertFalse(m.drawing.points)
+        m.reset()
+        for t, x in [(3, 50), (3.04, 80), (3.08, 300), (3.12, 310)]:
+            m.sample(t, x, 80)
+        self.assertFalse(m.drawing.points)
+        m.reset()
+        self.assertFalse(m.drawing.wait)
+
     def test_ids_and_20_fps(self):
-        self.assertEqual((len(REACTIONS), len(CURSORS + TOOLS)), (16, 32))
+        self.assertEqual((len(REACTIONS), len(CURSORS + TOOLS)), (32, 32))
         self.assertEqual(set(REACTIONS + CURSORS + TOOLS), set(FRAMES))
         seen = {self.sample(i/60, 140, 120).index for i in range(60)}
         self.assertEqual(seen, set(range(FPS)))
@@ -518,6 +654,26 @@ class GeometryTests(unittest.TestCase):
                     self.assertTrue(px >= x+gap or px+size <= x-gap)
                     self.assertTrue(0 <= px <= 800-size and 0 <= py <= 500-size)
 
+    def test_live_cursor_sizes_leave_room_above_and_below(self):
+        # Required clearances from the 50% alpha edges of the native
+        # cursors and companion silhouettes at 1× and 2×.
+        bounds = 0, 0, 1200, 900
+        self.assertEqual(Position().place(0, 200, 200, 64, bounds, cursor_size=32), (208, 216))
+        for cursor, size, gap, pose in product((32, 48, 64, 96), SIZES, GAPS, ('arrow', 'tug')):
+            index = SIZES.index(size)
+            if cursor == 32:
+                if pose == 'tug':
+                    required = (21, 20, 19, 18, 17)[index]
+                else:
+                    required = (22, 21, 17 if gap == 4 else 16, 14, 9)[index]
+            else:
+                required = {48: 35, 64: 46, 96: 70}[cursor]
+            for y in (250, 899):
+                px, py = Position(gap).place(0, 500, y, size, bounds, pose=pose, cursor_size=cursor)
+                self.assertEqual(px, 500-size//2 if pose == 'tug' else 500+gap)
+                room = py-y if y == 250 else y-py-size
+                self.assertGreaterEqual(room, required, (cursor, size, gap, pose, y))
+
     def test_corners_and_monitor_changes(self):
         locator = Position()
         stamp = 0
@@ -541,6 +697,12 @@ class GeometryTests(unittest.TestCase):
         self.assertLess(p.place(.2, 724, 230, 64, bounds)[0], 724)
         self.assertGreater(p.place(.3, 708, 230, 64, bounds)[0], 708)
         self.assertGreater(p.place(.4, 270, 220, 64, bounds, (200, 40, 200, 350))[0], 400)
+
+    def test_short_work_area_keeps_controls_clear(self):
+        panel = 20, 12, 448, 339
+        self.assertEqual(Position().place(0, 200, 200, 64, (0, 0, 512, 500), panel)[1], 359)
+        self.assertIsNone(Position().place(0, 200, 200, 64, (0, 0, 512, 384), panel))
+        self.assertIsNotNone(Position().place(0, 490, 200, 64, (0, 0, 512, 384), panel))
 
 
 if __name__ == '__main__':

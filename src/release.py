@@ -10,9 +10,9 @@ import tempfile
 from zipfile import ZipFile
 
 from package_windows import archive
-from theme import ROOT, STATES
+from theme import LABELS, OUTFITS, ROOT, STATES
 
-MODELS={'berry':'Snowberry','daisy':'Snowberry-Daisy'}
+MODELS={key:'Snowberry' if key=='berry' else 'Snowberry-'+key.title() for key in OUTFITS}
 
 
 def digest(path):
@@ -71,7 +71,7 @@ def bundle_viewer(tmp,dist):
         '预览倍速只影响浏览，导出时可以另选帧率。在「做成指针」里暂停预览，拖动进度条选择静态画面和动画起点。\n'
         'Windows 导出 ANI 或 CUR。macOS 导出单项 Mousecape 方案，Linux 导出 Xcursor 主题。\n'
         '应用前先记下原来的方案。导出的指针按时间循环，不会启动桌面跟随程序。\n\n'
-        '非官方同人项目，代码许可不包含角色与美术。详见 NOTICE.txt。\n'
+        '非官方同人项目。MIT 许可仅限源代码，同人美术仅限非商业用途。详见 NOTICE.txt。\n'
         'https://github.com/taekchef/snowberry\n',
         encoding='utf-8-sig', newline='\r\n')
     zip_checked(folder,dist/'Snowberry-3D.zip','Snowberry-3D')
@@ -132,10 +132,12 @@ def reaction_loop(source, state, dest):
         assert source_index==len(frames)
 
 
-def bundle_loops(tmp,build,dist,cache):
+def bundle_loops(tmp,build,dist,cache,chosen=None):
     folder=tmp/'animations'
     reactions=json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
-    for outfit,tag in [('berry','Berry 草莓装'),('daisy','Daisy 雏菊毛衣')]:
+    looks=[chosen] if chosen else OUTFITS
+    for outfit in looks:
+        tag=outfit.title()+' '+LABELS[outfit]
         output=folder/tag
         output.mkdir(parents=True)
         for i,state in enumerate(STATES,1):
@@ -150,25 +152,26 @@ def bundle_loops(tmp,build,dist,cache):
             name=f"{i:02} {state['name']} - {state['action']}.webp"
             reaction_loop(cache/outfit/'reactions',state,follow/name)
     note=('Snowberry  ·  雪美的草莓指针\r\n\r\n'
-          '共 96 段透明 WebP，按每秒 20 帧的原始速度循环播放。\r\n'
-          '两套服装各有 32 款指针动画，尺寸为 192 × 192 像素。\r\n'
-          '「跟随动作」另含每套 16 段纯角色动画，尺寸为 256 × 256 像素。\r\n'
-          '急停和害羞各有两帧相同的姿势，WebP 会合并为 100 毫秒的停顿。提取帧时请保留每帧时长。\r\n'
+          f'共 {len(looks)*(len(STATES)+len(reactions))} 段透明 WebP，按每秒 20 帧的原始速度循环播放。\r\n'
+          '每套服装有 32 款指针动画，尺寸为 192 × 192 像素。\r\n'
+          '「跟随动作」每套另有 16 段跟随与 16 段表情动画，尺寸为 256 × 256 像素。\r\n'
+          'WebP 会合并相同姿势。提取帧时请保留每帧时长。\r\n'
           '拖入浏览器播放。要按移动和点击触发动作，请使用跟随程序或官网。\r\n\r\n')
     note+=(ROOT/'art/NOTICE.txt').read_text(encoding='utf8').replace('\n','\r\n')
     (folder/'先读我.txt').write_bytes(note.encode('utf-8-sig'))
-    zip_checked(folder,dist/'Snowberry-WebP.zip','Snowberry-WebP')
+    file=f'Snowberry-{chosen.title()}-WebP.zip' if chosen else 'Snowberry-WebP.zip'
+    zip_checked(folder,dist/file,'Snowberry-WebP')
 
 
 def bundle_all(tmp,build,dist):
     folder=tmp/'full'
     copy_tree(build/'studio',folder)
-    for filename in ['Snowberry-Berry.zip','Snowberry-Daisy.zip','Snowberry.blend',
-                     'Snowberry-Daisy.blend','Snowberry-CursorKit.zip']:
+    for filename in ['Snowberry-CursorKit.zip', *(f'Snowberry-{k.title()}.zip' for k in OUTFITS),
+                     *(f'{name}.blend' for name in MODELS.values())]:
         assert digest(folder/filename)==digest(dist/filename),filename
     for filename in ['Snowberry-Source.zip','Snowberry-32.jpg','Snowberry-Daisy-32.jpg',
-                     'Snowberry-Showcase.mp4','Snowberry-Actions.gif','Snowberry-Spin.gif','Snowberry.glb',
-                     'Snowberry-Daisy.glb','Snowberry-3D.html','Snowberry-Views.png',
+                     'Snowberry-Showcase.mp4','Snowberry-Actions.gif','Snowberry-Spin.gif',
+                     *(f'{model}.glb' for model in MODELS.values()),'Snowberry-3D.html','Snowberry-Views.png',
                      'Snowberry-Turntable.gif']:
         stage_immutable(dist/filename,folder/filename)
     copy_tree(dist/'Snowberry-Album',folder/'Snowberry-Album')
@@ -182,7 +185,7 @@ def bundle_all(tmp,build,dist):
                  'Snowberry-Linux.tar.gz','Snowberry-macOS.zip',
                  'Snowberry-Companion-Windows.zip','Snowberry-Companion-macOS.zip',
                  'Snowberry-Companion-Linux.tar.gz',
-                 'Snowberry-Front.png','Snowberry-Daisy-Front.png','Snowberry-Pixels.png',
+                 *(f'{model}-Front.png' for model in MODELS.values()),'Snowberry-Pixels.png',
                  'Snowberry-Reading.png','Snowberry-Daisy-Reading.png','Snowberry-Daisy-Hug.png',
                  'Snowberry-Tug.png','Snowberry-Daisy-Tug.png'):
         if (dist/name).is_file():
@@ -205,8 +208,11 @@ if __name__=='__main__':
     p.add_argument('targets',nargs='+',choices=['studio','source','viewer','complete','renders','album','webp','sums'])
     p.add_argument('--build',type=Path,default=ROOT/'build')
     p.add_argument('--dist',type=Path,default=ROOT/'dist')
-    p.add_argument('--cache',type=Path,help='folder containing berry, daisy and set')
+    p.add_argument('--cache',type=Path,help='folder containing all outfits and set')
+    p.add_argument('--outfit',choices=OUTFITS,help='limit the transparent WebP archive to one outfit')
     a=p.parse_args()
+    if a.outfit and a.targets!=['webp']:
+        p.error('--outfit is for a single webp target')
     build=a.build.resolve()
     dist=a.dist.resolve()
     build.mkdir(parents=True, exist_ok=True)
@@ -221,7 +227,7 @@ if __name__=='__main__':
             zip_checked(build/'studio',dist/'Snowberry-Studio.zip','Snowberry-Studio')
         if 'album' in a.targets:
             zip_checked(dist/'Snowberry-Album',dist/'Snowberry-Album.zip','Snowberry-Album')
-        if 'webp' in a.targets: bundle_loops(tmp,build,dist,(a.cache or build).resolve())
+        if 'webp' in a.targets: bundle_loops(tmp,build,dist,(a.cache or build).resolve(),a.outfit)
         if 'renders' in a.targets: bundle_cache(tmp,(a.cache or build).resolve(),dist)
         if 'complete' in a.targets: bundle_all(tmp,build,dist)
     if 'sums' in a.targets: checksums(dist)

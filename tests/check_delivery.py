@@ -10,6 +10,8 @@ from zipfile import ZipFile
 
 from PIL import Image
 
+LOOKS = ('berry', 'daisy', 'sailor', 'honey', 'lilac')
+
 
 def validate_names(z,top):
     names=z.namelist()
@@ -48,7 +50,7 @@ def verify(root,renders):
     assert checked==expected,checked^expected
     with ZipFile(root/'Snowberry-Windows.zip') as combined:
         validate_names(combined,'Snowberry-Windows')
-        for outfit in ['Berry','Daisy']:
+        for outfit in (key.title() for key in LOOKS):
             with ZipFile(root/f'Snowberry-{outfit}.zip') as bundle:
                 validate_names(bundle,'Snowberry-Windows')
                 assert sum(k.endswith('.ani') for k in bundle.namelist())==32
@@ -60,7 +62,7 @@ def verify(root,renders):
                 assert 'Flurry'+outfit+'-v2' in cmd
                 assert 'Snowberry - Flurry'+outfit+' (Animated)' in cmd
         assert 'Snowberry-Windows/先读我.txt' in combined.namelist()
-    print('OK: both costumes and combined Windows download',flush=True)
+    print('OK: all five costumes and combined Windows download',flush=True)
     with ZipFile(root/'Snowberry-Complete.zip') as z, ZipFile(root/'Snowberry-Studio.zip') as site:
         validate_names(z,'Snowberry')
         validate_names(site,'Snowberry-Studio')
@@ -69,10 +71,10 @@ def verify(root,renders):
         if (root/'Snowberry-WebP.zip').is_file():
             with ZipFile(root/'Snowberry-WebP.zip') as loops:
                 validate_names(loops,'Snowberry-WebP')
-                assert len(loops.namelist())==97
+                assert len(loops.namelist())==64*len(LOOKS)+1
                 assert z.read('Snowberry/Snowberry-WebP.zip')==(root/'Snowberry-WebP.zip').read_bytes()
                 reactions=json.loads((Path(__file__).resolve().parents[1]/'art/reactions.json').read_text('utf-8'))
-                for name in ['berry','daisy']:
+                for name in LOOKS:
                     tag=name.capitalize()
                     bundle=[loops.read(f) for f in loops.namelist()
                             if f.startswith('Snowberry-WebP/'+tag+' ') and f.endswith('.webp')]
@@ -80,7 +82,7 @@ def verify(root,renders):
                          if f.startswith('Snowberry-Studio/media/'+name+'/loops/') and f.endswith('.webp')]
                     assert len(bundle)==len(web)==32 and sorted(web)==sorted(bundle)
                     takes=sorted(f for f in loops.namelist() if f.startswith('Snowberry-WebP/跟随动作/'+tag+' '))
-                    assert len(takes)==len(reactions)==16
+                    assert len(takes)==len(reactions)==32
                     for file,clip in zip(takes,reactions):
                         assert file.endswith(clip['action']+'.webp')
                         with Image.open(BytesIO(loops.read(file))) as im:
@@ -91,9 +93,10 @@ def verify(root,renders):
                                 assert im.getchannel('A').getextrema()==(0,255)
                                 duration+=im.info['duration']
                             assert duration==50*clip['frames']
-        for data in ['Snowberry-Berry.zip','Snowberry-Daisy.zip','Snowberry-CursorKit.zip',
-                     'Snowberry-Source.zip','Snowberry.blend','Snowberry-Daisy.blend',
-                     'Snowberry.glb','Snowberry-Daisy.glb','Snowberry-3D.html',
+        for data in [*(f'Snowberry-{key.title()}.zip' for key in LOOKS),'Snowberry-CursorKit.zip',
+                     'Snowberry-Source.zip', 'Snowberry.blend', 'Snowberry.glb',
+                     *(f'Snowberry-{key.title()}.{ext}' for key in LOOKS[1:] for ext in ('blend','glb')),
+                     'Snowberry-3D.html',
                      'Snowberry-32.jpg','Snowberry-Daisy-32.jpg','Snowberry-Showcase.mp4',
                      'Snowberry-Actions.gif','Snowberry-Views.png','Snowberry-Spin.gif',
                      'Snowberry-Maker.html','Snowberry-Turntable.gif',
@@ -218,7 +221,8 @@ def verify(root,renders):
                      'src/linux.py','src/macos.py','src/ani.py','LICENSE',
                      'site/build.py','site/app.js','site/motion.js','site/index.html',
                      'companion/linux/snowberry.py','companion/macos/Snowberry.swift',
-                     'companion/windows/main.c'):
+                     'art/outfits.json','art/tailoring.py','art/sailor.py','art/honey.py','art/lilac.py',
+                     'src/wardrobe.py','companion/windows/main.c'):
             assert src.read('Snowberry-Source/'+file)
         for page in ('README.md','docs/ENGINE.md'):
             name=PurePosixPath('Snowberry-Source')/page
@@ -234,7 +238,11 @@ def verify(root,renders):
             assert not file.endswith(('.png','.webp','.blend','.glb','.ani','.cur','.jpg','.mp4','.exe'))
             text=kit.read(file).decode('utf-8')
             assert not re.search(r'Flurry|雪美|动物森友会',text,re.I),file
-        assert kit.read('Snowberry-CursorKit/LICENSE').startswith(b'MIT License')
+        license_text=kit.read('Snowberry-CursorKit/LICENSE')
+        note,body=license_text.split(b'\n\n',1)
+        assert note.startswith(b'NOTE') and len(note.splitlines())==3
+        assert b'source code' in note and b'fan artwork' in note
+        assert body.startswith(b'MIT License\n')
         assert kit.read('Snowberry-CursorKit/Snowberry-Maker.html')==(root/'Snowberry-Maker.html').read_bytes()
     print('OK: commit archive, model and cursor source and isolated MIT toolkit',flush=True)
     movie(root/'Snowberry-Showcase.mp4')
@@ -242,14 +250,14 @@ def verify(root,renders):
     if renders:
         with ZipFile(root/'Snowberry-Renders.zip') as cache:
             validate_names(cache,'Snowberry-Renders')
-            assert len(cache.namelist())==2*(1504+100+1360+496)+3+1
+            assert len(cache.namelist())==len(LOOKS)*(1504+100+1360+1176)+3+1
             for name in cache.namelist():
                 if name.endswith('.png'):
                     with Image.open(BytesIO(cache.read(name))) as pic:
                         assert pic.mode=='RGBA',name
                         if '/film/' in name: assert pic.size==(896,896)
                         pic.verify()
-        print('OK: 6,715 PNG images and notice in optional cache')
+        print('OK:', len(cache.namelist())-1, 'PNG images and notice in optional cache')
 
 
 if __name__=='__main__':

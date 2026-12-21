@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'src'))
 import compose
 import icons
-from theme import SIZES, STATES, points, select
+from theme import OUTFITS, SIZES, STATES, points, select
 
 
 # Frozen before per-tool scaling. These are logical click points in a 100×100
@@ -179,7 +179,7 @@ def audit(folder, states, tiny):
 def main():
     cli = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     cli.add_argument('--cache', type=Path, default=ROOT/'build', help='Cache root, outfit folder or a single pass')
-    cli.add_argument('--outfit', choices=['berry', 'daisy', 'both'])
+    cli.add_argument('--outfit', choices=[*OUTFITS, 'all', 'both'])
     passes = cli.add_mutually_exclusive_group()
     passes.add_argument('--regular', action='store_true', help='64 and 96 px from finished/')
     passes.add_argument('--small', action='store_true', help='32 and 48 px from small/')
@@ -187,13 +187,13 @@ def main():
     cli.add_argument('--json', type=Path, help='Write the summary after all checks pass')
     args = cli.parse_args()
     base = args.cache
-    outfits = ['berry', 'daisy'] if args.outfit in (None, 'both') else [args.outfit]
+    outfits = OUTFITS if args.outfit in (None, 'all', 'both') else [args.outfit]
     stages = ['finished'] if args.regular else ['small'] if args.small else ['finished', 'small']
-    if base.name in ('finished', 'small') and base.parent.name in ('berry', 'daisy'):
+    if base.name in ('finished', 'small') and base.parent.name in OUTFITS:
         if base.name not in stages:
             cli.error('Selected pass conflicts with --cache')
         stages, base = [base.name], base.parent
-    if base.name in ('berry', 'daisy'):
+    if base.name in OUTFITS:
         if args.outfit and args.outfit != base.name:
             cli.error('Selected outfit conflicts with --cache')
         outfits, base = [base.name], base.parent

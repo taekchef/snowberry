@@ -1,73 +1,70 @@
-# Snowberry · 雪美跟随
+# 雪美和草莓指针 · Linux
 
-给 Linux **X11 桌面**加一只会跟着鼠标走的雪美。她出现在鼠标旁边，点击会穿过她落到原来的窗口。原有指针及点击位置保持不变。跟随程序需要单独启动。
+**看图上手**　解压后打开 `Snowberry-Guide.png`。
 
-## 运行
+1. 完整解压 `Snowberry-Companion-Linux.tar.gz`。
+2. 打开有 `Snowberry.sh` 的文件夹，右键空白处，选「在终端中打开」。
+3. 输入 `sh ./Snowberry.sh`，按回车。运行期间请保留这个终端。
 
-1. 在 Linux 解压 `Snowberry-Companion-Linux.tar.gz`，保留里面的 `assets` 和其他文件。
-2. 双击 `Snowberry.sh` 并选择「运行」。如果文件管理器打开了文本编辑器，请在解压出的目录打开终端，运行 `sh ./Snowberry.sh`。
-3. 窗口里可以换草莓装或雏菊毛衣。在「点播」里任选一个动作，播完一遍就会恢复跟随。最小化窗口后仍可跟随。点「暂停跟随」会隐藏雪美并停止读取鼠标。关闭窗口或点「退出」即可结束程序。
+**X11**　移动鼠标，雪美就会跟上来。支持临时换指针的桌面会同时显示草莓。面板里点「装扮」换衣服，最小化后照常跟随。点「退出」收起雪美，恢复临时换过的指针。
 
-程序以普通用户身份在本地运行，不设置自启动，不安装服务。直接删除解压出的跟随目录即可移除程序。如果另行安装了可选主题，请先在系统设置中换回原指针，再按主题说明移除。
+**Wayland**　选一套衣服，点「安装雪美指针」。再到 KDE「系统设置 → 光标」或 GNOME「优化 → 外观 → 光标」选择刚装好的 Snowberry 主题。雪美和草莓会一起出现在光标上。Wayland 只提供系统指针，八向跟随和手势需要 X11 会话。
 
-## 调到顺手
+## 和她打个招呼
 
-建议从 **64 像素的雪美、标准间距、标准起跑** 开始，搭配系统指针或 32 像素的小草莓。桌面上空间紧张时可以缩到 40 或 48，想看清表情可以放到 80 或 96。这里的大小和距离都按逻辑像素计算。
-
-雪美平时跟在指针右下方。「间距」控制鼠标点击位置到雪美画布的横向距离，近、标准、远分别是 4、8、16 像素。靠近边缘时雪美会换边。「起跑」只调进入跑步的灵敏度，舒缓时更常散步，灵敏时轻轻加速就会跑。这些调整都不会改变系统指针的速度、大小或点击位置。
-
-## 试试这些动作
-
-两套装扮各有 **48 段**动画。点播菜单里可以找到跟随 16 段、常用 11 段、调整 8 段、拖放 5 段、工具 8 段。
-
-| 操作 | 反应 |
+| 试一试 | 雪美会做什么 |
 | --- | --- |
-| 左右移动、加速、急停 | 碎步、跑步、刹车，转身时保持步伐 |
-| 向上、向下移动 | 仰头踮脚、俯身探路，快速停下时弹一下站稳 |
-| 斜上、斜下移动 | 向上扑腾、顺风滑翔，左右方向都能回应 |
-| 单击、双击、三击主键 | 送心、捧脸、跳舞 |
-| 按住、轻轻拖动 | 张开双爪、抱紧草莓，松手后鞠躬 |
-| 拖开至少 24 像素，再松手 | 悬在指针下方踢腿，底部空间不足时会移到上方。松手后在原地弹一下，再滑回身旁 |
-| 停在文字、链接、缩放或调整边框处 | 读图鉴、比心、举放大镜、伸爪子，需要应用提供指针名称 |
-| 右键点击 | 翻看菜单 |
-| 停一会 | 招手、好奇张望、看花、唱歌、跳舞，最后打盹 |
+| 左右、上下、斜着移动 | 散步、踮脚、滑翔，加速会跑，急停会刹车 |
+| 单击、双击、三击 | 送心、捧脸、跳舞 |
+| 按住拖远，再松开 | 悬在指针下踢腿，落地时弹一下 |
+| 松开按键，左右或上下快速来回晃两次，再停住 | 冷得直哆嗦 |
+| 松开按键，画个圆、爱心或大写 Z，再停住 | 亮起星星眼、送飞吻或打哈欠 |
+| 停在文字、链接或边框上 | 读图鉴、比心或伸爪子 |
+| 休息一会儿 | 看花、打扫、吃点心、打盹 |
 
-「回应」里的「点击和拖动」「工具指针」可以分别关闭。文本选择、调整大小、缩放等工具拖动时，雪美会保留对应的动作。「隐藏」里可选静止 3 秒后隐藏。默认在活动窗口覆盖当前屏幕时隐藏，遇到无边框窗口误判时可取消「全屏时」。
+「点播」里有 64 个动作，每套衣服都可以试。打开「表情」看小图，选「冷得直哆嗦」就能看到发抖。屏幕太小时，点播会在面板左上角的头像里播放。
 
-跟随时，程序定时从本地 X11 会话读取指针位置。启用点击反应时还会检查鼠标主键和副键是否按下。移动和连击只在内存中判断，不读取键盘或窗口内容，不截屏，不记录轨迹，不联网，不拦截鼠标操作。极快的点击可能落在两次采样之间，系统繁忙时动画可能跳帧。
+- 默认大小 64，间距和起跑都是「标准」。大小可选 40、48、64、80 或 96 逻辑像素。想让雪美跑得更勤，选「灵敏」。靠近屏幕边缘时她会自己换边。
+- 点「暂停跟随」只留草莓。取消「草莓指针」只留跟随。取消「点击、拖动和手势」可以关闭手势。
+- 「记住设置」默认关闭。勾选后在本机保存装扮、大小、间距、起跑和开关，退出时更新。取消勾选会清除设置。配置文件在 `$XDG_CONFIG_HOME/snowberry/preferences.json`，通常是 `~/.config/snowberry/preferences.json`。
 
-「工具指针」只使用 XFixes 2 或更新版本公开的指针名称变化事件。开始或恢复跟随后，从下一次名称变化起识别。缺少支持、名称未知或应用使用匿名指针时仍可正常跟随。有些主题的动画指针不提供名称，例如「等待」和「后台运行」，可在点播里体验，也可试试静态草莓主题。
+## 常见问题
 
-## 指针怎么选
+**没有看到雪美？** 查看 `echo "$XDG_SESSION_TYPE"`。X11 下默认全屏隐藏，可取消「全屏时」。如果原主题已经带雪美，面板会暂停跟随。先将系统光标换回默认，再点「继续跟随」，必要时重新启动程序。
 
-建议用原来的系统指针，或者搭配只有小草莓和工具图案的 `Snowberry-Strawberry`。如果同时选择带雪美的完整 Xcursor 主题，会看到两只雪美。
+**草莓没有出现？** 试着移出窗口再移回来。X11 通过 XFixes 2 和 libXcursor 临时替换有名称的指针。应用自绘、匿名指针及部分动画光标可能仍显示原样，也可能无法触发对应动作。桌面不支持临时切换时，可点「安装草莓指针」，再从系统设置选择 Snowberry Strawberry。
 
-如果包内有 `Snowberry-Pointers-Linux.tar.gz`，可在跟随目录按需单独安装草莓指针。
+**怎么还原？** X11 正常退出会还原仍带临时标记的指针。异常中止后，如个别窗口仍有草莓，重新打开该应用或重选系统光标主题。手动安装的主题需要在系统光标设置里换回原主题。确认已切换后，可移除自己安装的 `~/.local/share/icons/Snowberry-…` 文件夹和 `~/.icons/` 中的同名链接。自定义了 `XDG_DATA_HOME` 时，主题在该目录下的 `icons/`。程序本身随解压文件夹删除。
+
+**提示缺少组件？** 使用系统 CPython 3.8 或更新版本、GTK 3.22 以上的 GTK 3 和 PyGObject。Debian / Ubuntu 的对应软件包为 `python3-gi` 和 `gir1.2-gtk-3.0`。X11 跟随还需支持输入穿透。无需管理员权限即可运行雪美。
+
+点击会穿过雪美。跟随时只在本机判断指针位置、鼠标按键状态和可用的指针名称。识别手势只在内存里暂存当前动作的相对位移，停下即清空。程序不保存轨迹，不读取键盘或窗口内容，不截屏，不联网，不设置自启动。
+
+## 命令行
+
+在解压目录运行 `sh ./Snowberry.sh --help` 查看选项。示例 `sh ./Snowberry.sh --outfit sailor --size 80 --gap 16 --sensitivity calm --minimized`。可加 `--no-pointer` 保留原指针。
+
+只有系统 Python 也能安装指针主题。运行 `sh ./Snowberry.sh --install-pointer --outfit berry`，然后在系统光标设置里选择主题。装扮代号依次为 `berry` 草莓装、`daisy` 雏菊毛衣、`sailor` 海风水手服、`honey` 蜂蜜小裙和 `lilac` 丁香花裙。省略 `--outfit berry` 只装草莓工具图标。安装器遇到同名文件会保留原件。
+
+随包的每套雪美主题都有 32 个指针状态，提供 32、48、64、96 像素四档。常用状态优先保留循环动画，具体清单见 `frames.json` 里的 `nativeLoops`，其余为静态帧。不同桌面和应用支持的状态、动画及缩放效果可能不同。可用 `sha256sum -c SHA256SUMS` 检查包内文件完整性。
+
+## 开发与验证
+
+在源码仓库根目录安装 `requirements-render.txt` 所列依赖，按主 README 生成五套装扮的 `finished`、`reactions`、Windows 原生指针和 `dist/Snowberry-Pointers-Linux.tar.gz`。X11 使用 192 像素带透明度的 PNG 图集。表情每秒 20 帧，行进步频随速度变化。
 
 ```sh
-tar -xzf Snowberry-Pointers-Linux.tar.gz
-cd Snowberry-Pointers-Linux
-python3 install.py Snowberry-Strawberry
+python3 companion/linux/test_motion.py
+python3 companion/linux/build.py --build build --native build --dist dist
+python3 companion/linux/check_package.py dist/Snowberry-Companion-Linux.tar.gz --build build --native build
+tar -xzf dist/Snowberry-Companion-Linux.tar.gz -C dist
+/usr/bin/python3 companion/linux/check_live.py dist/Snowberry-Companion-Linux
+/usr/bin/python3 companion/linux/check_live.py dist/Snowberry-Companion-Linux --scale 2
+/usr/bin/python3 companion/linux/check_live.py dist/Snowberry-Companion-Linux --cursor-size 96
+python3 companion/linux/check_wayland.py dist/Snowberry-Companion-Linux
+xvfb-run -a /usr/bin/python3 companion/linux/check_x11.py dist/Snowberry-Companion-Linux
+GDK_SCALE=2 xvfb-run -a /usr/bin/python3 companion/linux/check_x11.py dist/Snowberry-Companion-Linux
 ```
 
-静态款的安装命令是 `python3 install.py Snowberry-Strawberry-Still`。在 KDE「系统设置 → 光标」或 GNOME「优化 → 外观」选用已安装的主题。启动跟随程序不会自动更改系统主题。
-
-## 桌面和依赖
-
-- 可运行 `echo "$XDG_SESSION_TYPE"` 查看会话类型。需要 X11 和输入穿透支持。有桌面合成器时可显示半透明边缘，没有合成器时按轮廓裁切。
-- **Wayland** 限制应用全局读取鼠标和定位窗口。此程序会提示并退出。可改用独立的 `Snowberry-Linux.tar.gz` Xcursor 主题。应用和桌面支持的状态可能不同。
-- 需要系统 Python 3.8 或更新版本（CPython）、GTK 3.22 或更新的 GTK 3 和 PyGObject。在 Debian / Ubuntu 里对应的软件包是 `python3-gi` 和 `gir1.2-gtk-3.0`。缺少时可通过系统软件管理器安装。程序直接调用 GTK 自带的 Cairo 绘图接口，无需另装 Python Cairo 绑定。
-- 可用 `sh ./Snowberry.sh --outfit daisy --size 80 --gap 16 --sensitivity calm --minimized` 启动。起跑灵敏度可选 `calm`、`normal` 或 `quick`。另有 `--no-click`、`--no-context` 和 `--hide-idle`。每次启动都可重新选择。
-- 在解压出的目录运行 `sha256sum -c SHA256SUMS` 可检查包内文件是否完整。
-
-## 开发
-
-在仓库根目录安装 `requirements.txt` 里的构建依赖并生成两套 `finished` 与 `reactions` 帧。运行 `python3 companion/linux/build.py --build build --dist dist`。可加 `--pointers dist/Snowberry-Pointers-Linux.tar.gz` 一并收录独立草莓主题。
-
-图集保留 192 像素帧和完整透明度。16 段跟随反应及招手、张爪、抱草莓、鞠躬、看菜单这 5 段动作使用无损图像。为控制下载体积，另外 27 段的 RGB 每个通道最多调整 1 个色阶。站立与表情按每秒 20 帧播放。走路、跑步和上下斜向动作根据实际速度连续调整步频，切换时保留抬脚进度。
-
-运行 `python3 companion/linux/test_motion.py` 测试动作与边界。用 `python3 companion/linux/check_package.py dist/Snowberry-Companion-Linux.tar.gz --build build` 对照原始帧检查打包像素。
-
-可用 `xvfb-run -a /usr/bin/python3 companion/linux/check_x11.py dist/Snowberry-Companion-Linux` 检查解压后的目录。测试覆盖点播、控制面板、缩放、暂停与恢复跟随，并核验窗口的 X11 输入区域始终为空。测试指针名称时，在独立 Xvfb 中指定 `XCURSOR_THEME=Snowberry-Strawberry-Still` 和包含该主题的 `XCURSOR_PATH`，并给脚本加上 `--named`。
+帧缓存与原生指针分开存放时，`--build` 传帧缓存根目录，`--native` 传原生指针构建根目录。`check_live.py` 自动启动私有 Xvfb，使用临时用户目录，验证热点、还原、安装和设置。X11 检查需要普通用户、GTK 3、Xvfb 和 Adwaita 光标主题，`xvfb-run` 还需 xauth。`check_wayland.py` 用私有套接字验证五套主题，需要 libwayland-client、libwayland-server 和 libwayland-cursor。
 
 项目代码使用 MIT 许可。雪美及《动物森友会》相关角色权利归原权利人，角色图像和动画不在 MIT 许可范围。详见 `LICENSE` 和 `NOTICE.txt`。

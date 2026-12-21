@@ -1,9 +1,10 @@
-"""Package a source-built, optional macOS companion. No network or Xcode needed here."""
+"""Package the macOS app sources, five outfits and the matching Mousecape themes."""
 import argparse
 from hashlib import sha256
 from io import BytesIO
 import json
 from pathlib import Path
+import plistlib
 import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
@@ -14,16 +15,20 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT/'src'))
 from compose import companion, shrink
+from theme import LABELS, OUTFITS
 
 NAME = 'Snowberry-Companion-macOS'
 FILES = ('Motion.swift', 'Snowberry.swift', 'Info.plist', 'README.md')
 POINTERS = 'Snowberry-Pointers-macOS.zip'
 EDGE, COLS, FPS, MENU_EDGE = 192, 8, 20, 48
-OUTFITS = ('berry', 'daisy')
-AUTOMATIC = frozenset(('arrow grab grabbing person context walk run brake joy shy nap curious dance '
-                       'inspect sing rise dive climb glide tug land').split())
 # One key pose per action, picked after props and expressions are visible.
-# The menu opens a single small image, never all 48 animation sheets.
+# The menu opens a single small image per outfit, never all 64 animation sheets.
+EXPRESSIONS = {
+    'shiver': 14, 'sneeze': 24, 'yawn': 22, 'stretch': 19,
+    'clap': 22, 'laugh': 15, 'surprise': 9, 'idea': 23,
+    'cry': 28, 'pout': 20, 'sigh': 24, 'love': 29,
+    'sparkle': 16, 'sweep': 21, 'water': 24, 'snack': 12,
+}
 POSTERS = {
     'walk': 6, 'run': 4, 'brake': 4, 'joy': 9, 'shy': 13, 'nap': 20,
     'curious': 12, 'dance': 18, 'inspect': 24, 'sing': 41, 'rise': 4, 'dive': 7,
@@ -34,6 +39,7 @@ POSTERS = {
     'location': 23, 'person': 22, 'copy': 20, 'alias': 17, 'context': 11,
     'vertical-text': 14, 'cell': 14, 'col': 4, 'row': 2, 'scroll': 13,
     'no-drop': 18, 'picker': 8, 'erase': 12,
+    **EXPRESSIONS,
 }
 MAX_BYTES = 95 * 1024**2
 
@@ -45,15 +51,16 @@ def catalog():
             name = clip['id']
             if name in entries or not 0 <= POSTERS[name] < clip['frames']:
                 raise ValueError(f'Invalid menu pose for {name}')
+            group = '表情' if name in EXPRESSIONS else clip.get('group', '跟随')
             entries[name] = dict(frames=clip['frames'], action=clip['action'], folder=folder,
-                                 group=clip.get('group', '跟随'), rgbStep=1 if name in AUTOMATIC else 3,
-                                 icon=len(entries), poster=POSTERS[name])
-    if len(entries) != 48 or not AUTOMATIC.issubset(entries):
-        raise ValueError('Expected 32 cursor gestures plus 16 movement reactions')
+                                 group=group, icon=len(entries), poster=POSTERS[name])
+    if len(entries) != 64 or set(entries) != set(POSTERS):
+        raise ValueError('Expected 32 cursor gestures, 16 movement reactions and 16 expressions')
     return entries
 
 
 def sheet(folder, clip):
+    from wardrobe import png_bytes
     count = clip['frames']
     rows = (count+COLS-1)//COLS
     atlas = Image.new('RGBA', (EDGE*COLS, EDGE*rows))
@@ -71,14 +78,7 @@ def sheet(folder, clip):
             if not bounds or min(bounds[:2]) == 0 or max(bounds[2:]) == EDGE:
                 raise ValueError(f'Clipped sprite in {file}')
             atlas.paste(tile, (i%COLS*EDGE, i//COLS*EDGE))
-    if clip['rgbStep'] == 3:
-        # Keep the full Retina grid, original timing and every alpha value.
-        # On menu-only clips each RGB sample changes by at most 1 in 255.
-        rgb = [3*((i+1)//3) for i in range(256)]
-        atlas = atlas.point(rgb*3 + list(range(256)))
-    data = BytesIO()
-    atlas.save(data, format='PNG', compress_level=7)
-    return data.getvalue()
+    return png_bytes(atlas)
 
 
 def menu(folder, clips):
@@ -107,10 +107,37 @@ def icon(path):
     return data.getvalue()
 
 
+def pointer_assets(path):
+    """Embed only the eight known character-free capes. No nested archive."""
+    if not path.is_file():
+        raise FileNotFoundError(f'{path} missing. Run the pointers build target first.')
+    prefix = 'Snowberry-macOS/'
+    with ZipFile(path) as bundle:
+        items = [(f'{folder}/{style}/Strawberry-{pt}pt.cape',
+                  f'io.github.taekchef.snowberry.strawberry.{style.lower()}.{system}.p{pt}')
+                 for folder, system in (('macOS-15-and-earlier', 'classic'), ('macOS-26-and-later', 'tahoe'))
+                 for style in ('Animated', 'Static') for pt in (32, 48)]
+        found = sorted(name for name in bundle.namelist() if name.endswith('.cape'))
+        if found != sorted(prefix+name for name, _ in items):
+            raise ValueError('Expected exactly eight Strawberry pointer files')
+        lines = bundle.read(prefix+'SHA256SUMS.txt').decode().splitlines()
+        for name, identifier in items:
+            data = bundle.read(prefix+name)
+            if (f'{sha256(data).hexdigest()}  {name}' not in lines or
+                    plistlib.loads(data).get('Identifier') != identifier):
+                raise ValueError(f'Unexpected Strawberry pointer in {name}')
+            yield 'Resources/Pointers/'+name, data
+
+
+def manifest():
+    outfits = [dict(id=name, title=LABELS[name]) for name in OUTFITS]
+    return dict(fps=FPS, edge=EDGE, menuEdge=MENU_EDGE, columns=COLS, outfits=outfits, clips=catalog())
+
+
 def package(build, dist, pointers=None):
     """Stage a reproducible ZIP and replace the output on success only."""
-    clips = catalog()
-    index = dict(fps=FPS, edge=EDGE, menuEdge=MENU_EDGE, columns=COLS, clips=clips)
+    index = manifest()
+    clips = index['clips']
     checksums = []
 
     def add(path, payload, executable=False):
@@ -129,16 +156,13 @@ def package(build, dist, pointers=None):
                 add(name, (HERE/name).read_bytes())
             launcher = (HERE/'script/build_and_run.sh').read_bytes().replace(b'\r\n', b'\n')
             add('Snowberry.command', launcher, executable=True)
+            add('Snowberry-Guide.png', (ROOT/'docs/guide-macOS.png').read_bytes())
             add('LICENSE', (ROOT/'LICENSE').read_bytes())
             add('NOTICE.txt', (ROOT/'art/NOTICE.txt').read_bytes())
             add('Resources/frames.json', (json.dumps(index, ensure_ascii=False, indent=2)+'\n').encode())
             add('Resources/Snowberry.icns', icon(build/'berry/finished/arrow/000.png'))
-            if pointers is not None:
-                with ZipFile(pointers) as bundle:
-                    capes = [p for p in bundle.namelist() if p.endswith('.cape')]
-                    if len(capes) != 8 or not all('/Strawberry-' in p for p in capes) or bundle.testzip():
-                        raise ValueError('Expected the separate Strawberry Mousecape pointer pack')
-                add(POINTERS, pointers.read_bytes())
+            for name, payload in pointer_assets(pointers or dist/POINTERS):
+                add(name, payload)
             for outfit in OUTFITS:
                 add(f'Resources/assets/{outfit}/menu.png', menu(build/outfit, clips))
                 for name, clip in clips.items():
@@ -156,6 +180,6 @@ if __name__ == '__main__':
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--build', type=Path, default=ROOT/'build')
     cli.add_argument('--dist', type=Path, default=ROOT/'dist')
-    cli.add_argument('--pointers', type=Path, help='Bundle a separate, optional strawberry pointer ZIP')
+    cli.add_argument('--pointers', type=Path, help=f'Input themes, defaults to DIST/{POINTERS}')
     opts = cli.parse_args()
     package(opts.build, opts.dist, opts.pointers)

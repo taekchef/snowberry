@@ -13,7 +13,9 @@ from character import Flurry
 from forms import place
 from rig import Rig
 from timeline import Tracks, organize
-from motion import pose, Pose
+from motion import pose, performance, Pose
+
+OUTFITS = tuple(json.loads(Path(__file__).with_name('outfits.json').read_text('utf-8')))
 
 
 def aim(obj, target):
@@ -78,7 +80,7 @@ def render(scene, path):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--costume', choices=('berry','daisy'), default='berry')
+    parser.add_argument('--costume', choices=OUTFITS, default='berry')
     parser.add_argument('--neutral', action='store_true')
     parser.add_argument('--small', action='store_true', help='Optical size for a 14–22 pixel face')
     parser.add_argument('--out', type=Path, required=True)
@@ -114,8 +116,8 @@ def main():
         for state in states:
             name, size = state['id'], state['frames']
             scene.timeline_markers.new(name+" · "+state["action"], frame=frame)
-            for i in range(size):
-                rig.apply(pose(name, i/size))
+            for sample in performance(state):
+                rig.apply(sample)
                 tracks.record()
             frame += size
         scene.frame_start, scene.frame_end = 1, frame-1

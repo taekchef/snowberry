@@ -21,17 +21,17 @@ blender -b --disable-autoexec --factory-startup --python-exit-code 1 -P tests/im
 node tests/check_pose_bounds.js build/model --smooth
 ```
 
-`model` 会用独立的 Blender 进程重新打开工程，对照控制器检查时间轴上每一帧的位移、头部和身体旋转、缩放和道具显隐。GLB 读回检查关键帧、蒙皮、转向和动作总时长。几何测试覆盖 48 个片段，按可见顶点相对相机中心的最大半径计算旋转视角下的取景范围。
+`model` 会用独立的 Blender 进程重新打开工程，对照控制器检查时间轴上每一帧的位移、头部和身体旋转、缩放和道具显隐。GLB 读回检查关键帧、蒙皮、转向和动作总时长。几何测试覆盖每套 64 个片段，按可见顶点相对相机中心的最大半径计算旋转视角下的取景范围。
 
 [test_face_profile.py](../tests/test_face_profile.py) 检查前额、眼下、脸颊和下巴的曲线，以及耳后到领口的过渡是否平顺。[check_mouth.py](../tests/check_mouth.py) 检查六种口形，分别测量嘴线与脸部、舌头与口腔之间的间距。可见部分要留出间隙，嘴角边缘还需要向内折回皮肤，避免侧面露出缝隙。上面的命令会同时检查两份工程和由源码生成的常规版、小尺寸版。
 
 [check_ears.py](../tests/check_ears.py) 从 GLB 读回网格和耳朵的动作。它在原帧及帧间检查每只耳根的三个连接点，再用渲染相机的方向检查草莓帽是否挡住耳窝中央。另在静止的头部坐标里，从正面、左右 70° 和左右 90° 投射平行射线，检查粉色内耳可见面积是否随转头缩小。这里测的是几何遮挡，实际画面还会受到俯仰、毛色与灯光的影响。
 
-`glb` 还会调用 [check_neck.py](../tests/check_neck.py)。每套衣服有 1,856 个姿势，先在下巴中央及周围 12 个点测量头与身体、衣领的交叠，再从正面、斜侧、侧面、背面和俯仰共八个视角检查头宽中央 40% 的五条纵线。两套合计 29,696 次姿势投影。它能发现交叠丢失、下颌过平和转头时下巴偏移过大的情况。灯光形成的暗线和脸型是否自然仍要看成片。
+`glb` 还会调用 [check_neck.py](../tests/check_neck.py)。每套衣服有 2,536 个姿势，先在下巴中央及周围 12 个点测量头与身体、衣领的交叠，再从正面、斜侧、侧面、背面和俯仰共八个视角检查头宽中央 40% 的五条纵线。五套合计 101,440 次姿势投影。它能发现交叠丢失、下颌过平和转头时下巴偏移过大的情况。灯光形成的暗线和脸型是否自然仍要看成片。
 
-[check_brows.py](../tests/check_brows.py) 逐帧测量两条薄荷眉到额头表面的间距。普通和小尺寸模型都检查可见顶点和边缘渐隐三角形的重心。两套服装共用头部网格。指定 GLB 时，脚本还会直接读回导出的网格和旋转轨迹，在每对相邻帧之间多取三个时刻，包括循环末尾接回第一帧的过程。间距出现负值，说明有一部分眉毛陷进了额头。
+[check_brows.py](../tests/check_brows.py) 逐帧测量两条薄荷眉到额头表面的间距。普通和小尺寸模型都检查可见顶点和边缘渐隐三角形的重心。五套服装共用头部网格。指定 GLB 时，脚本还会直接读回导出的网格和旋转轨迹，在每对相邻帧之间多取三个时刻，包括循环末尾接回第一帧的过程。间距出现负值，说明有一部分眉毛陷进了额头。
 
-加上 `--smooth` 后，肩颈和取景测试还会检查相邻关键帧之间的 1/4、1/2 和 3/4 位置。两套造型共 14,848 个采样，每个采样检查八个肩颈视角。网页测试直接读 GLB 的时间点，核对旋转经过的角度、平移、缩放和道具切换时刻，再检查所有可见顶点的范围。测试结束后，下载用的 GLB 必须保持字节不变。
+加上 `--smooth` 后，肩颈和取景测试还会检查相邻关键帧之间的 1/4、1/2 和 3/4 位置。五套造型共 50,720 个采样，每个采样检查八个肩颈视角。网页测试直接读 GLB 的时间点，核对旋转经过的角度、平移、缩放和道具切换时刻，再检查所有可见顶点的范围。测试结束后，下载用的 GLB 必须保持字节不变。
 
 只看关键动作时，可以先做这组小图。
 
@@ -58,7 +58,7 @@ python tests/check_linux.py --build build --archive dist/Snowberry-Linux.tar.gz
 - macOS 在跨平台测试中解开每个属性列表和 PNG 垂直帧条，检查两档比例的像素、热点、时长和系统标识。实际可用性需要在对应版本的 macOS 上用 Mousecape 导入测试。
 - Windows 可在真实系统上运行每个方案内的 `Test-Windows.ps1` 做只读绘制测试。兼容层的测试不代表所有 Windows 版本和硬件组合的行为。
 
-## 可选跟随程序
+## 桌面跟随与配套指针
 
 从仓库根目录运行 [跟随轨迹测试](../tests/follow/check.py)，无需先渲染模型。它用同一组坐标、按键状态和时钟驱动 Windows、macOS、Linux 和网页各自的动作与定位代码。测试进程不读取真实鼠标，也不创建桌面窗口。
 
@@ -70,18 +70,18 @@ python tests/follow/check.py --json > follow.json
 
 第一条命令同时测试四端，需要 Python、Pillow、C11 编译器 `cc`、Swift 编译器 `swiftc` 和 Node.js。只装了部分工具时可以用第二条命令选平台。第三条命令将输入和逐帧结果写入 JSON。每条记录依次是动作、从 0 起算的帧号、是否镜像、角色画布左上角的横纵坐标。macOS 从屏幕左下角换算为左上角原点，单位为点。
 
-测试以 60 Hz 回放 19 条轨迹。每端共 2,307 个样本，覆盖八个方向、连续点击、缓慢斜移、停步后轻颤、长拖、换向和落地。贴近下边缘和右下角的两条路径会报告相邻采样间最大的横向位移。另用四种尺寸重测边角，检查角色不会越界、盖住点击点或突然跳过半个身位。这里测的是动作逻辑，原生窗口和安装流程仍需另测。
+测试以 60 Hz 回放 39 条轨迹。每端共 8,388 个样本，覆盖八个方向、连续点击、缓慢斜移、停步后轻颤、长拖、换向和落地。贴近下边缘和右下角的两条路径会报告相邻采样间最大的横向位移。另用四种尺寸重测边角，检查角色不会越界、盖住点击点或突然跳过半个身位。这里测的是动作逻辑，原生窗口和安装流程仍需另测。
 
 `python tests/check_renders.py build/berry/reactions --mode reactions` 会逐帧检查「悬空踢腿」的换向。把透明度加权的角色重心投影到 64 像素画布，分别衡量直接翻转、错开半个摆动周期翻转，以及翻转时恰好往前播放一帧的水平位移。后两项分别要求小于 2 和 3 像素。把 `berry` 换成 `daisy` 可以检查另一套衣服。此数值仅反映姿势切换，不含鼠标移动和窗口跟随距离。
 
-完成 `reactions`、`render` 和 `pointers` 后即可独立构建。Windows 需要 MinGW-w64，macOS 的源码包由最终用户在本机完成最后一步编译。各目录的 README 列出依赖和使用方式。
+完成 `reactions`、`render`、`windows` 和 `pointers` 后即可构建桌面整合包。Windows 需要 MinGW-w64，macOS 的源码包由最终用户在本机完成最后一步编译。各目录的 README 列出依赖和使用方式。
 
 ```sh
 python companion/windows/build.py --pointers build/pointer --smoke
 python tests/companion_win.py --zip dist/Snowberry-Companion-Windows.zip --pointers build/pointer
-python companion/linux/build.py --pointers dist/Snowberry-Pointers-Linux.tar.gz
+python companion/linux/build.py --native build --pointers dist/Snowberry-Pointers-Linux.tar.gz
 python companion/linux/test_motion.py
-python companion/linux/check_package.py dist/Snowberry-Companion-Linux.tar.gz --build build --pointers dist/Snowberry-Pointers-Linux.tar.gz
+python companion/linux/check_package.py dist/Snowberry-Companion-Linux.tar.gz --build build --native build --pointers dist/Snowberry-Pointers-Linux.tar.gz
 python companion/macos/build.py --pointers dist/Snowberry-Pointers-macOS.zip
 python companion/macos/check.py --pointers dist/Snowberry-Pointers-macOS.zip
 ```
@@ -102,7 +102,7 @@ python make.py homepage
 
 `build/homepage/` 是静态网页目录。图鉴按需加载 WebP 图集，换装、跟随和转台在浏览器本地运行。相同的静态内容也会打包到 `dist/Snowberry-Preview.zip`。完整解压后直接打开 `index.html`，离线版本不依赖服务器或 ES 模块加载。下载和参考链接需要联网。重新部署到自己的域名时，请同步更新 `site/index.html` 的分享图片地址及 `site/app.js` 的下载地址。
 
-构建会比对动作图集与原始渲染帧的透明通道，并校验两套造型、32 款指针、四档尺寸的 10,880 帧像素和落点。单独验证可使用以下命令。
+构建会比对动作图集与原始渲染帧的透明通道，并校验五套造型、32 款指针、四档尺寸的 27,200 帧像素和落点。单独验证可使用以下命令。
 
 ```sh
 python tests/check_homepage.py build/homepage --cache build --build build
@@ -121,12 +121,32 @@ NODE_PATH="$PWD/build/ui/node_modules" node tests/site_ui.mjs build/homepage --s
 
 - 给静态资源检查加上 `--dist dist` 可核对三个平台的六个下载包与源码包的校验值。`site_motion.py` 使用合成图测试变速、转向、点按、镜像同帧、暂停和慢加载。
 - 工坊按需加载 `scene.js`。打包脚本把 GLB 二进制区每 12 字节分成一行，按列保存相邻字节的差值，再用 gzip 压缩。网页还原原始字节后再显示和下载。旧版直接压缩的 GLB 也可以打开。`test_scene_packet.py` 覆盖两种格式、尾部不足一行和损坏的文件头。
-- 给 `check_pose_bounds.js` 加上网页目录，会用浏览器的解码代码还原两个模型，与原始 GLB 逐字节比较，再用逐帧三维变换核对官网中的脚底投影。地面阴影只在网页显示，导出的指针保留透明背景。
+- 给 `check_pose_bounds.js` 加上网页目录，会用浏览器的解码代码还原五个模型，与原始 GLB 逐字节比较，再用逐帧三维变换核对官网中的脚底投影。地面阴影只在网页显示，导出的指针保留透明背景。
 - `browser_homepage.py` 在本机临时服务器的 `/snowberry/` 子路径上测试 17 种屏宽、人物和脚底阴影对齐、键盘和触摸操作、实际落点、图鉴与工坊之间的选帧和尺寸传递。它还会将斜侧视角、自定义比例和导出选择传回图鉴，重新打开工坊后逐像素比对预览。浏览器允许本地文件时，可在解压目录的测试命令后追加 `--offline`，以断网模式直接打开 `file://`。
 - 在支持 WebGL 2 的浏览器中，上述测试会暂停雏菊毛衣模型的请求，检查正面动画能否先行导出带四档尺寸的 CUR。恢复请求后核对模型选帧和指针像素。
-- 可选的 Node.js 测试需要 22.7 或更新版本，在离线 DOM 中点击 96 种动作和服装组合、试用每个尺寸和落点。把 `build/homepage` 换成解压后的 `build/portable/Snowberry-Preview` 可复测离线脚本。
+- 可选的 Node.js 测试需要 22.7 或更新版本，在离线 DOM 中点击 320 种动作和服装组合、试用每个尺寸和落点。把 `build/homepage` 换成解压后的 `build/portable/Snowberry-Preview` 可复测离线脚本。
 
 只有改动首页代码时，可用 `python site/build.py --pages-only` 快速更新已有的 `build/homepage/`。更新了姿态、衣服或工坊时要完整重建。重新生成分享图片用 `python src/cover.py`。公开发布见 [GitHub Pages](PAGES.md)。
+
+## 离线试玩与图解
+
+只需五套 GLB 和浏览器即可生成三维小剧场。第一次运行会在本机通过 WebGL 绘制 80 张小图。浏览器不可用 WebGL 时，成品会显示这些选帧。更换模型、动作或着色器时缩略图缓存会自动更新。下列命令假设已经生成图集和系统指针。常规静态站与本地压缩包同时构建。仅本地版隐藏公开下载。
+
+```sh
+python site/play.py
+python tests/browser_play.py dist/Snowberry-Play.html build/check-play
+python tests/browser_play.py dist/Snowberry-Play.html build/check-flat --no-gl
+python site/build.py --offline dist/Snowberry-Preview.zip --sampler dist/Snowberry-Play.html --edition local --resume
+python tests/browser_play.py build/homepage/play.html build/check-theatre --site
+python tests/browser_play.py build/homepage/play.html build/check-album --site --no-gl
+python -m zipfile -e dist/Snowberry-Preview.zip build/private
+python tests/browser_guides.py build/private/Snowberry-Preview --capture build/print --local
+python site/gesture_card.py dist/Snowberry-Play.html build/print
+python site/handbook.py build/print --out dist/Snowberry-Guide.pdf --local --gestures
+python site/guide.py build/private/Snowberry-Preview --out docs --local
+```
+
+`build/print/Gestures.html` 可独立离线查看。图解生成器用三种速度重放四条示范路径，确认它们都能通过真实的手势判断。更新 `docs/guide-*.png` 后要重新打包桌面程序，同步包内的上手图。
 
 ## 离线工作室与动画试片
 
@@ -140,6 +160,8 @@ node tests/pointer_turns.mjs
 node tests/pointer_buttons.mjs
 node tests/pointer_edges.mjs
 python src/flight_reel.py
+node tests/gesture_path.mjs
+python src/flight_reel.py --gestures --out dist/Snowberry-Gestures.mp4
 node tests/fit_path.mjs
 python src/fit_guide.py
 python src/release.py webp
@@ -148,7 +170,7 @@ python src/stills.py
 python tests/check_stills.py
 ```
 
-工作室用本地资源展示两套造型和 32 款指针，附打包、预览、三维查看和自选搭配。八向试片使用网站的动作控制器重放 921 个时刻的模拟输入，再用相应的三维渲染帧绘制原尺寸和放大视图。
+工作室用本地资源展示五套造型和 32 款指针，附打包、预览、三维查看和自选搭配。八向试片使用网站的动作控制器重放 921 个时刻的模拟输入，再用相应的三维渲染帧绘制原尺寸和放大视图。
 
 `stills.py` 直接读取 `dist/Snowberry.blend` 和 `dist/Snowberry-Daisy.blend` 中的动画标记，按 48 个采样渲染五张 1,600 × 1,600 的透明 PNG。需要 `requirements-render.txt` 中的降噪依赖。脚本检查边缘和降噪前后的透明度，保留原始轮廓。
 
@@ -162,7 +184,7 @@ python tests/check_stills.py
 | Snowberry-Daisy-Tug | [雏菊毛衣悬空，第 19 帧](https://taekchef.github.io/snowberry/?outfit=daisy&clip=tug&frame=19#actions) | 18 |
 | Snowberry-Daisy-Hug | [抱草莓，第 21 帧](https://taekchef.github.io/snowberry/?outfit=daisy&clip=grabbing&frame=21#actions) | 20 |
 
-README 使用的两张静态图由 `reaction_strip.py` 生成。把 `dist/Snowberry-Reactions.png` 和 `dist/Snowberry-Expressions.png` 分别复制到 `docs/reactions.png`、`docs/expressions.png`，就能同步跟随动作和系统指针的表情。
+README 用 `python src/looks.py --cache build --out docs/looks.png` 生成五套服装合影。使用 `--mobile --out docs/looks-mobile.png` 再导出竖版。旧版的两张动作表由 `reaction_strip.py` 生成。把 `dist/Snowberry-Reactions.png` 和 `dist/Snowberry-Expressions.png` 分别复制到 `docs/reactions.png`、`docs/expressions.png`，就能同步跟随动作和系统指针的表情。
 
 转向测试检查短停后的第一步、竖直移动时的横向微抖、鼠标停稳后的收步，以及悬空踢腿时的左右反向。以帽顶为轴摆动时，如果中途转身，会取镜像动作里相隔半个周期的姿势，让双脚沿原来的弧线继续摆。组合键测试覆盖左右键先后松开、触笔侧键和多种输入设备交接。边缘测试在五档尺寸、三档间距、三种视口下分别用鼠标和触屏输入，按 30、60、90、120 和 144 Hz 回放。沿斜线接近两个角再折返、在换边途中松手时，检查每一步的位移、屏幕边界和点击点间距。
 

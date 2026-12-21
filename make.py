@@ -11,12 +11,13 @@ from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT/'src'))
-from theme import STATES
+from theme import LABELS, STATES
 from package_windows import archive, as_windows
 
 OUTFITS = {
-    'berry': ('FlurryBerry','雪美 草莓装','Snowberry-Berry.zip','Snowberry'),
-    'daisy': ('FlurryDaisy','雪美 雏菊毛衣','Snowberry-Daisy.zip','Snowberry-Daisy')
+    key: ('Flurry'+key.title(), '雪美 '+name, f'Snowberry-{key.title()}.zip',
+          'Snowberry' if key=='berry' else 'Snowberry-'+key.title())
+    for key, name in LABELS.items()
 }
 
 
@@ -37,21 +38,23 @@ def main():
     parser.add_argument('targets',nargs='+',choices=choices)
     parser.add_argument('--build',type=Path,default=ROOT/'build',help='intermediate outputs')
     parser.add_argument('--dist',type=Path,default=ROOT/'dist',help='delivery directory')
-    parser.add_argument('--cache',type=Path,help='directory with berry/, daisy/, set/ and optional film/')
+    parser.add_argument('--cache',type=Path,help='directory with the rendered outfits and set/')
     parser.add_argument('--blender',default=os.getenv('BLENDER','blender'))
     parser.add_argument('--threads',type=int,default=0,help='Cycles CPU threads, 0 for automatic')
     parser.add_argument('--resume',action='store_true',help='skip existing renders, sheets and cursor files')
     parser.add_argument('--no-denoise',action='store_true',help='use raw Cycles frames without OIDN')
     parser.add_argument('--saved-scene',type=Path,help='use this edited scene for the selected outfit loops')
-    parser.add_argument('--outfit',choices=['both',*OUTFITS],default='both',
-                        help='for model, glb, render, film, portrait or windows only')
+    parser.add_argument('--outfit',choices=['all','both',*OUTFITS],default='all',
+                        help='build one outfit or the whole wardrobe (the older alias both also builds all)')
     opt=parser.parse_args()
-    if opt.saved_scene and (opt.outfit=='both' or not opt.saved_scene.is_file()):
-        parser.error('Pass an existing .blend and select --outfit berry or daisy')
+    if opt.outfit == 'both':
+        opt.outfit = 'all'
+    if opt.saved_scene and (opt.outfit=='all' or not opt.saved_scene.is_file()):
+        parser.error('Pass an existing .blend and select a single --outfit')
     if opt.saved_scene and 'optical' in opt.targets:
         parser.error('Optical size is generated from the procedural rig. Omit optical for a custom scene.')
-    if opt.outfit!='both' and set(opt.targets)&{'studio','verify','all','showcase','linux','macos','homepage','companions'}:
-        parser.error('This package or check uses both outfits')
+    if opt.outfit!='all' and set(opt.targets)&{'studio','verify','all','showcase','linux','macos','homepage','companions'}:
+        parser.error('This package or check uses all outfits')
     build, release = opt.build.resolve(), opt.dist.resolve()
     cache=(opt.cache or build).resolve()
     for folder in (build,release,cache):
@@ -59,7 +62,7 @@ def main():
     site=build/'studio'
     portable=release/'Snowberry-CursorKit.zip'
     resume=['--resume'] if opt.resume else []
-    variants = list(OUTFITS) if opt.outfit=='both' else [opt.outfit]
+    variants = list(OUTFITS) if opt.outfit=='all' else [opt.outfit]
     others=[s['id'] for s in STATES if s['id']!='arrow']
     reactive=json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
 
@@ -163,7 +166,7 @@ def main():
                    '--out',release/('Snowberry-Pointers-'+filename))
 
     def companions():
-        """Build all three opt-in companions using already rendered loops."""
+        """Package the pointer and the follower together for each desktop."""
         tools = {
             'windows': build/'pointer',
             'linux': release/'Snowberry-Pointers-Linux.tar.gz',
@@ -172,12 +175,13 @@ def main():
         for platform, tool in tools.items():
             if not tool.exists():
                 parser.error('Run the pointers target before companions')
-            python(f'companion/{platform}/build.py','--build',cache,'--dist',release,'--pointers',tool)
+            options=['--native',build] if platform=='linux' else []
+            python(f'companion/{platform}/build.py','--build',cache,'--dist',release,'--pointers',tool,*options)
         python('tests/companion_win.py','--zip',release/'Snowberry-Companion-Windows.zip',
-               '--pointers',tools['windows'])
+               '--pointers',tools['windows'],'--build',cache)
         python('companion/linux/test_motion.py')
         python('companion/linux/check_package.py',release/'Snowberry-Companion-Linux.tar.gz',
-               '--build',cache,'--pointers',tools['linux'])
+               '--build',cache,'--native',build,'--pointers',tools['linux'])
         python('companion/macos/check.py','--build',cache,'--dist',release,'--pointers',tools['macos'])
 
     def homepage():
@@ -214,7 +218,7 @@ def main():
             python('src/package_windows.py',win,release/filename,'--key',key,'--label',label,
                    '--notice','art/NOTICE.txt')
             python('tests/validate.py',win,'--archive',release/filename)
-        if opt.outfit=='both':
+        if opt.outfit=='all':
             with TemporaryDirectory(dir=build) as temp:
                 base=Path(temp)
                 for outfit in variants:

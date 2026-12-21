@@ -2,24 +2,38 @@
 from dataclasses import dataclass
 from math import atan2, degrees, exp, hypot
 
+if __package__:
+    from .gestures import Drawing
+else:
+    from gestures import Drawing
+
 FPS = 20
 COAST = .086
 SIZES = (40, 48, 64, 80, 96)
 GAPS = (4, 8, 16)
 SENSITIVITY = {'calm': 1.25, 'normal': 1., 'quick': .8}
-OUTFITS = ('berry', 'daisy')
 # Clockwise, in X11 coordinates with positive Y down.
 OCTANTS = ('walk', 'glide', 'dive', 'glide', 'walk', 'climb', 'rise', 'climb')
 STRIDES = ('walk', 'run', 'climb', 'glide', 'rise', 'dive')
 DIRECTIONAL = ('walk', 'run', 'climb', 'glide', 'tug', 'brake')
+GESTURES = ('shiver', 'sparkle', 'love', 'yawn')
+EMOTES = ('shiver', 'sneeze', 'yawn', 'stretch', 'clap', 'laugh', 'surprise', 'idea',
+          'cry', 'pout', 'sigh', 'love', 'sparkle', 'sweep', 'water', 'snack')
 REACTIONS = ('walk', 'run', 'brake', 'joy', 'shy', 'nap', 'curious', 'dance', 'inspect', 'sing',
-             'rise', 'dive', 'climb', 'glide', 'tug', 'land')
+             'rise', 'dive', 'climb', 'glide', 'tug', 'land') + EMOTES
+RESTS = (
+    ('curious', 'inspect', 'sing', 'dance', 'arrow'),
+    ('curious', 'sweep', 'water', 'snack', 'yawn', 'arrow'),
+    ('stretch', 'clap', 'laugh', 'love', 'sparkle', 'arrow'),
+    ('surprise', 'shiver', 'sneeze', 'idea', 'sparkle', 'arrow'),
+)
 CURSORS = ('arrow', 'grab', 'grabbing', 'person', 'context')
 TOOLS = ('text', 'link', 'wait', 'progress', 'move', 'ew', 'ns', 'nwse', 'nesw',
          'unavailable', 'help', 'precision', 'no-drop', 'zoom-in', 'zoom-out',
          'pen', 'alternate', 'location', 'copy', 'alias', 'vertical-text', 'cell',
          'col', 'row', 'scroll', 'picker', 'erase')
 NAMED = (*TOOLS, 'grab', 'grabbing', 'context', 'person')
+POINTER_ROLES = ('arrow', *NAMED)
 DRAG_TOOLS = ('text', 'vertical-text', 'precision', 'move', 'ew', 'ns', 'nwse', 'nesw',
               'no-drop', 'unavailable', 'col', 'row', 'copy', 'alias', 'cell',
               'zoom-in', 'zoom-out', 'pen', 'picker', 'erase', 'scroll')
@@ -33,6 +47,77 @@ class Pose:
     idle: float
 
 
+class Shake:
+    """Recognize four strokes on one axis using only extrema, never a path."""
+
+    def __init__(self):
+        self.clear()
+
+    def clear(self):
+        self.started = self.ready = None
+        self.x = self.y = 0.
+        self.bounds = self.extreme = None
+
+    def sample(self, now, x, y, previous):
+        stamp, px, py = previous
+        step = hypot(x-px, y-py)
+        if now-stamp > .25 or step > 160:
+            self.clear()
+            return False
+        dx, dy = x-px, y-py
+        if self.ready:
+            stop, cx, cy = self.ready
+            if hypot(self.x+dx-cx, self.y+dy-cy) <= 4:
+                self.x += dx
+                self.y += dy
+                if now-stop >= .090:
+                    self.clear()
+                    return True
+                return False
+            self.ready = None
+        if self.started is not None and (now-self.started > .75 or now-self.last_move > .25):
+            self.clear()
+        if not step:
+            return False
+        self.x += dx
+        self.y += dy
+        x, y = self.x, self.y
+        if self.started is None:
+            self.started = stamp
+            self.bounds = [0., 0., 0., 0.]
+            self.strokes = 0
+        self.last_move = now
+        point = x, y
+        for i in range(2):
+            self.bounds[i] = min(self.bounds[i], point[i])
+            self.bounds[i+2] = max(self.bounds[i+2], point[i])
+        if not self.strokes:
+            distance = abs(x), abs(y)
+            if max(distance) < 24:
+                return False
+            self.axis = int(distance[1] > distance[0])
+            self.direction = 1 if point[self.axis] > 0 else -1
+            self.extreme = point[self.axis]
+            self.strokes = 1
+        else:
+            value = point[self.axis]
+            projected = (value-self.extreme)*self.direction
+            if projected > 0:
+                self.extreme = value
+            elif projected <= -24:
+                self.direction *= -1
+                self.extreme = value
+                self.strokes += 1
+        # A small natural wobble is fine. A circle or a path that keeps
+        # changing axes is not a deliberate back-and-forth gesture.
+        span = [self.bounds[i+2]-self.bounds[i] for i in range(2)]
+        if span[1-self.axis] > min(32, .70*span[self.axis]):
+            self.clear()
+        elif self.strokes >= 4:
+            self.ready = now, x, y
+        return False
+
+
 class Motion:
     """Convert local pointer samples into 20 fps poses.
 
@@ -43,6 +128,9 @@ class Motion:
     def __init__(self, frames, sensitivity='normal'):
         self.frames = frames
         self.sensitivity = sensitivity
+        self.shake = Shake()
+        self.drawing = Drawing()
+        self.gesture_after = -1.
         self.reset()
 
     def reset(self):
@@ -62,6 +150,39 @@ class Motion:
         self.previous_click = None
         self.response = None
         self.role = None
+        self.clear_gestures()
+        self.next_rest = 0
+        self.rest_choice = None
+
+    def clear_gestures(self):
+        self.shake.clear()
+        self.drawing.clear()
+
+    def _gesture(self, now, x, y, previous, blocked):
+        if self.response and self.response[-1] in GESTURES:
+            stamp, sx, sy, clip = self.response
+            if (not blocked and now-stamp+1e-9 < self.frames[clip]/FPS
+                    and hypot(x-sx, y-sy) < 12):
+                return True
+            self.response = None
+            self.name = 'arrow'
+            self.entered = now
+        if blocked or now < self.gesture_after:
+            self.clear_gestures()
+            return False
+        stamp, px, py = previous
+        clip = ('shiver' if self.shake.sample(now, x, y, previous)
+                else self.drawing.sample(now, x-px, y-py, now-stamp))
+        if clip not in self.frames:
+            return False
+        self.clear_gestures()
+        self.gesture_after = now+4
+        self.response = now, x, y, clip
+        self.previous_click = self.direction = self.pending = self.moved = None
+        self.fast_distance = self.speed = 0.
+        self.running = self.walking = False
+        self.vector = 0., 0.
+        return True
 
     def _click(self, now, x, y):
         count = 1
@@ -206,7 +327,12 @@ class Motion:
         if idle < 6:
             return 'arrow'
         elapsed = idle-6
-        for name in ('curious', 'inspect', 'sing', 'dance', 'arrow'):
+        if self.rest_choice is None:
+            self.rest_choice = self.next_rest
+            self.next_rest = (self.next_rest+1) % len(RESTS)
+        for name in RESTS[self.rest_choice]:
+            if name not in self.frames:
+                continue
             length = self.frames[name]/FPS
             if elapsed < length:
                 return name
@@ -230,7 +356,8 @@ class Motion:
         if self.walking or self.running:
             step = OCTANTS[self.direction] if self.direction is not None else 'walk'
             return 'run' if self.running and step == 'walk' else step
-        if (self.fast_distance > 38 and now-self.fast_at < .175
+        if (not self.shake.ready and not self.drawing.pending
+                and self.fast_distance > 38 and now-self.fast_at < .175
                 and self.moved is not None and now-self.moved >= COAST):
             self.fast_distance = 0.
             return 'land' if self.direction in (2, 6) else 'brake'
@@ -240,7 +367,7 @@ class Motion:
             return self.role
         return self._rest(idle)
 
-    def sample(self, now, x, y, held=False, secondary=False, role=None):
+    def sample(self, now, x, y, held=False, secondary=False, role=None, gestures=True):
         if self.last is not None and now-self.last[0] > .45:
             # Ignore jumps after suspend or a display reconfiguration.
             self.reset()
@@ -261,11 +388,14 @@ class Motion:
         if progress or held or self.pressed or secondary or self.secondary:
             self.anchor_x, self.anchor_y = x, y
             self.active_at = now
+            self.rest_choice = None
         idle = now-self.active_at
         if role != self.role:
             self.role = role if role in NAMED and role in self.frames else None
             self.role_at = now
-        self._travel(dt, dx, dy, now)
+        blocked = not gestures or held or secondary or self.pressed or self.secondary or self.ignore_buttons
+        if not self._gesture(now, x, y, (stamp, prev_x, prev_y), blocked):
+            self._travel(dt, dx, dy, now)
         self._buttons(now, x, y, held, secondary)
         name = self._action(now, idle)
         if name != self.name or self.response and self.response[0] == now:
@@ -280,7 +410,7 @@ class Motion:
                 frame += self.frames[name]//2
         if name in STRIDES:
             index = self._stride(name, dt)
-        elif name in ('joy', 'shy', 'brake', 'land'):
+        elif name in ('joy', 'shy', 'brake', 'land') or name in EMOTES:
             index = min(frame, self.frames[name]-1)
         else:
             index = frame % self.frames[name]
@@ -347,7 +477,7 @@ class Position:
         self.arc = None
         return path[-1]
 
-    def place(self, now, x, y, size, bounds, panel=None, pose='arrow'):
+    def place(self, now, x, y, size, bounds, panel=None, pose='arrow', cursor_size=0):
         sx, sy, width, height = bounds
         right = sx+width-size
         bottom = sy+height-size
@@ -407,21 +537,36 @@ class Position:
         if size >= 80:
             clearance = max(clearance, 20)
         suspension = max(gap+round(size*5/32), 24 if size >= 80 else 18)
+        above = gap
+        if cursor_size:
+            # Allow for the whole live pointer in logical pixels, including
+            # off-center tips such as copy, hand, pen and location. The
+            # smallest companions have less transparent margin at the ears.
+            if cursor_size <= 32:
+                normal = 22 if size < 64 else (17 if gap < 8 else 16)
+                below = 21 if size < 64 else 19
+                above = max(gap, 24 if hanging else normal)
+            else:
+                normal = below = (3*cursor_size+3)//4
+                above = normal+2
+            clearance = max(clearance, normal)
+            suspension = max(suspension, below)
+        lower = max(clearance, suspension)
         # Allow time to move sideways before the bottom clips the gap.
         # On a short monitor preserve the upper anchor and its hysteresis.
-        reserve = min(max(16, size/3), max(0, height-2*size-gap-suspension-hysteresis))
-        threshold = suspension + reserve
+        reserve = min(max(16, size/3), max(0, height-2*size-above-lower-hysteresis))
+        threshold = lower + reserve
         old_below = self.below
         if self.below and y+threshold > bottom:
             self.below = False
         elif not self.below and y+threshold+hysteresis <= bottom:
             self.below = True
-        if y-size-gap < sy and y+suspension <= bottom:
+        if y-size-above < sy and y+lower <= bottom:
             self.below = True
         side = x+gap if self.on_right else x-size-gap
         ideal_x = x-size/2 if hanging else side
         pad = suspension if hanging else clearance
-        ideal_y = y+pad if self.below else y-size-gap
+        ideal_y = y+pad if self.below else y-size-above
         tx, ty = ideal_x, ideal_y
         if self.last and (old_side == self.on_right or hanging):
             damping = exp(-max(0., now-stamp)/(.065 if sliding and not hanging else .038))
@@ -483,5 +628,11 @@ class Position:
                     tx = ax+w+gap
                 elif ax-gap-size >= sx:
                     tx = ax-gap-size
+                elif ay+h+gap <= bottom:
+                    ty = ay+h+gap
+                elif ay-gap-size >= sy:
+                    ty = ay-gap-size
+                else:
+                    return None
         self.last = now, tx, ty, pointer
         return round(tx), round(ty)

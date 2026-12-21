@@ -4,11 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#fffaf2">
-  <meta name="description" content="雪美的草莓指针，草莓装和雏菊毛衣任选。在线试用 32 款动态指针，查看 3D 动作，下载 Windows 动态与静态指针包。非官方同人作品。">
+  <meta name="description" content="给雪美换上喜欢的衣服，试用 32 款动态指针，搭配 Windows 指针方案。非官方同人作品。">
   <title>雪美的草莓指针 · Snowberry</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
-  <link rel="preload" href="media/berry/hello.webp" as="image">
   <script src="media/data.js" defer></script>
   <script src="native.js" defer></script>
   <script src="app.js" defer></script>
@@ -65,11 +64,14 @@
       <div class="wrap hero-content">
         <div class="copy">
           <div class="edition" role="group" aria-label="给雪美换装">
-            <button data-costume="berry" aria-pressed="true"><img src="berry-hat.svg" width="25" height="25" alt="">草莓装</button>
-            <button data-costume="daisy" aria-pressed="false"><img src="daisy-coat.svg" width="25" height="25" alt="">雏菊毛衣</button>
+            <button data-costume="berry" aria-pressed="true" aria-label="草莓装" title="草莓装"><img src="berry-hat.svg" width="25" height="25" alt=""><span>草莓</span></button>
+            <button data-costume="daisy" aria-pressed="false" aria-label="雏菊毛衣" title="雏菊毛衣"><img src="daisy-coat.svg" width="25" height="25" alt=""><span>雏菊</span></button>
+            <button data-costume="sailor" aria-pressed="false" aria-label="海风水手服" title="海风水手服"><img src="sailor.svg" width="25" height="25" alt=""><span>海风</span></button>
+            <button data-costume="honey" aria-pressed="false" aria-label="蜂蜜小裙" title="蜂蜜小裙"><img src="honey.svg" width="25" height="25" alt=""><span>蜂蜜</span></button>
+            <button data-costume="lilac" aria-pressed="false" aria-label="丁香花裙" title="丁香花裙"><img src="lilac.svg" width="25" height="25" alt=""><span>丁香</span></button>
           </div>
           <h1><img src="title.svg" width="761" height="147" alt="雪美的草莓指针"></h1>
-          <p>32 款动态指针，和雪美一起摘草莓、比爱心。</p>
+          <p>五套衣服，32 款动态指针。</p>
           <div class="hero-actions">
             <a class="button primary" data-zip href="Snowberry-Berry.zip" download>
               <svg><use href="#windows"/></svg>下载 Windows 版
@@ -164,31 +166,47 @@
         <a class="small-link" data-zip href="Snowberry-Berry.zip" download><svg><use href="#download"/></svg>下载<span data-costume-label>草莓装</span></a>
       </div>
       <div class="guide">
-        <div class="mix-link">
-          <div class="mix-art" aria-hidden="true"><img src="media/berry/stills/grabbing.png" alt=""><img src="media/daisy/stills/link.png" alt=""></div>
-          <div><h3>想让雪美一直抱着草莓？</h3><p>为 17 个系统位置单独选服装和动作，保留各自的图标和落点。</p></div>
-          <a data-mix href="mix.html">自选指针方案<svg><use href="#right"/></svg></a>
+        <ol class="steps" aria-label="Windows 指针安装步骤">
+          <li>
+            <div class="how unzip" aria-hidden="true">
+              <svg viewBox="0 0 64 54" stroke="#9a5c25">
+                <path fill="#ffbc51" d="M3 45V9q0-5 5-5h16l8 8h24q5 0 5 5v28q0 5-5 5H8q-5 0-5-5Z"/>
+                <path fill="#ffe48a" d="M3 19h58v26q0 5-5 5H8q-5 0-5-5Z"/>
+                <path d="M28 19h8m-8 5h8m-8 5h8m-4 0v5"/>
+                <rect x="27" y="34" width="10" height="10" rx="3" fill="white"/>
+              </svg>
+              <span>全部提取</span><img src="media/cursor.svg" alt="">
+            </div>
+            <b>1</b><h3>解压 ZIP</h3>
+            <p>右键点下载的 ZIP，选「全部提取」，再点「提取」。</p>
+          </li>
+          <li>
+            <div class="how prompt" aria-hidden="true">
+              <span>Install.cmd</span>
+              <code>按 Y 继续 <kbd>Y</kbd></code>
+            </div>
+            <b>2</b><h3>添加指针</h3>
+            <p>打开解压后的文件夹，双击 <code>Install.cmd</code>，按 Y 确认。</p>
+          </li>
+          <li>
+            <div class="how apply" aria-hidden="true">
+              <span>Snowberry - <span data-scheme>FlurryBerry</span> (Animated)</span>
+              <span>应用</span><img src="media/cursor.svg" alt="">
+            </div>
+            <b>3</b><h3>选中并应用</h3>
+            <p>在「指针」页选 Snowberry - <span data-scheme>FlurryBerry</span> (Animated)，点「应用」。喜欢静态版就选 Still。</p>
+          </li>
+        </ol>
+        <div class="guide-notes">
+          <p>只换一个？按 Win + R，输入 <code>main.cpl</code>。在「指针」页选中用途，点「浏览」选 .ani 或 .cur，应用后保留文件。</p>
+          <p>想换回来？在「指针」页应用原方案。要移除这套衣服，再运行 <code>Uninstall.cmd</code>，按 Y 确认。</p>
+          <p class="guide-tools"><a data-mix href="mix.html">混搭 17 种指针</a><a class="maker" href="Snowberry-Maker.html">用自己的画做指针</a><a class="kit" href="Snowberry-CursorKit.zip" download>下载工具源码</a></p>
         </div>
-        <div class="steps">
-          <div><b>1</b><h3>完整解压</h3><p>在 Windows 10 或 11 上右键点击压缩包，选择“全部解压缩”。</p></div>
-          <div><b>2</b><h3>添加两套方案</h3><p>双击 <code>Install.cmd</code> 并按 Y 确认。脚本只为当前用户注册方案，不会自动切换指针。</p></div>
-          <div><b>3</b><h3>选中并应用</h3><p>在“鼠标属性 → 指针”中选 <span data-scheme>FlurryBerry</span> 的 Animated 动态版或 Still 静态版，点击“应用”。</p></div>
-        </div>
-        <details><summary>两套衣服能同时安装吗？</summary>
-          <p>可以。<a href="Snowberry-Berry.zip" download>草莓装</a>和<a href="Snowberry-Daisy.zip" download>雏菊毛衣</a>各有独立的安装文件夹。分别安装后，在系统方案列表中切换 FlurryBerry 和 FlurryDaisy。</p></details>
-        <details><summary>32 款都能在 Windows 里自动切换吗？</summary>
-          <p>主题对应 Windows 的 17 个系统位置。抓取、放大、复制等另外 15 款用于网页或支持自定义指针的软件，也可以手动分配给系统位置。部分应用会自行绘制指针。</p></details>
-        <details><summary>只想换一款，或者不想运行脚本？</summary>
-          <p>保留解压的文件夹，按 Win + R，输入 <code>main.cpl</code>。在“指针”页选中要改的项目，点击“浏览”，从 animated 选择 .ani 动画，或从 static 选择 .cur 静态文件，最后点击“应用”。</p></details>
-        <details><summary>如何恢复之前的指针？</summary>
-          <p>在“鼠标属性 → 指针”中切换回原方案并应用。使用脚本安装过的用户，再运行对应服装目录中的 <code>Uninstall.cmd</code>，按 Y 移除这套服装的动态与静态方案。</p></details>
-        <details><summary>可以换成自己画的角色吗？</summary>
-          <p>可以。<a class="maker" href="Snowberry-Maker.html">打开小草莓指针工坊</a>，拖入自己画的透明 PNG 或 WebP，选一个图标就能导出。图片只在本机处理。想改代码可以<a class="kit" href="Snowberry-CursorKit.zip" download>下载通用工具源码</a>。它采用 MIT 许可，包含 32 种工具图形，雪美的模型和动画单独提供。</p></details>
       </div>
     </section>
   </main>
   <footer class="wrap"><a href="#top" class="logo" aria-label="返回顶部"><img src="mark.svg" width="30" height="31" alt=""><img src="logo.svg" width="113" height="25" alt="Snowberry"></a>
-    <p>《动物森友会》非官方同人作品，雪美及相关角色权利归原权利人所有。</p>
+    <p>《动物森友会》非官方同人作品，同人美术仅限非商业用途，角色权利归原权利人。</p>
   </footer>
 
   <dialog id="viewer" aria-labelledby="viewer-title">

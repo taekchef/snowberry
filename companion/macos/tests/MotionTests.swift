@@ -1,19 +1,32 @@
 // Cross-platform tests for the exact Swift used in the macOS release.
 import Foundation
+#if os(macOS)
+import CoreGraphics
+import ImageIO
+#endif
 
 @main enum MotionTests {
     static func main() throws {
         let path = URL(fileURLWithPath: CommandLine.arguments[1])
         let data = try Data(contentsOf: path)
         let catalog = try Catalog(data: data)
+        precondition(catalog.outfits.map(\.id) == ["berry", "daisy", "sailor", "honey", "lilac"])
+        precondition(catalog.outfits.map(\.title) == ["草莓装", "雏菊毛衣", "海风水手服", "蜂蜜小裙", "丁香花裙"])
+        testCapes()
+        try testSettings(catalog)
+        #if os(macOS)
+        if CommandLine.arguments.count > 2 {
+            testImageIO(URL(fileURLWithPath: CommandLine.arguments[2]), catalog: catalog)
+        }
+        #endif
         precondition((try? Catalog(data: Data("{}".utf8))) == nil)
-        precondition(catalog.fps == 20 && Clip.allCases.count == 48)
-        precondition(catalog.groups.map(\.title) == ["跟随", "常用", "调整", "拖放", "工具"])
-        precondition(catalog.groups.map { $0.clips.count } == [16, 11, 8, 5, 8])
+        precondition(catalog.fps == 20 && Clip.allCases.count == 64)
+        precondition(catalog.groups.map(\.title) == ["跟随", "表情", "常用", "调整", "拖放", "工具"])
+        precondition(catalog.groups.map { $0.clips.count } == [16, 16, 11, 8, 5, 8])
         let menu = catalog.groups.flatMap(\.clips)
-        precondition(menu.count == 48 && Set(menu) == Set(Clip.allCases))
-        precondition(Set(menu.map { catalog.action($0) }).count == 48)
-        precondition(catalog.menuEdge == 48 && Set(menu.map { catalog.icon($0) }) == Set(0..<48))
+        precondition(menu.count == 64 && Set(menu) == Set(Clip.allCases))
+        precondition(Set(menu.map { catalog.action($0) }).count == 64)
+        precondition(catalog.menuEdge == 48 && Set(menu.map { catalog.icon($0) }) == Set(0..<64))
         precondition(CompanionSize.allCases.map(\.rawValue) == [40, 48, 64, 80, 96])
         precondition(CompanionSize.standard.points == 64 && Spacing.standard.points == 8)
         precondition(Spacing.allCases.map(\.rawValue) == [4, 8, 16])
@@ -23,6 +36,12 @@ import Foundation
             .replacingOccurrences(of: "\"vertical-text\"", with: "\"unknown\"")
         precondition((try? Catalog(data: Data(corrupt.utf8))) == nil)
         var damaged = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        for ids in [[], ["daisy"], ["berry", "berry"], ["berry", "../other"], ["berry", ""]] {
+            var altered = damaged
+            altered["outfits"] = ids.map { ["id": $0, "title": "服装"] }
+            let invalid = try JSONSerialization.data(withJSONObject: altered)
+            precondition((try? Catalog(data: invalid)) == nil)
+        }
         var damagedClips = damaged["clips"] as! [String: [String: Any]]
         damagedClips["tug"]?["icon"] = catalog.icon(.walk)
         damaged["clips"] = damagedClips
@@ -105,6 +124,9 @@ import Foundation
         precondition(at(50.05, 175, held: true).clip == .zoomOut)
         precondition(at(50.09, 175).clip == .joy)
         testDrag(catalog)
+        testShake(catalog)
+        testDrawing(catalog)
+        testIdleVariety(catalog)
         testHeadings(catalog)
         testRestart(catalog)
         testQuietPointer(catalog)
@@ -145,7 +167,272 @@ import Foundation
         precondition(follow.origin(now: 0, point: .zero, size: 96, bounds: .zero) == nil)
         let tiny = CGRect(x: 0, y: 0, width: 96, height: 96)
         precondition(follow.origin(now: 1, point: CGPoint(x: 50, y: 50), size: 96, bounds: tiny) == nil)
-        print("Swift OK · \(Clip.allCases.count) clips, 8 directions, click/drag, gait transitions, \(placements) placements")
+        print("Swift OK · 5 outfits, 8 capes, settings, \(Clip.allCases.count) clips, 8 directions, 4 gestures, 5 idle sequences, click/drag, gait transitions, \(placements) placements")
+    }
+
+    static func testShake(_ catalog: Catalog) {
+        let center = CGPoint(x: 610, y: 350)
+        func wave(_ x: CGFloat = 72, _ y: CGFloat = 0, strokes: Int = 4, steps: Int = 7) -> [CGPoint] {
+            var points: [CGPoint] = []
+            for j in 0..<strokes {
+                for i in 1...steps {
+                    let phase = CGFloat(j % 2 == 0 ? i : steps - i) / CGFloat(steps)
+                    points.append(CGPoint(x: center.x + x * phase, y: center.y + y * phase))
+                }
+            }
+            return points
+        }
+        func replay(_ path: [CGPoint], held: Bool = false, secondary: Bool = false,
+                    enabled: Bool = true, hz: Int = 60) -> [Pose] {
+            var motion = Motion(catalog)
+            var tick = 0
+            func step(_ p: CGPoint, active: Bool) -> Pose {
+                defer { tick += 1 }
+                return motion.sample(now: Double(tick) / Double(hz), point: p,
+                                     held: held && active, secondary: secondary && active, allowGestures: enabled)
+            }
+            for _ in 0...hz { _ = step(center, active: false) }
+            for p in path { precondition(step(p, active: true).clip != .shiver) }
+            return (0..<(3 * hz)).map { _ in step(path.last!, active: false) }
+        }
+        precondition(catalog.duration(.shiver) == 2.4)
+        for hz in [30, 40, 60, 120] {
+            for (dx, dy): (CGFloat, CGFloat) in [(72, 0), (0, -72), (-72, 0), (0, 72), (72, -17)] {
+                let poses = replay(wave(dx, dy, steps: max(3, 7 * hz / 60)), hz: hz)
+                let first = Int(ceil(Double(hz) * 0.09)) - 1
+                for (i, p) in poses.enumerated() {
+                    let elapsed = Double(i - first) / Double(hz)
+                    if elapsed >= 0 && elapsed < 2.4 {
+                        precondition(p.clip == .shiver && p.index == Int(elapsed * 20 + 1e-8))
+                    } else {
+                        precondition(p.clip != .shiver)
+                    }
+                }
+                precondition(poses.last?.clip == .arrow)
+            }
+        }
+        precondition(replay(wave(24))[20].clip == .shiver)
+        precondition(replay(wave(72, 0, strokes: 6))[20].clip == .shiver)
+        // Rounded input eases into each turn. A handful of 0–1 pt samples
+        // there must not discard a real stroke or start the reaction early.
+        for width in [23, 24, 32, 72] {
+            var smooth: [CGPoint] = []
+            for i in 1...80 {
+                let t = CGFloat(i) * .pi / 20
+                let distance = CGFloat(width) * (1 - cos(t)) / 2
+                smooth.append(CGPoint(x: center.x + distance.rounded(),
+                                      y: center.y - (distance * 0.15).rounded()))
+            }
+            let poses = replay(smooth, hz: 120)
+            precondition(poses.contains { $0.clip == .shiver } == (width >= 24))
+        }
+        // Even inside 750 ms, two unrelated flicks separated by a rest
+        // should not combine into a shake.
+        let flick = wave(strokes: 2, steps: 5)
+        let interrupted = flick + Array(repeating: center, count: 16) + flick
+        precondition(!replay(interrupted).contains { $0.clip == .shiver })
+        for path in [wave(6), wave(23), wave(72, 36), wave(strokes: 1), wave(strokes: 2),
+                     wave(strokes: 3), wave(steps: 20), wave(400, steps: 1)] {
+            precondition(!replay(path).contains { $0.clip == .shiver })
+        }
+        for radius: CGFloat in [14, 54] {
+            var circle: [CGPoint] = []
+            for i in 0...32 {
+                let theta = CGFloat(i) * .pi / 8
+                circle.append(CGPoint(x: center.x + radius * cos(theta), y: center.y + radius * sin(theta)))
+            }
+            precondition(!replay(circle).contains { $0.clip == .shiver })
+        }
+        precondition(!replay(wave(), held: true).contains { $0.clip == .shiver })
+        precondition(!replay(wave(), secondary: true).contains { $0.clip == .shiver })
+        precondition(!replay(wave(), enabled: false).contains { $0.clip == .shiver })
+
+        var live = Motion(catalog)
+        var tick = 0
+        func at(_ point: CGPoint, held: Bool = false, allow: Bool = true) -> Clip {
+            defer { tick += 1 }
+            return live.sample(now: Double(tick) / 60, point: point, held: held, allowGestures: allow).clip
+        }
+        func trigger() {
+            _ = at(center)
+            for p in wave() { _ = at(p) }
+            for _ in 1...5 { precondition(at(center) != .shiver) }
+        }
+        trigger()
+        precondition(at(CGPoint(x: 614, y: 350)) == .shiver)
+        precondition(at(CGPoint(x: 625, y: 350)) == .shiver)
+        precondition(at(CGPoint(x: 626, y: 350)) == .walk)
+        live.restart(sensitivity: .standard)
+        trigger()
+        for _ in 1...60 { precondition(at(center) != .shiver) }
+        for _ in 1...160 { _ = at(center) }
+        trigger()
+        precondition(at(center) == .shiver)
+        precondition(at(center, held: true) != .shiver)
+        live = Motion(catalog)
+        trigger()
+        precondition(at(center, allow: false) != .shiver)
+        precondition(at(center) != .shiver)
+        live = Motion(catalog)
+        trigger()
+        precondition(at(center, held: true) != .shiver)
+        for _ in 1...30 { precondition(at(center) != .shiver) }
+    }
+
+    static func testDrawing(_ catalog: Catalog) {
+        // Screen points are deliberately translated off the main display.
+        // Draw a small heart slowly enough to round to several stationary
+        // samples at each cusp. The classifier must wait for the full path.
+        func heart(_ count: Int) -> [CGPoint] {
+            var points: [CGPoint] = []
+            for i in 0...count {
+                let t = 2 * Double.pi * Double(i) / Double(count)
+                let x = 55 * sin(t) * sin(t) * sin(t)
+                let y = 13 * cos(t) - 5 * cos(2*t) - 2 * cos(3*t) - cos(4*t)
+                points.append(CGPoint(x: -728 + x.rounded(), y: -215 + (68.5*y/16).rounded()))
+            }
+            return points
+        }
+        for hz in [30, 40, 60, 90, 120] {
+            let path = heart(Int((2.26 * Double(hz)).rounded()))
+            for reverse in [true, false] {
+                var motion = Motion(catalog)
+                var tick = 0
+                func step(_ point: CGPoint) -> Clip {
+                    defer { tick += 1 }
+                    return motion.sample(now: Double(tick)/Double(hz), point: point, held: false).clip
+                }
+                for p in reverse ? Array(path.reversed()) : path { precondition(!step(p).gesture) }
+                for _ in 0..<(hz / 3) { _ = step(path[0]) }
+                precondition(step(path[0]) == .love)
+                let start = path[0]
+                precondition(step(CGPoint(x: start.x + 11, y: start.y)) == .love)
+                precondition(!step(CGPoint(x: start.x + 12, y: start.y)).gesture)
+            }
+        }
+        let path = heart(64)
+        var live = Motion(catalog)
+        var tick = 0
+        func at(_ p: CGPoint, allow: Bool = true, held: Bool = false) -> Clip {
+            defer { tick += 1 }
+            return live.sample(now: Double(tick)/60, point: p, held: held, allowGestures: allow).clip
+        }
+        func finish() -> Clip {
+            for _ in 0..<12 { _ = at(path[0]) }
+            return at(path[0])
+        }
+        for i in path.indices { _ = at(path[i], allow: i != path.count/2) }
+        precondition(!finish().gesture)
+        _ = at(CGPoint(x: path[0].x + 190, y: path[0].y))
+        for p in path { _ = at(p) }
+        precondition(!finish().gesture)
+        for p in path { _ = at(p) }
+        precondition(finish() == .love)
+        precondition(!at(path[0], held: true).gesture)
+        _ = at(path[0])
+        for p in path { _ = at(p) }
+        precondition(!finish().gesture) // Shared cooldown survives interruption.
+    }
+
+    static func testIdleVariety(_ catalog: Catalog) {
+        var motion = Motion(catalog)
+        var clock = 0, x = 0
+        func step() -> Clip {
+            defer { clock += 1 }
+            return motion.sample(now: Double(clock) / 60, point: CGPoint(x: x, y: 30), held: false).clip
+        }
+        var seen = Set<[Clip]>()
+        for session in 0..<6 {
+            if session > 0 {
+                for _ in 1...40 { x += 3; _ = step() }
+            }
+            var order: [Clip] = []
+            for i in 0...1500 {
+                let pose = step()
+                if pose == .nap { precondition(i >= 18 * 60) }
+                if i >= 21 * 60 { precondition(pose == .nap) }
+                if !pose.moving && pose != order.last { order.append(pose) }
+            }
+            precondition(order.first == .arrow && order.last == .nap)
+            if session == 0 || session == 5 {
+                precondition(order == [.arrow, .curious, .inspect, .sing, .dance, .arrow, .nap])
+            }
+            if session == 1 { precondition(order.contains(.sweep) && order.contains(.water)) }
+            seen.insert(order)
+        }
+        precondition(seen.count == 5)
+    }
+
+    #if os(macOS)
+    // Verify Apple's decoder preserves the PNG palette transparency before
+    // a frame reaches the floating panel. This check needs a real Mac.
+    static func testImageIO(_ url: URL, catalog: Catalog) {
+        let size = catalog.edge
+        let rect = CGRect(x: 0, y: 0, width: size, height: size)
+        let format = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              let sheet = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              sheet.width == size * catalog.columns,
+              let frame = sheet.cropping(to: rect),
+              let context = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8,
+                                      bytesPerRow: 4 * size, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: format) else { fatalError("Invalid PNG atlas") }
+        context.clear(rect)
+        context.draw(frame, in: rect)
+        let pixels = context.data!.assumingMemoryBound(to: UInt8.self)
+        precondition(pixels[3] == 0 && pixels[4 * (size / 2 * size + size / 2) + 3] > 240)
+        print("ImageIO OK · transparent corner, opaque center")
+    }
+    #endif
+
+    static func testSettings(_ catalog: Catalog) throws {
+        precondition(SavedSettings.decode(nil, for: catalog) == nil)
+        precondition(SavedSettings.decode(Data("{}".utf8), for: catalog) == nil)
+        let allowed: Set<String> = ["outfit", "size", "spacing", "sensitivity", "still", "respondToClicks"]
+        for outfit in catalog.outfits {
+            for size in CompanionSize.allCases {
+                for spacing in Spacing.allCases {
+                    for sensitivity in Sensitivity.allCases {
+                        let selected = SavedSettings(outfit: outfit.id, size: size, spacing: spacing,
+                                                     sensitivity: sensitivity, still: size == .tiny,
+                                                     respondToClicks: spacing != .far)
+                        let data = try JSONEncoder().encode(selected)
+                        precondition(SavedSettings.decode(data, for: catalog) == selected)
+                        var values = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+                        precondition(Set(values.keys) == allowed)
+                        for (key, invalid) in ["size": 400, "outfit": "../unknown", "spacing": -4] as [String: Any] {
+                            let original = values[key]
+                            values[key] = invalid
+                            let malformed = try JSONSerialization.data(withJSONObject: values)
+                            precondition(SavedSettings.decode(malformed, for: catalog) == nil)
+                            values[key] = original
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    static func testCapes() {
+        let root = URL(fileURLWithPath: "/雪美 测试.app/Contents/Resources")
+        var paths = Set<String>()
+        for size in CompanionSize.allCases {
+            for still in [true, false] {
+                let choice = StrawberryCape.recommended(size: size, still: still)
+                let points = size.rawValue > 64 ? 48 : 32
+                precondition(choice.points == points && choice.isStill == still)
+                precondition(choice.title == "\(points) pt · " + (still ? "静态" : "动态"))
+                for version in [12, 15, 26, 27] {
+                    let system = version >= 26 ? "macOS-26-and-later" : "macOS-15-and-earlier"
+                    let folder = still ? "Static" : "Animated"
+                    let path = choice.path(majorVersion: version)
+                    paths.insert(path)
+                    let file = root.appendingPathComponent(path)
+                    precondition(file.path == root.path + "/Pointers/\(system)/\(folder)/Strawberry-\(points)pt.cape")
+                }
+            }
+        }
+        precondition(paths.count == 8 && StrawberryCape.allCases.count == 4)
     }
 
     static func testLowerCorners(_ catalog: Catalog) -> Int {
@@ -216,6 +503,9 @@ import Foundation
             if let at = releaseAt, i >= at && i < at + 48 { precondition(pose.clip == .land) }
             if point.y > rect.minY - gap && point.y < rect.maxY + gap {
                 precondition(right ? rect.maxX + gap <= point.x : rect.minX - gap >= point.x)
+                if !right && rect.minY <= point.y && point.y <= rect.maxY {
+                    precondition(rect.minX - point.x >= (size >= 80 ? 34 : 24))
+                }
                 if i <= 120 {
                     crossedUp = true
                     if release && releaseAt == nil {
@@ -241,6 +531,19 @@ import Foundation
         let point = CGPoint(x: -640, y: 400)
         let ordinary = CGPoint(x: -632, y: 320)
         let below = CGPoint(x: -672, y: 318)
+        // At 80 pt the recommended 48 pt arrow can touch an ear. On a
+        // side swap, the extra drop must come in before the actual overlap.
+        for spacing in Spacing.allCases {
+            var path = Placement()
+            for i in 0...60 {
+                let p = CGPoint(x: -130 + min(124, i*3), y: 400)
+                let origin = path.origin(now: Double(i)/60, point: p, size: 80,
+                                         bounds: bounds, spacing: spacing)!
+                let x = origin.x - p.x
+                precondition(p.y - origin.y - 80 >= 22)
+                if (-40 ... -8).contains(x) { precondition(p.y - origin.y - 80 >= 28) }
+            }
+        }
         var follow = Placement()
         func step(_ i: Int, _ clip: Clip) -> CGPoint {
             follow.origin(now: Double(i) / 60, point: point, size: 64,

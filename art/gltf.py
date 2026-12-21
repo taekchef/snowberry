@@ -18,8 +18,9 @@ from mathutils import Matrix, Vector
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from body import FOOT
 from character import Flurry
-from motion import Pose, pose
+from motion import Pose, performance
 from rig import Rig
+from build import OUTFITS
 
 
 def pad(data, char=b'\0'):
@@ -237,8 +238,9 @@ def animation(scene, rig, tracks, states):
     for state in states:
         name,n=state['id'],state['frames']
         samples=[]
-        for i in range(n+1):
-            rig.apply(pose(name,(i if state.get('loop', True) else min(i,n-1))/n))
+        poses=performance(state)
+        for sample in poses+[poses[0] if state.get('loop',True) else poses[-1]]:
+            rig.apply(sample)
             samples.append([trs(base@o.matrix_basis) for o,base in tracks])
         clip={'name':name,'channels':[],'samplers':[],
               'extras':{'label':state['action'],'frames':n,'loop':state.get('loop',True)}}
@@ -268,7 +270,7 @@ def animation(scene, rig, tracks, states):
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--out',type=Path,required=True)
-    parser.add_argument('--costume',choices=['berry','daisy'],default='berry')
+    parser.add_argument('--costume',choices=OUTFITS,default='berry')
     args=parser.parse_args(sys.argv[sys.argv.index('--')+1:])
     bpy.ops.wm.read_factory_settings(use_empty=True)
     model=Flurry(args.costume)

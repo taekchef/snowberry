@@ -7,7 +7,7 @@ from io import BytesIO
 from pathlib import Path
 from PIL import Image
 
-from theme import FPS, catalog, select
+from theme import FPS, OUTFITS, catalog, select
 from compose import compose, shrink, RESAMPLE
 from icons import svg
 
@@ -20,7 +20,10 @@ REPRESENTATIVE = {
     'arrow': .031, 'link': .435, 'text': .22, 'precision': .43, 'move': .205, 'wait': .316,
     'unavailable': .366, 'help': .456, 'ns': .474, 'grabbing': .438, 'zoom-in': .502,
     'zoom-out': .44, 'progress': .11, 'pen': .314, 'alternate': .474,
-    'person': .432, 'copy': .489, 'alias': .48, 'cell': .166, 'col': .18, 'picker': .27
+    'person': .432, 'copy': .489, 'alias': .48, 'cell': .166, 'col': .18, 'picker': .27,
+    'shiver': 11/48, 'sneeze': .625, 'yawn': .51, 'stretch': .45, 'clap': .52, 'laugh': .49,
+    'surprise': .30, 'idea': .62, 'cry': .45, 'pout': .44, 'sigh': .59, 'love': .63,
+    'sparkle': .49, 'sweep': 8/48, 'water': 17/48, 'snack': 15/40
 }
 
 
@@ -121,7 +124,7 @@ def main():
     parser.add_argument('--spin', action='store_true', help='include all three model rotations')
     parser.add_argument('--resume', action='store_true')
     parser.add_argument('--common', action='store_true', help='only shared graphics and catalog')
-    parser.add_argument('--outfit',choices=['berry','daisy'],default='')
+    parser.add_argument('--outfit',choices=OUTFITS,default='')
     args = parser.parse_args()
     dest = args.output
     static_files(dest)

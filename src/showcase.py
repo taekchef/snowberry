@@ -495,7 +495,7 @@ def album(out):
                                 fill=['#ebf0f4','#faf0e5','#ffece6'][i])
             shadow(grid,(x,y-6),274,'spin',angle)
             center(grid,model_image(key,angle,274),(x,y-6))
-    write(grid,(540,1362),'网格仅显示部分边线。完整模型与 48 段动作保留在 Blender 文件中。',24,SOFT,bold=False)
+    write(grid,(540,1362),'网格仅显示部分边线。完整模型与 64 段动作保留在 Blender 文件中。',24,SOFT,bold=False)
     write(grid,(540,1409),NOTICE,20,SOFT,bold=False)
     save(grid,'04-Model')
     # Include a close view of the alternate sweater and flowers.

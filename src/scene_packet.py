@@ -6,6 +6,7 @@ from pathlib import Path
 from struct import unpack_from
 
 import numpy as np
+from theme import OUTFITS
 
 
 def _binary_start(data, magic):
@@ -54,7 +55,7 @@ def decode(packet):
 
 def build(scene, script, outfit):
     data=scene.read_bytes()
-    if data[:4]!=b'glTF' or outfit not in {'berry','daisy'}:
+    if data[:4]!=b'glTF' or outfit not in OUTFITS:
         raise ValueError('Expected a binary character file and valid outfit')
     encoded=base64.b64encode(encode(data)).decode('ascii')
     script.parent.mkdir(parents=True,exist_ok=True)
@@ -65,6 +66,6 @@ if __name__=='__main__':
     ap=argparse.ArgumentParser()
     ap.add_argument('scene',type=Path)
     ap.add_argument('script',type=Path)
-    ap.add_argument('outfit',choices=['berry','daisy'])
+    ap.add_argument('outfit',choices=OUTFITS)
     args=ap.parse_args()
     build(args.scene,args.script,args.outfit)

@@ -6,12 +6,32 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include "catalog.h"
+#include "gestures.h"
 
 typedef uint64_t Millis;
 
 typedef enum { SPEED_NORMAL, SPEED_RELAXED, SPEED_SENSITIVE } Sensitivity;
 typedef enum { HEADING_NONE, HORIZONTAL, DIAGONAL, VERTICAL } Heading;
 enum { NEAR_GAP, STANDARD_GAP, FAR_GAP };
+
+typedef struct {
+    double pos;
+    Millis at;
+} Turn;
+
+typedef struct {
+    Turn turns[5]; /* origin and four alternating extrema, in relative DIPs */
+    unsigned count;
+    double low, high; /* cross-axis excursion */
+} ShakeAxis;
+
+typedef struct {
+    ShakeAxis x, y;
+    double scale;
+    Offset current, stop;
+    bool pending;
+    Millis still, cooldown, last;
+} Shake;
 
 typedef struct {
     Millis now;
@@ -36,6 +56,10 @@ typedef struct {
     Heading heading, pending;
     Clip clip, event, role, held_role;
     Millis since, until;
+    Shake shake;
+    Trace trace;
+    unsigned idle_set;
+    bool idling;
 } Motion;
 
 typedef struct {
@@ -145,15 +169,122 @@ static void buttons(Motion *m, Input i) {
     m->secondary = i.secondary;
 }
 
-static Clip resting(Millis idle, Clip role) {
+static const Clip idle_sets[][5] = {
+    {SNOW_CURIOUS, SNOW_INSPECT, SNOW_SING, SNOW_DANCE, SNOW_ARROW},
+    {SNOW_CURIOUS, SNOW_SWEEP, SNOW_WATER, SNOW_SNACK, SNOW_YAWN},
+    {SNOW_STRETCH, SNOW_CLAP, SNOW_LAUGH, SNOW_LOVE, SNOW_SPARKLE},
+    {SNOW_SURPRISE, SNOW_SHIVER, SNOW_SNEEZE, SNOW_SIGH, SNOW_IDEA}
+};
+enum { IDLE_SETS = sizeof(idle_sets) / sizeof(*idle_sets) };
+
+static Clip resting(Millis idle, Clip role, unsigned set) {
     if (idle < 6000) return role;
+    if (idle >= 19800) return SNOW_NAP;
     idle -= 6000;
-    const Clip sequence[] = {SNOW_CURIOUS, SNOW_INSPECT, SNOW_SING, SNOW_DANCE, SNOW_ARROW};
-    for (unsigned i = 0; i < sizeof(sequence)/sizeof(*sequence); ++i) {
-        if (idle < duration(sequence[i])) return sequence[i];
-        idle -= duration(sequence[i]);
+    for (unsigned i = 0; i < sizeof(*idle_sets)/sizeof(Clip); ++i) {
+        Clip id = idle_sets[set][i];
+        if (idle < duration(id)) return id;
+        idle -= duration(id);
     }
-    return SNOW_NAP;
+    return SNOW_ARROW;
+}
+
+/* Only confirm a reversal after 24 DIPs of actual return travel. Keep the
+ * tip moving until then, so high polling rates and small hesitations do not
+ * count as extra strokes. Five points describe four completed strokes. */
+static bool shake_axis(ShakeAxis *a, double from, double to, double cross_from, double cross_to,
+                       Millis at, Millis now) {
+    if (!a->count || (a->count < 5 && now-a->turns[0].at > 750) ||
+        cross_to-a->low > 32 || a->high-cross_to > 32) {
+        a->count = 1;
+        a->turns[0] = (Turn){from, at};
+        a->low = a->high = cross_from;
+    }
+    if (cross_to < a->low) a->low = cross_to;
+    if (cross_to > a->high) a->high = cross_to;
+    if (a->high-a->low > 32) {
+        a->count = 0;
+        return false;
+    }
+    Turn *tip = &a->turns[a->count-1];
+    double delta = to-tip->pos;
+    if (a->count == 1) {
+        if (fabs(delta) < 24-1e-7) {
+            if (fabs(delta) <= 4) tip->at = now;
+            return false;
+        }
+        a->turns[a->count++] = (Turn){to, now};
+    } else {
+        double ahead = tip->pos > tip[-1].pos ? delta : -delta;
+        if (ahead > 0) {
+            *tip = (Turn){to, now};
+        } else if (ahead <= -24+1e-7) {
+            if (a->count == 5) {
+                for (unsigned n = 0; n < 4; ++n) a->turns[n] = a->turns[n+1];
+                --a->count;
+            }
+            a->turns[a->count++] = (Turn){to, now};
+        }
+    }
+    if (a->count < 5 || now-a->turns[0].at > 750) return false;
+    /* A tight circle could fit the absolute limit. Require one dominant
+     * axis even for a small gesture to distinguish it from circling. */
+    double low = a->turns[0].pos, high = low;
+    for (unsigned n=1; n<5; ++n) {
+        if (a->turns[n].pos < low) low = a->turns[n].pos;
+        if (a->turns[n].pos > high) high = a->turns[n].pos;
+    }
+    return a->high-a->low <= .65*(high-low);
+}
+
+static void clear_gestures(Motion *m) {
+    m->shake = (Shake){.cooldown=m->shake.cooldown};
+    clear_trace(&m->trace);
+}
+
+/* Observe without delaying the normal gait. Consume only once, after
+ * settling within four DIPs for 90 ms. A button or warp cancels the trace. */
+static bool shake_end(Motion *m, double dx, double dy, Millis now) {
+    Shake *s = &m->shake;
+    Offset from = s->current;
+    s->current = (Offset){from.x+dx, from.y+dy};
+    if (s->pending && hypot(s->current.x-s->stop.x, s->current.y-s->stop.y) <= 4)
+        return now-s->still >= 90;
+    if (!dx && !dy) {
+        if (now-s->last >= TRACE_PAUSE)
+            *s = (Shake){.scale=s->scale, .cooldown=s->cooldown};
+        return false;
+    }
+    s->last = now;
+    bool x = shake_axis(&s->x, from.x, s->current.x, from.y, s->current.y, m->at, now);
+    bool y = shake_axis(&s->y, from.y, s->current.y, from.x, s->current.x, m->at, now);
+    s->pending = x || y;
+    if (s->pending) {
+        s->stop = s->current;
+        s->still = now;
+    }
+    return false;
+}
+
+static Clip gesture_step(Motion *m, Input i, double dx, double dy, double distance) {
+    if (i.primary || i.secondary || m->primary || m->secondary || m->ignore_buttons ||
+        m->dragging || i.now < m->shake.cooldown || i.now-m->at > 250 ||
+        (m->shake.scale && m->shake.scale != i.scale)) {
+        clear_gestures(m);
+        return SNOW_COUNT;
+    }
+    if (distance > 160) {
+        clear_gestures(m);
+        discard_trace(&m->trace, i.now);
+        return SNOW_COUNT;
+    }
+    m->shake.scale = i.scale;
+    Clip shape = shake_end(m, dx, dy, i.now) ? SNOW_SHIVER : trace_step(&m->trace, dx, dy, i.now);
+    if (shape != SNOW_COUNT) {
+        clear_gestures(m);
+        m->shake.cooldown = i.now+4000;
+    }
+    return shape;
 }
 
 /* Half-width of an octant is 22.5 degrees. Keep the previous octant for
@@ -227,7 +358,8 @@ static Clip choose(const Motion *m, Input i) {
         }
         /* A normal tap should go straight into the heart jump, without
          * flashing one frame of the long-press pose in between. */
-        return i.now - m->pressed < 120 ? m->clip : SNOW_GRAB;
+        return i.now - m->pressed < 120
+            ? (gesture_clip(m->clip) ? i.role : m->clip) : SNOW_GRAB;
     }
     if (m->secondary) return SNOW_CONTEXT;
     if (i.now < m->until) return m->event;
@@ -236,14 +368,17 @@ static Clip choose(const Motion *m, Input i) {
         if (m->heading == DIAGONAL) return m->down ? SNOW_GLIDE : SNOW_CLIMB;
         return m->running ? SNOW_RUN : SNOW_WALK;
     }
-    return resting(i.now - m->active, i.role);
+    return resting(i.now - m->active, i.role, m->idle_set);
 }
 
 static void step(Motion *m, Input i) {
     if (!m->ready || i.now - m->at > 500) {
+        unsigned next = (m->idle_set + m->idling) % IDLE_SETS;
+        Millis cooldown = i.now >= m->at ? m->shake.cooldown : 0;
         *m = (Motion){.ready = true, .ignore_buttons = i.primary || i.secondary,
                       .x = i.x, .y = i.y, .clip = i.role, .role = i.role, .at = i.now,
                       .anchor_x = i.x, .anchor_y = i.y,
+                      .idle_set = next, .shake.cooldown = cooldown,
                       .active = i.now, .since = i.now, .moved = i.now};
     }
     if (m->role != i.role) {
@@ -254,6 +389,7 @@ static void step(Motion *m, Input i) {
     }
     double dx = (i.x - (double)m->x) / i.scale, dy = (i.y - (double)m->y) / i.scale;
     double distance = hypot(dx, dy);
+    Clip gesture = gesture_step(m, i, dx, dy, distance);
     double elapsed = (double)(i.now - m->at), ms = fmax(1., elapsed);
     double decay = exp(-ms / 42.);
     if (distance > 0) {
@@ -273,7 +409,9 @@ static void step(Motion *m, Input i) {
     double instant = fmin(3600., distance * 1000. / ms);
     m->speed += (instant - m->speed) * (1. - decay);
     direction(m, i.now, dx, dy, decay, instant);
-    bool stopped = i.now - m->moved >= 86 || i.now - m->active >= 200;
+    bool drawing = m->shake.pending || m->trace.pending;
+    bool stopped = gesture != SNOW_COUNT || (!drawing &&
+                             (i.now - m->moved >= 86 || i.now - m->active >= 200));
     /* Keep the gait through the last few still samples. Otherwise a fast
      * stop inserts a single frame of walking right before the brake. */
     if (stopped) {
@@ -293,14 +431,21 @@ static void step(Motion *m, Input i) {
     }
 
     buttons(m, i);
-    if (m->walking && distance > 0 && i.now < m->until) {
+    if (gesture != SNOW_COUNT) {
+        play_once(m, gesture, i.now);
+        m->last_run = 0;
+        m->fast_distance = 0;
+    }
+    if (distance > 0 && i.now < m->until) {
         double moved = hypot((double)i.x-m->event_x, (double)i.y-m->event_y)/i.scale;
         bool settling = m->event == SNOW_BRAKE || m->event == SNOW_LAND;
-        if (moved >= 32 || (moved >= 9 && i.now - m->since >= 90) ||
-            (settling && moved >= 3)) m->until = 0;
+        if (gesture_clip(m->event)) {
+            if (moved >= 12) m->until = 0;
+        } else if (m->walking && (moved >= 32 || (moved >= 9 && i.now - m->since >= 90) ||
+                   (settling && moved >= 3))) m->until = 0;
     }
     if (stopped && m->fast_distance > 38 && i.now - m->last_run < 175 &&
-        !m->primary && !m->secondary && i.now >= m->until) {
+        !m->primary && !m->secondary && !drawing && i.now >= m->until) {
         play_once(m, m->heading == VERTICAL ? SNOW_LAND : SNOW_BRAKE, i.now);
         m->fast_distance = 0;
     }
@@ -308,6 +453,9 @@ static void step(Motion *m, Input i) {
         m->heading = m->pending = HEADING_NONE;
         m->vx = m->vy = m->turn = 0.;
     }
+    bool idle = i.now - m->active >= 6000;
+    if (m->idling && !idle) m->idle_set = (m->idle_set+1) % IDLE_SETS;
+    m->idling = idle;
     Clip next = choose(m, i);
     if (next != m->clip) {
         /* All directional gaits share a footfall phase.

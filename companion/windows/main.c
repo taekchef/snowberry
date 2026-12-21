@@ -10,16 +10,19 @@
 #include "sprite.h"
 
 #define LENGTH(a) (sizeof(a) / sizeof(*(a)))
+#include "pointer.h"
+#include "preferences.h"
 static const wchar_t host_class[] = L"Snowberry.Companion.Tray.1";
 static const wchar_t view_class[] = L"Snowberry.Companion.Sprite.1";
-static const wchar_t title[] = L"Snowberry 雪美跟随";
+static const wchar_t title[] = L"Snowberry 雪美";
 static const unsigned sizes[] = {40, 48, 64, 80, 96};
 static const Sensitivity speeds[] = {SPEED_RELAXED, SPEED_NORMAL, SPEED_SENSITIVE};
 enum {
     MSG_ICON = WM_APP + 1, MSG_MENU,
     TIMER = 1, CMD_PAUSE, CMD_EXIT, CMD_FULLSCREEN,
     CMD_ANIMATE_IDLE, CMD_STILL_IDLE, CMD_HIDE_IDLE,
-    CMD_BERRY, CMD_DAISY, CMD_SIZE = 20, CMD_GAP = 30, CMD_SPEED = 40, CMD_PREVIEW = 100
+    CMD_POINTER, CMD_REMEMBER, CMD_OUTFIT = 10, CMD_SIZE = 20, CMD_GAP = 30, CMD_SPEED = 40,
+    CMD_PREVIEW = 100
 };
 
 static struct {
@@ -27,6 +30,8 @@ static struct {
     HWND host, view;
     UINT taskbar_created, period;
     bool tray_v4, in_menu, paused, fullscreen;
+    bool pairing, has_pointers, want_pointers, remember;
+    CursorSession pointers;
     int preview;
     unsigned outfit, size, gap, speed, idle_mode;
     HMONITOR monitor;
@@ -48,20 +53,64 @@ static struct {
     POINT pos;
 } app;
 
-typedef struct { LPCWSTR resource; Clip id; } CursorType;
-static const CursorType types[] = {
-    {IDC_ARROW, SNOW_ARROW}, {IDC_HAND, SNOW_LINK}, {IDC_IBEAM, SNOW_TEXT},
-    {IDC_CROSS, SNOW_PRECISION}, {IDC_SIZEALL, SNOW_MOVE}, {IDC_WAIT, SNOW_WAIT},
-    {IDC_NO, SNOW_UNAVAILABLE}, {IDC_HELP, SNOW_HELP}, {IDC_SIZEWE, SNOW_EW},
-    {IDC_SIZENS, SNOW_NS}, {IDC_SIZENWSE, SNOW_NWSE}, {IDC_SIZENESW, SNOW_NESW},
-    {IDC_APPSTARTING, SNOW_PROGRESS}, {MAKEINTRESOURCEW(32631), SNOW_PEN},
-    {IDC_UPARROW, SNOW_ALTERNATE}, {IDC_PIN, SNOW_LOCATION}, {IDC_PERSON, SNOW_PERSON}
-};
 static HCURSOR handles[LENGTH(types)];
 
 static void cursors(void) {
+    app.cursor = NULL;
     for (unsigned i = 0; i < LENGTH(types); ++i)
-        handles[i] = LoadCursorW(NULL, types[i].resource);
+        handles[i] = stock(types[i].resource);
+}
+
+static void notice(const wchar_t *message) {
+    NOTIFYICONDATAW data = {
+        .cbSize = sizeof(NOTIFYICONDATAW), .hWnd = app.host, .uID = 1,
+        .uFlags = NIF_INFO, .dwInfoFlags = NIIF_WARNING | NIIF_RESPECT_QUIET_TIME
+    };
+    lstrcpynW(data.szInfoTitle, title, LENGTH(data.szInfoTitle));
+    lstrcpynW(data.szInfo, message, LENGTH(data.szInfo));
+    Shell_NotifyIconW(NIM_MODIFY, &data);
+}
+
+static bool toggle_pointers(void) {
+    if (!app.has_pointers || app.pairing) return false;
+    app.pairing = true;
+    bool ok = app.pointers.active ? restore_pointers(&app.pointers, &native_cursors)
+                                  : pair_pointers(&app.pointers, &native_cursors, app.instance);
+    app.pairing = false;
+    cursors();
+    if (!ok)
+        notice(app.pointers.active
+            ? L"请在“鼠标属性 → 指针”中重新应用原方案。"
+            : L"草莓指针未启用，雪美会继续跟随。可在托盘菜单中重试。");
+    return ok;
+}
+
+static Preferences current_settings(void) {
+    return (Preferences){
+        (BYTE)app.outfit, (BYTE)app.size, (BYTE)app.gap, (BYTE)app.speed,
+        (BYTE)(app.idle_mode-CMD_ANIMATE_IDLE), app.fullscreen, app.want_pointers
+    };
+}
+
+static void initial_settings(bool use_saved) {
+    Preferences p = {.size=2, .gap=STANDARD_GAP, .speed=1, .fullscreen=1, .strawberry=1};
+    app.remember = use_saved && preferences(PREF_LOAD, &p);
+    app.outfit = p.outfit;
+    app.size = p.size;
+    app.gap = p.gap;
+    app.speed = p.speed;
+    app.idle_mode = CMD_ANIMATE_IDLE + p.idle;
+    app.fullscreen = p.fullscreen != 0;
+    app.want_pointers = p.strawberry != 0;
+}
+
+static void save_settings(PreferenceAction action) {
+    Preferences p = current_settings();
+    if (preferences(action, &p))
+        app.remember = action != PREF_FORGET;
+    else
+        notice(action == PREF_FORGET ? L"无法移除 Snowberry.prefs。请检查文件夹权限。"
+               : L"这次设置没有保存。请将程序解压到可写入的本地文件夹。");
 }
 
 static Clip role_of(HCURSOR cursor) {
@@ -166,6 +215,7 @@ static bool sample(Input *i) {
 }
 
 static void hide(void) {
+    clear_gestures(&app.motion);
     if (app.visible) ShowWindow(app.view, SW_HIDE);
     app.visible = false;
     app.follow.ready = false;
@@ -238,7 +288,7 @@ static void tick(void) {
     }
     if (!present(input, app.screen.rcWork)) {
         period(0);
-        MessageBoxW(app.host, L"暂时无法显示雪美，请重新启动跟随程序。", title, MB_ICONERROR);
+        MessageBoxW(app.host, L"暂时无法显示雪美，请重新打开程序。", title, MB_ICONERROR);
         PostMessageW(app.host, WM_CLOSE, 0, 0);
         return;
     }
@@ -256,10 +306,10 @@ static bool tray(DWORD action) {
         .uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP | NIF_SHOWTIP,
         .uCallbackMessage = MSG_ICON
     };
-    data.hIcon = LoadImageW(app.instance, MAKEINTRESOURCEW(app.outfit ? 102 : 101), IMAGE_ICON,
+    data.hIcon = LoadImageW(app.instance, MAKEINTRESOURCEW(ICON_ID(app.outfit)), IMAGE_ICON,
                            GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED);
-    lstrcpyW(data.szTip, app.paused ? L"雪美 · 已暂停，单击打开菜单" :
-             app.outfit ? L"雪美 · 雏菊毛衣，单击打开菜单" : L"雪美 · 草莓装，单击打开菜单");
+    swprintf(data.szTip, LENGTH(data.szTip), L"雪美 · %ls，单击打开菜单",
+             app.paused ? L"已暂停" : outfit_names[app.outfit]);
     if (!Shell_NotifyIconW(action, &data)) return false;
     if (action == NIM_ADD) {
         data.uVersion = NOTIFYICON_VERSION_4;
@@ -269,18 +319,23 @@ static bool tray(DWORD action) {
 }
 
 static void command(unsigned id) {
+    Preferences before = current_settings();
     switch (id) {
     case CMD_EXIT: PostMessageW(app.host, WM_CLOSE, 0, 0); return;
     case CMD_PAUSE: app.paused = !app.paused; break;
-    case CMD_BERRY: case CMD_DAISY:
-        app.outfit = id - CMD_BERRY;
-        app.warm = 0;
+    case CMD_POINTER:
+        if (toggle_pointers()) app.want_pointers = app.pointers.active;
         break;
+    case CMD_REMEMBER: save_settings(app.remember ? PREF_FORGET : PREF_CREATE); break;
     case CMD_FULLSCREEN: app.fullscreen = !app.fullscreen; app.checked = 0; break;
     case CMD_ANIMATE_IDLE: case CMD_STILL_IDLE: case CMD_HIDE_IDLE:
         app.idle_mode = id;
         break;
     default:
+        if (id >= CMD_OUTFIT && id < CMD_OUTFIT + OUTFIT_COUNT) {
+            app.outfit = id - CMD_OUTFIT;
+            app.warm = 0;
+        }
         if (id >= CMD_SIZE && id < CMD_SIZE + LENGTH(sizes)) app.size = id - CMD_SIZE;
         if (id >= CMD_GAP && id < CMD_GAP + 3) app.gap = id - CMD_GAP;
         if (id >= CMD_SPEED && id < CMD_SPEED + LENGTH(speeds)) app.speed = id - CMD_SPEED;
@@ -288,6 +343,8 @@ static void command(unsigned id) {
             app.preview = (int)(id - CMD_PREVIEW);
         break;
     }
+    Preferences after = current_settings();
+    if (app.remember && memcmp(&before, &after, sizeof(before))) save_settings(PREF_UPDATE);
     tray(NIM_MODIFY);
     app.motion.ready = false;
     if (!app.paused) tick();
@@ -295,19 +352,6 @@ static void command(unsigned id) {
         hide();
         period(0);
     }
-}
-
-static HMENU gallery(void) {
-    HMENU menu = CreatePopupMenu();
-    for (unsigned i = 0; i < LENGTH(groups); ++i) {
-        HMENU items = CreatePopupMenu();
-        for (unsigned j = 0; j < SNOW_COUNT; ++j) {
-            if (clips[j].group == i)
-                AppendMenuW(items, MF_STRING, CMD_PREVIEW+j, clips[j].name);
-        }
-        AppendMenuW(menu, MF_POPUP, (UINT_PTR)items, groups[i]);
-    }
-    return menu;
 }
 
 static void choice(HMENU parent, const wchar_t *name, unsigned first, unsigned index,
@@ -319,34 +363,104 @@ static void choice(HMENU parent, const wchar_t *name, unsigned first, unsigned i
     AppendMenuW(parent, MF_POPUP, (UINT_PTR)items, name);
 }
 
-static void menu(void) {
-    if (app.in_menu) return;
-    app.in_menu = true;
-    period(0);
-    hide();
+/* Opening the tray menu reads only small icons, keeping the animation cache
+ * available for playback. Bitmaps live until TrackPopupMenu returns. */
+enum { MENU_IMAGES = OUTFIT_COUNT + SNOW_COUNT };
+
+static HBITMAP thumbnail(unsigned resource, int edge) {
+    HICON icon = LoadImageW(app.instance, MAKEINTRESOURCEW(resource),
+                           IMAGE_ICON, edge, edge, 0);
+    if (!icon) return NULL;
+    HDC dc = CreateCompatibleDC(NULL);
+    BITMAPINFO bi = {0};
+    bi.bmiHeader = (BITMAPINFOHEADER){
+        .biSize=sizeof(BITMAPINFOHEADER), .biWidth=edge, .biHeight=-edge,
+        .biPlanes=1, .biBitCount=32, .biCompression=BI_RGB
+    };
+    BYTE *pixels = NULL;
+    HBITMAP image = dc ? CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&pixels, NULL, 0) : NULL;
+    HGDIOBJ old = image ? SelectObject(dc, image) : NULL;
+    bool ok = false;
+    if (old && pixels) {
+        memset(pixels, 0, 4 * edge * edge);
+        ok = DrawIconEx(dc, 0, 0, icon, edge, edge, 0, NULL, DI_NORMAL) != FALSE;
+    }
+    if (old) SelectObject(dc, old);
+    if (dc) DeleteDC(dc);
+    DestroyIcon(icon);
+    if (!ok && image) DeleteObject(image);
+    return ok ? image : NULL;
+}
+
+static HBITMAP illustrate(HMENU parent, UINT command, unsigned resource, int size) {
+    HBITMAP image = thumbnail(resource, MulDiv(size, app.dpi ? (int)app.dpi : 96, 96));
+    if (image) {
+        MENUITEMINFOW item = {
+            .cbSize = sizeof(MENUITEMINFOW), .fMask = MIIM_BITMAP, .hbmpItem = image
+        };
+        SetMenuItemInfoW(parent, command, FALSE, &item);
+    }
+    return image;
+}
+
+static HMENU gallery(HBITMAP images[SNOW_COUNT]) {
+    HMENU menu = CreatePopupMenu();
+    for (unsigned i = 0; i < LENGTH(groups); ++i) {
+        HMENU items = CreatePopupMenu();
+        for (unsigned j = 0; j < SNOW_COUNT; ++j) {
+            if (clips[j].group != i) continue;
+            AppendMenuW(items, MF_STRING, CMD_PREVIEW+j, clips[j].name);
+            if (i == EXPRESSION_GROUP)
+                images[j] = illustrate(items, CMD_PREVIEW+j, EXPRESSION_ID(app.outfit, j), 24);
+        }
+        AppendMenuW(menu, MF_POPUP, (UINT_PTR)items, groups[i]);
+    }
+    return menu;
+}
+
+static HMENU settings_menu(HBITMAP looks[MENU_IMAGES]) {
     HMENU choices = CreatePopupMenu();
+    HMENU outfits = CreatePopupMenu();
+    for (unsigned i = 0; i < OUTFIT_COUNT; ++i) {
+        AppendMenuW(outfits, MF_STRING, CMD_OUTFIT+i, outfit_names[i]);
+        looks[i] = illustrate(outfits, CMD_OUTFIT+i, PREVIEW_ID(i), 28);
+    }
+    CheckMenuRadioItem(outfits, CMD_OUTFIT, CMD_OUTFIT+OUTFIT_COUNT-1,
+                       CMD_OUTFIT+app.outfit, MF_BYCOMMAND);
+    AppendMenuW(choices, MF_POPUP, (UINT_PTR)outfits, L"换装");
+    if (app.has_pointers)
+        AppendMenuW(choices, app.pointers.active ? MF_CHECKED : 0, CMD_POINTER, L"草莓指针");
     AppendMenuW(choices, MF_STRING, CMD_PAUSE, app.paused ? L"继续跟随" : L"暂停跟随");
     AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(choices, MF_STRING, CMD_BERRY, L"草莓装");
-    AppendMenuW(choices, MF_STRING, CMD_DAISY, L"雏菊毛衣");
-    CheckMenuRadioItem(choices, CMD_BERRY, CMD_DAISY, CMD_BERRY+app.outfit, MF_BYCOMMAND);
     const wchar_t *labels[] = {L"迷你 · 40", L"小 · 48", L"标准 · 64", L"大 · 80", L"特大 · 96"};
     const wchar_t *gaps[] = {L"近 · 4", L"标准 · 8", L"远 · 16"};
     const wchar_t *levels[] = {L"舒缓", L"标准", L"灵敏"};
     choice(choices, L"雪美大小", CMD_SIZE, app.size, labels, LENGTH(labels));
     choice(choices, L"指针间距", CMD_GAP, app.gap, gaps, LENGTH(gaps));
     choice(choices, L"快跑灵敏度", CMD_SPEED, app.speed, levels, LENGTH(levels));
-    AppendMenuW(choices, MF_POPUP | (app.paused ? MF_GRAYED : 0), (UINT_PTR)gallery(), L"动作相册");
+    HMENU album = gallery(looks + OUTFIT_COUNT);
+    AppendMenuW(choices, MF_POPUP | (app.paused ? MF_GRAYED : 0), (UINT_PTR)album, L"动作相册");
     AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
-    AppendMenuW(choices, app.fullscreen ? MF_CHECKED : 0, CMD_FULLSCREEN, L"全屏时隐藏");
+    AppendMenuW(choices, app.fullscreen ? MF_CHECKED : 0, CMD_FULLSCREEN, L"全屏时隐藏雪美");
     HMENU rest = CreatePopupMenu();
     AppendMenuW(rest, MF_STRING, CMD_ANIMATE_IDLE, L"保留动画");
     AppendMenuW(rest, MF_STRING, CMD_STILL_IDLE, L"打盹后静止");
     AppendMenuW(rest, MF_STRING, CMD_HIDE_IDLE, L"打盹后隐藏");
     CheckMenuRadioItem(rest, CMD_ANIMATE_IDLE, CMD_HIDE_IDLE, app.idle_mode, MF_BYCOMMAND);
     AppendMenuW(choices, MF_POPUP, (UINT_PTR)rest, L"休息方式");
+    AppendMenuW(choices, app.remember ? MF_CHECKED : 0, CMD_REMEMBER, L"记住设置");
     AppendMenuW(choices, MF_SEPARATOR, 0, NULL);
     AppendMenuW(choices, MF_STRING, CMD_EXIT, L"退出雪美");
+    return choices;
+}
+
+static void menu(void) {
+    if (app.in_menu || app.pairing) return;
+    app.in_menu = true;
+    period(0);
+    hide();
+    HBITMAP looks[MENU_IMAGES] = {0};
+    HMENU choices = settings_menu(looks);
     POINT p = {0};
     GetCursorPos(&p);
     SetForegroundWindow(app.host);
@@ -355,6 +469,8 @@ static void menu(void) {
                   p.x, p.y, 0, app.host, NULL);
     PostMessageW(app.host, WM_NULL, 0, 0);
     DestroyMenu(choices);
+    for (unsigned i = 0; i < MENU_IMAGES; ++i)
+        if (looks[i]) DeleteObject(looks[i]);
     app.in_menu = false;
     command(selection);
 }
@@ -378,13 +494,29 @@ static LRESULT CALLBACK host(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         return 0;
     }
     case MSG_MENU: menu(); return 0;
+    case WM_POWERBROADCAST:
+        if (wp == PBT_APMSUSPEND) {
+            hide();
+            app.motion.ready = false;
+        }
+        return TRUE;
     case WM_DISPLAYCHANGE: case WM_SETTINGCHANGE: case WM_DPICHANGED:
+        clear_gestures(&app.motion);
         app.monitor = NULL;
         if (msg != WM_DPICHANGED) app.motion.ready = false;
+        if (msg == WM_SETTINGCHANGE && wp == SPI_SETCURSORS && !app.pairing &&
+            app.pointers.active && scheme_changed(&app.pointers, &native_cursors))
+            toggle_pointers();
         cursors();
         return 0;
+    case WM_ENDSESSION:
+        clear_gestures(&app.motion);
+        if (wp && app.pointers.active) toggle_pointers();
+        return 0;
     case WM_DESTROY:
+        clear_gestures(&app.motion);
         period(0);
+        if (app.pointers.active) toggle_pointers();
         tray(NIM_DELETE);
         if (app.view) DestroyWindow(app.view);
         PostQuitMessage(0);
@@ -393,14 +525,11 @@ static LRESULT CALLBACK host(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     return DefWindowProcW(hwnd, msg, wp, lp);
 }
 
-static bool open_windows(HINSTANCE instance) {
+static bool open_windows(HINSTANCE instance, bool use_saved) {
     app.instance = instance;
-    app.size = 2;
-    app.gap = STANDARD_GAP;
-    app.speed = 1;
-    app.idle_mode = CMD_ANIMATE_IDLE;
+    app.has_pointers = pointers_embedded(instance);
+    initial_settings(use_saved);
     app.preview = -1;
-    app.fullscreen = true;
     app.taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
     WNDCLASSW wc = {.hInstance = instance, .lpfnWndProc = host, .lpszClassName = host_class};
     if (!RegisterClassW(&wc)) return false;
@@ -420,7 +549,11 @@ static bool open_windows(HINSTANCE instance) {
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR line, int show) {
     (void)previous; (void)line; (void)show;
     HANDLE single = CreateMutexW(NULL, FALSE, L"Local\\Snowberry.Companion.1");
-    if (single && GetLastError() == ERROR_ALREADY_EXISTS) {
+    if (!single) {
+        MessageBoxW(NULL, L"无法检查雪美是否已经打开，请稍后再试。", title, MB_ICONERROR);
+        return 1;
+    }
+    if (GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND existing = FindWindowW(host_class, NULL);
         if (existing) PostMessageW(existing, MSG_MENU, 0, 0);
         CloseHandle(single);
@@ -428,7 +561,8 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR line, int show
     }
     int code = 1;
     HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED);
-    if (SUCCEEDED(com) && open_windows(instance) && tray(NIM_ADD)) {
+    if (SUCCEEDED(com) && open_windows(instance, true) && tray(NIM_ADD)) {
+        if (app.has_pointers && app.want_pointers) toggle_pointers();
         tick();
         MSG msg;
         int status;
@@ -441,6 +575,11 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE previous, PWSTR line, int show
         MessageBoxW(NULL, L"无法启动雪美，请确认系统托盘可用。", title, MB_ICONERROR);
     }
     if (app.host && IsWindow(app.host)) DestroyWindow(app.host);
+    if (app.pointers.active && !restore_pointers(&app.pointers, &native_cursors)) {
+        MessageBoxW(NULL, L"指针未能自动恢复。按 Win + R，输入 main.cpl 并回车，"
+                          L"在“指针”中选回原方案，点“应用”。", title, MB_ICONWARNING);
+        for (unsigned i = 0; i < LENGTH(types); ++i) forget_cursor(&app.pointers.item[i]);
+    }
     painter_clear(&app.painter);
     if (SUCCEEDED(com)) CoUninitialize();
     if (single) CloseHandle(single);

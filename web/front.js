@@ -31,7 +31,7 @@
   };
   const load=(outfit,clip)=>{
     const key=outfit+'/'+clip.id;
-    if (!['berry','daisy'].includes(outfit)||!(app.states.includes(clip)||app.reactions?.includes(clip))) {
+    if (!app.outfits.includes(outfit)||!(app.states.includes(clip)||app.reactions?.includes(clip))) {
       return Promise.reject(new Error('Invalid pose'));
     }
     if (decoded.has(key)) return Promise.resolve(decoded.get(key));

@@ -51,6 +51,9 @@ class Pose:
     startled: bool = False
     pout: bool = False
     frown: bool = False
+    chatter: int = 0
+    scowl: bool = False
+    twinkle: bool = False
     gasp: bool = False
     blush: bool = False
     happy: float = 0.
@@ -414,3 +417,27 @@ def pose(name, t):
     if name in ('wait', 'help'):
         p.lean -= .067*p.tilt
     return p
+
+
+def performance(state):
+    """Pad each prop's entrance and exit with a hidden pose at the same pivot.
+
+    The still frames mask tiny props, but workshop playback also samples
+    between frames. Without these holds a disappearing prop would spend
+    its last fractional frame racing through the head back to storage.
+    """
+    count = state['frames']
+    samples = [pose(state['id'], i/count) for i in range(count)]
+    loop = state.get('loop', True)
+    visible = [set(sample.props) for sample in samples]
+    for i, sample in enumerate(samples):
+        # Carry an exit pose through the next hidden frame. When the gap is
+        # a single frame, the previous pose wins, matching glTF STEP scale.
+        for n in (i-1, i+1):
+            if not loop and not 0<=n<count:
+                continue
+            n %= count
+            for key in sorted(visible[n]-visible[i]):
+                xyz, angles, _ = samples[n].props[key]
+                sample.props.setdefault(key, (xyz, angles, .00001))
+    return samples

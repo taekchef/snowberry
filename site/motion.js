@@ -8,7 +8,18 @@
  */
 
 const sheets = new Map();
-const idle = ['arrow', 'curious', 'arrow', 'inspect', 'arrow', 'sing', 'dance', 'arrow', 'nap'];
+// End times in milliseconds from the stop. The first six seconds are
+// quiet. Each subsequent action gets one uncut 20 fps cycle.
+const rests = [
+  [['curious',8400],['inspect',11200],['sing',14400],['dance',16800]],
+  [['curious',8400],['sweep',10800],['water',13200],['snack',15200],['yawn',17600]],
+  [['stretch',8400],['clap',10400],['laugh',12400],['love',14400],['sparkle',16400]],
+  [['surprise',7600],['shiver',10000],['sneeze',12000],['sigh',14000],['idea',16000]],
+];
+const heroRests = [
+  ['arrow', 'curious', 'arrow', 'inspect', 'arrow', 'sing', 'dance', 'arrow', 'nap'],
+  ...rests.slice(1).map(story=>['arrow','arrow',...story.map(([id])=>id),'arrow','nap']),
+];
 const locomotion = new Set(['walk','run','rise','dive','climb','glide']);
 const mirrored = new Set(['walk','run','brake','climb','glide','tug']);
 const stride = id => locomotion.has(id);
@@ -25,11 +36,11 @@ function tapAt(last, x, y, touch, count = 1) {
 }
 
 // The enlarged idle loop alone costs nearly 50 MiB decoded. In the shared
-// 24 MP cache give recent <=128 px clips first claim on 6 MP, enough for
-// the eight-way warmup plus a few context gestures. A big mirror upgrade
+// 24 MP cache give recent <=128 px clips first claim on 7 MP, enough for
+// the eight-way warmup plus four gestures (6.625 MP). A big mirror upgrade
 // must not displace the very next step, landing or reversal at the pointer.
 function trimSheets() {
-  let pixels = 24 * 1024 * 1024, small = 6 * 1024 * 1024, slots = 24;
+  let pixels = 24 * 1024 * 1024, small = 7 * 1024 * 1024, slots = 24;
   const regular = [];
   for (const [key, item] of [...sheets].reverse()) {
     if (!item.pixels) continue;
@@ -372,8 +383,157 @@ function travelBand(x,y,previous) {
   return angle <= low ? 'across' : angle >= high ? 'vertical' : 'diagonal';
 }
 
+// Compare one deliberate outline after the pointer settles. Distances are
+// measured in the drawing's own bounding box, with positive y downwards.
+function drawnPose(trail) {
+  if (trail.length<10 || trail.at(-1).time-trail[0].time<180) return null;
+  const path=[trail[0]];
+  for (const p of trail) {
+    const last=path.at(-1);
+    if (Math.hypot(p.x-last.x,p.y-last.y)>=3) path.push(p);
+  }
+  if (path.length<10 || path.at(-1).time-path[0].time<180) return null;
+  const xs=path.map(p=>p.x), ys=path.map(p=>p.y);
+  const left=Math.min(...xs), top=Math.min(...ys);
+  const width=Math.max(...xs)-left, height=Math.max(...ys)-top;
+  if (Math.min(width,height)<52 || Math.max(width,height)>620 ||
+      width/height<.56 || width/height>1.8) return null;
+  const q=path.map(p=>[(p.x-left)/width,(p.y-top)/height]);
+  const [x0,y0]=q[0], [x1,y1]=q.at(-1);
+  const gap=Math.hypot(x0-x1,y0-y1);
+  let length=0, area=0;
+  for (let i=0;i<q.length;i++) {
+    const [x,y]=q[i], [u,v]=q[(i+1)%q.length];
+    if (i<q.length-1) length+=Math.hypot(x-u,y-v);
+    area+=x*v-u*y;
+  }
+  // An open Z must visit the two corners in order and stay near its bars.
+  if (x0<.18 && y0<.18 && x1>.82 && y1>.82 && length>=2.85 && length<=4.12) {
+    let stage=0, error=0;
+    for (const [x,y] of q) {
+      if (!stage && x>.80 && y<.195) stage=1;
+      else if (stage===1 && x<.20 && y>.805) stage=2;
+      error+=Math.min(y,1-y,Math.abs(x+y-1)*Math.SQRT1_2);
+    }
+    if (stage===2 && error/q.length<.093) return 'yawn';
+  }
+  if (gap>.23 || length+gap<2.65 || length+gap>4.22) return null;
+  area=Math.abs(area)/2;
+  // Require a heart's cleft, two lobes and lower tip. A circle may start
+  // anywhere or turn in either direction, but must stay round throughout.
+  const dip=q.some(([x,y])=>x>.392 && x<.608 && y>.147 && y<.451);
+  if (area>.4 && area<.78 && dip &&
+      q.some(([x,y])=>x>=.08 && x<=.375 && y<.11) &&
+      q.some(([x,y])=>x>=.625 && x<=.92 && y<.11) &&
+      q.some(([x,y])=>x>.32 && x<.68 && y>.922)) return 'love';
+  if (area>.618 && area<.887 && !dip) {
+    const radii=q.map(([x,y])=>Math.hypot(x-.5,y-.5));
+    if (Math.min(...radii)>.295 &&
+        radii.reduce((sum,r)=>sum+Math.abs(r-.5),0)/q.length<.086) return 'sparkle';
+  }
+  return null;
+}
+
+// Retain only relative movement for the current freehand gesture. No
+// pointer events, targets or screen coordinates are stored in this buffer.
+function gestureDetector() {
+  const trail=[];
+  let x=0, y=0, anchor, pen, match, longStroke=false;
+  let cooldown=-Infinity, blocked=-Infinity;
+
+  function clear() {
+    trail.length=0;
+    x=y=0;
+    anchor=pen=null;
+    longStroke=false;
+    match=undefined;
+    blocked=-Infinity;
+  }
+  function move(dx,dy,now) {
+    if (now<cooldown) return;
+    if (trail.length && now-trail.at(-1).time>250) clear();
+    if (now<blocked || Math.hypot(dx,dy)>160) {
+      clear();
+      blocked=now+130;
+      return;
+    }
+    x+=dx;
+    y+=dy;
+    // Once qualified, allow tiny hand tremors while she settles. They
+    // must not push the first stroke outside the 750 ms window.
+    if (anchor && Math.hypot(x-anchor.x,y-anchor.y)<=4) return;
+    anchor=null;
+    match=undefined;
+    if (!trail.length) {
+      pen={x:0,y:0,time:now};
+      trail.push(pen);
+    }
+    // Ordinary travel can last longer than a drawing. Discard the outline
+    // but keep recognizing a quick shake at the end of such a movement.
+    if (now-trail[0].time>2500) longStroke=true;
+    if (longStroke) while (trail[0].time<now-750) trail.shift();
+    if (trail.length===256) {
+      for (let i=1;i<128;i++) trail[i]=trail[2*i];
+      trail[128]=trail[255];
+      trail.length=129;
+    }
+    const p={x,y,time:now};
+    trail.push(p);
+    if (Math.hypot(x-pen.x,y-pen.y)>=3) pen=p;
+    if (trail.length>=5 && (alternating('x','y') || alternating('y','x'))) anchor=p;
+  }
+  // Look back from each possible endpoint to ignore the approach. A turn
+  // requires 24 px in the opposite direction and a narrow cross-axis span.
+  function alternating(axis,cross) {
+    const end=trail.at(-1);
+    let lo=end[axis], hi=lo, near=end[cross], far=near;
+    let count=0, direction=0, extreme;
+    for (let i=trail.length-2;i>=0;i--) {
+      const p=trail[i], value=p[axis];
+      if (p.time<end.time-750) return false;
+      near=Math.min(near,p[cross]);
+      far=Math.max(far,p[cross]);
+      if (far-near>32) return false;
+      lo=Math.min(lo,value);
+      hi=Math.max(hi,value);
+      if (!direction) {
+        if (hi-lo<24) continue;
+        direction=value===hi ? 1 : -1;
+        extreme=value;
+        count=1;
+      } else if ((value-extreme)*direction>=0) extreme=value;
+      else if ((extreme-value)*direction>=24) {
+        extreme=value;
+        direction=-direction;
+        count++;
+      }
+      if (count>=4 && far-near <= .7*(hi-lo)) return true;
+    }
+    return false;
+  }
+  function stop(now) {
+    if (!trail.length) return;
+    const quiet=now-trail.at(-1).time;
+    if (quiet>250) return clear();
+    const still=anchor ? quiet : now-pen.time;
+    if (still<86) return;
+    // Only a qualified gesture can bridge the interval after the normal
+    // skid. Keep walking through this beat to avoid a flash of braking.
+    if (match===undefined) match=anchor ? 'shiver' : longStroke ? null : drawnPose(trail);
+    // A slowly drawn heart can linger at its tip before turning back.
+    // Wait for real stillness. Bound tiny end-of-stroke jitter to 250 ms.
+    if (quiet<(anchor?90:130) && still<250) return match ? 'pending' : null;
+    const id=match;
+    clear();
+    if (id) cooldown=now+4000;
+    return id;
+  }
+  return {move, stop, clear};
+}
+
 function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
   const follow=followerPosition();
+  const drawing=gestureDetector();
   let x, y, px, py, jump, active = false, touch, pressed, tap, context;
   let activePointerId = null, trackButtons = false;
   let speed = 0, turn = 0, right = false, lastMove, activity;
@@ -382,6 +542,13 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
   let startX=0, startY=0, anchorX, anchorY;
   let pendingBand=null, turnAt=0;
   let motion, reaction, hideAt = Infinity;
+  let restIndex=0, rested=false;
+
+  function wake(now) {
+    if (rested) restIndex=(restIndex+1)%rests.length;
+    rested=false;
+    activity=now;
+  }
 
   function clearMotion() {
     lastRun = -Infinity;
@@ -398,6 +565,7 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     trackButtons = false;
     pressed = motion = reaction = tap = null;
     hideAt = Infinity;
+    drawing.clear();
     clearMotion();
     canvas.style.visibility = 'hidden';
     sync();
@@ -418,16 +586,22 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
       context = undefined;
     }
     const now = performance.now();
-    activePointerId = e.pointerId;
     touch = e.pointerType === 'touch';
     const changed = x !== e.clientX || y !== e.clientY;
+    if (!active || activePointerId!==e.pointerId || touch || pressed ||
+        trackButtons || e.buttons || e.type==='pointerdown') {
+      drawing.clear();
+      if (reaction?.drawn) reaction=null;
+    } else if (changed) drawing.move(e.clientX-x,e.clientY-y,now);
+    activePointerId = e.pointerId;
     x = e.clientX;
     y = e.clientY;
     if (!active) {
       active = jump = true;
       px = anchorX = x;
       py = anchorY = y;
-      lastMove = activity = now;
+      lastMove = now;
+      wake(now);
       sync();
     }
     if (changed) {
@@ -441,10 +615,21 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
           Math.hypot(x-anchorX,y-anchorY)>4) {
         anchorX=x;
         anchorY=y;
-        activity=now;
+        wake(now);
       }
       lastMove = now;
-      if (reaction && Math.hypot(x - reaction.x, y - reaction.y) > 9) reaction = null;
+      if (reaction) {
+        const drift=Math.hypot(x-reaction.x,y-reaction.y);
+        if (reaction.drawn) {
+          if (drift>=12) {
+            // The last few pixels may have been sub-threshold nudges.
+            // Count the full displacement for the very first new step.
+            px=reaction.x;
+            py=reaction.y;
+            reaction=null;
+          }
+        } else if (drift>9) reaction=null;
+      }
       if (pressed) {
         const distance = Math.hypot(x - pressed.x, y - pressed.y);
         if (distance > (touch ? 9 : 5)) pressed.drag = true;
@@ -458,7 +643,7 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     reaction = null;
     clearMotion();
     hideAt = Infinity;
-    activity = performance.now();
+    wake(performance.now());
     if (secondary) {
       pressed = tap = null;
       reaction = {id: 'context', x, y};
@@ -466,7 +651,8 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
   }
 
   function release() {
-    const now = activity = performance.now();
+    const now = performance.now();
+    wake(now);
     if (pressed.drag) {
       tap = null;
       reaction = {id: pressed.lift ? 'land' : 'person', released: !!pressed.lift, x, y};
@@ -482,6 +668,7 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     && Number.isInteger(e.buttons);
 
   listen(zone, 'pointerover', position);
+  listen(zone, 'contextmenu', drawing.clear);
   listen(zone, 'pointerdown', e => {
     if (!position(e)) return;
     trackButtons = hasButtonMask(e) && e.buttons !== 0;
@@ -529,6 +716,12 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     const dx = x - px, dy = y - py;
     px = x;
     py = y;
+    const gesture=drawing.stop(now);
+    if (gesture==='pending') return motion;
+    if (gesture) {
+      clearMotion();
+      reaction={id:gesture,drawn:true,x,y};
+    }
     if (reaction) return reaction.id;
     // Filter distance per second to behave similarly on 60 and 120 Hz screens.
     const d = Math.max(.004, dt);
@@ -608,7 +801,8 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     } else if (now-lastMove >= 86 && (startX || startY || band)) clearMotion();
     // A link or text selection earns a short reaction, then the same quiet
     // idle cycle as the desktop app, even if the pointer stays on the link.
-    return now - activity < 6000 ? (context || null) : null;
+    rested=now-activity>=6000;
+    return rested ? null : (context || null);
   }
   return {
     get active() { return active; },
@@ -618,14 +812,12 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     step, hide,
     idle(now) {
       const rest = now - activity;
-      // Full cycles at 20 fps, aligned with the desktop companions.
-      if (rest < 6000) return 'arrow';
-      if (rest < 8400) return 'curious';
-      if (rest < 11200) return 'inspect';
-      if (rest < 14400) return 'sing';
-      if (rest < 16800) return 'dance';
-      if (rest < 19800) return 'arrow';
-      return 'nap';
+      // Also used to prefetch the next sheet. Looking ahead must never
+      // advance the sequence or count as another stop.
+      if (rest<6000) return 'arrow';
+      if (rest>=19800) return 'nap';
+      for (const [id,end] of rests[restIndex]) if (rest<end) return id;
+      return 'arrow';
     },
     finish(id) {
       if (reaction?.id === id) {
@@ -663,6 +855,7 @@ export function createMascot(canvas, {
   let previous, playing, request, manual, pointer, observer, frameRequest, hinted;
   let shown = true, mirrorVisible = true, dead = false, index = 0, phase = 0, firstPaint = 0, stamp;
   let paused = enabled === false, speed = 1;
+  let restIndex=0, idle=heroRests[0];
   enabled ??= !reduced.matches;
 
   function draw(upgrade = false) {
@@ -777,7 +970,7 @@ export function createMascot(canvas, {
           if (!manual.loop) manual = null;
         } else if (pointer) {
           if (playing.gesture === pointer.reaction) pointer.finish(playing.id);
-        } else if (autoIdle) index = (index + 1) % idle.length;
+        } else if (autoIdle) index = Math.min(index+1,idle.length-1);
       }
     }
     if (pointer && !pointer.active) return;
@@ -790,7 +983,7 @@ export function createMascot(canvas, {
     // stays on demand and a data-saver connection never prefetches anything.
     if (playing && autoIdle && !manual && !action && !navigator.connection?.saveData) {
       const next = pointer ? pointer.idle(now + 500) :
-        phase + 500 >= playing.sheet.duration ? idle[(index + 1) % idle.length] : rest;
+        phase + 500 >= playing.sheet.duration ? idle[Math.min(index+1,idle.length-1)] : rest;
       if (next !== rest && hinted !== next && !failures.has(next) && !excluded.has(next)) {
         hinted = next;
         readSheet(source, outfit, next).catch(() => {});
@@ -815,10 +1008,18 @@ export function createMascot(canvas, {
     sync();
   }
 
+  function restartIdle() {
+    if (index>0) {
+      restIndex=(restIndex+1)%heroRests.length;
+      idle=heroRests[restIndex];
+    }
+    index=0;
+  }
+
   function play(id, {loop = false} = {}) {
     manual = {id, loop};
     failures.delete(id);
-    index = 0;
+    restartIdle();
     select(id, true);
   }
 
@@ -895,7 +1096,7 @@ export function createMascot(canvas, {
     },
     idle() {
       manual = null;
-      index = 0;
+      restartIdle();
       if (!pointer || pointer.active) select('arrow', true);
     },
     setOutfit(next) {

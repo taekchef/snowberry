@@ -217,6 +217,149 @@ RUN = r"""async ({counts, reduce}) => {
   check(pet.style.visibility === 'hidden', 'tap did not dismiss');
   touch.destroy();
 
+  // Four alternating strokes must work on each axis at different refresh
+  // rates. The 90 ms settle interval is measured from input, not the RAF.
+  for (const hz of [30,60,120,144]) {
+    const dt=1000/hz, events=[];
+    const demo=make(pet,{...config,follow:zone,enabled:true,onChange:id=>events.push(id)});
+    const point=async (x,y)=>{input('move',x,y); await tick(dt);};
+    const shake=async (x,y,steps=Math.round(hz*7/60),strokes=4)=>{
+      await point(300,250);
+      for (let i=0;i<strokes;i++) for (let j=1;j<=steps;j++) {
+        const t=i%2?1-j/steps:j/steps;
+        await point(300+t*x,250+t*y);
+      }
+    };
+    await point(300,250);
+    await tick(1000);
+    await shake(100,0);
+    await tick(88-dt);
+    check(!['brake','shiver'].includes(demo.current),'early brake or shake');
+    await tick(4);
+    expect(demo,'shiver');
+    await tick(1200);
+    check(pixels(pet)[0]===44,'shiver did not advance at 20 fps');
+    await tick(1198); expect(demo,'shiver');
+    await tick(5); expect(demo,'arrow');
+    await shake(0,72); await tick(125);
+    check(!events.includes('brake') && events.filter(id=>id==='shiver').length===1,'shake cooldown failed');
+    await tick(1600);
+    await shake(0,-72); await tick(110); expect(demo,'shiver');
+    await point(300,261); expect(demo,'shiver');
+    await point(300,262); expect(demo,'dive');
+    await tick(4300);
+    // A nearly full 750 ms gesture still qualifies when a trackpad sends
+    // a few stationary ±1 px samples during the 90 ms settling period.
+    await shake(-24,0,Math.floor(hz*.75/4));
+    for(let n=0;n<hz*.15;n++) await point(300+n%3-1,250);
+    expect(demo,'shiver');
+    input('down',300,250); await tick(155); expect(demo,'grab');
+    input('up',300,250); await tick(10); expect(demo,'joy');
+    await tick(4400);
+    events.length=0;
+    await shake(23,0); await tick(200);
+    await shake(0,72,Math.round(hz/3)); await tick(200);
+    await shake(72,0,Math.round(hz/9),2); await tick(200);
+    await shake(260,0,1); await tick(200);
+    // Two tight circles can fit the absolute cross-axis tolerance.
+    await point(315,250);
+    for (let i=1;i<=hz*.6;i++) {
+      const t=i*4*Math.PI/(hz*.6);
+      await point(300+15*Math.cos(t),250+15*Math.sin(t));
+    }
+    await tick(200);
+    input('down',300,250);
+    await shake(72,0); await tick(200); expect(demo,'tug');
+    input('up',300,250); await tick(110); expect(demo,'land');
+    await tick(850);
+    await shake(72,0);
+    input('out',300,250); await tick(110);
+    await point(300,250); await tick(110);
+    check(!events.includes('shiver'),'false shake on a short stroke, circle, warp, drag or exit');
+    for (let j=0;j<=3*hz;j++) await point(150+150*j/(3*hz),250);
+    await shake(72,0); await tick(110); expect(demo,'shiver');
+    demo.destroy();
+  }
+
+  // The shared trajectory suite covers all outlines. Exercise the web
+  // clock and interruption boundaries with a circle starting at 3 o'clock.
+  const drawingEvents=[];
+  const drawing=make(pet,{...config,follow:zone,enabled:true,autoIdle:false,
+                          onChange:id=>drawingEvents.push(id)});
+  async function circle(steps=48,dt=15) {
+    input('move',390,250);
+    await tick(180);
+    drawingEvents.length=0;
+    for (let j=1;j<=steps;j++) {
+      await tick(dt);
+      const a=2*Math.PI*j/steps;
+      input('move',Math.round(300+90*Math.cos(a)),Math.round(250+74*Math.sin(a)));
+    }
+    await tick(0);
+  }
+  await circle();
+  await tick(129);
+  check(!drawingEvents.some(id=>['brake','land','sparkle'].includes(id)),
+        'the drawing must settle before reacting');
+  await tick(1); expect(drawing,'sparkle');
+  await tick(1999); expect(drawing,'sparkle');
+  await tick(1); expect(drawing,'arrow');
+  for (const x of [450,390,450,390]) { input('move',x,250); await tick(65); }
+  await tick(100);
+  check(!drawingEvents.includes('shiver'),'a shake bypassed the shared cooldown');
+  await tick(1800);
+  await circle(324,6); // high-frequency sampling exercises trail compaction
+  await tick(140); expect(drawing,'sparkle');
+  input('move',401,250); await tick(10); expect(drawing,'sparkle');
+  input('move',402,250); await tick(10); expect(drawing,'walk');
+  await tick(4050);
+  for (const cancel of [
+    ()=>zone.dispatchEvent(new Event('contextmenu')),
+    ()=>window.dispatchEvent(new Event('blur')),
+    ()=>input('move',390,250,document.getElementById('off')),
+    ()=>input('down',390,250),
+    ()=>input('move',551,250),
+    ()=>{drawing.enable(false);drawing.enable(true);},
+    ()=>tick(265),
+  ]) {
+    await circle();
+    await cancel();
+    await tick(150);
+    input('up',390,250);
+    check(!drawingEvents.includes('sparkle'),'a canceled gesture fired on return');
+  }
+  await circle(20,6);
+  await tick(180);
+  check(!drawingEvents.includes('sparkle'),'a momentary loop was misread');
+  await circle();
+  for (let j=0;j<17;j++) {
+    input('move',390+j%3-1,250);
+    await tick(16);
+  }
+  expect(drawing,'sparkle');
+  drawing.destroy();
+
+  const resting=make(pet,{...config,follow:zone,enabled:true});
+  let x=200;
+  for (const sequence of [
+    ['curious','inspect','sing','dance'],
+    ['curious','sweep','water','snack','yawn'],
+    ['stretch','clap','laugh','love','sparkle'],
+    ['surprise','shiver','sneeze','sigh','idea'],
+  ]) {
+    input('move',x++);
+    await tick(5600); expect(resting,'arrow'); // prefetch must not advance the story
+    await tick(411);
+    for (const action of sequence) {
+      expect(resting,action);
+      await tick(50*counts[action]);
+    }
+    expect(resting,'arrow');
+    await tick(4000); expect(resting,'nap');
+    await tick(60000); expect(resting,'nap');
+  }
+  resting.destroy();
+
   for (const hz of [30,60,90,120,144]) {
     const step = 1000 / hz;
     for (const [x,y,id] of [
@@ -514,7 +657,7 @@ def main():
             page.close()
             assert not errors, errors
         browser.close()
-    print('OK: timing, outfits, reduced motion, pointer, touch, mirror sync, slow loads, cleanup')
+    print('OK: timing, outfits, reduced motion, pointer, shake, drawing, rest, touch, mirror sync, slow loads, cleanup')
 
 
 if __name__ == '__main__':

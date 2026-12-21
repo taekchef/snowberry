@@ -60,6 +60,7 @@ h1 span {color:var(--rose)}
 #slots .badge img {width:100%}
 #slots [data-edited=true] .badge::after {content:"";position:absolute;top:-4px;right:-4px;width:7px;height:7px;border:2px solid #fff;border-radius:50%;background:#229c77}
 #stage {
+  container:stage / inline-size;
   --top:#ffddd5;--base:#ffefc7;--line:#fffbef38;--halo:#fffdf359;--stitch:#fffff5aa;
   position:relative;isolation:isolate;overflow:hidden;flex:1;min-height:230px;
   display:flex;align-items:center;justify-content:center;
@@ -69,9 +70,17 @@ h1 span {color:var(--rose)}
 #stage[data-paper=mint] {--top:#b5eadc;--base:#f6ffd9}
 #stage[data-paper=night] {--top:#3b3448;--base:#625465;--line:#fffefd08;--halo:#ffebdc12;--stitch:#ffefd93d}
 .costume {display:flex;gap:3px;position:absolute;top:18px;z-index:4;padding:4px;border:1px solid #ffffffb0;background:#fffbf2cc;box-shadow:0 3px 13px #b86b5110;border-radius:27px}
-.costume button {display:flex;align-items:center;gap:6px;padding:7px 13px;border-radius:22px;white-space:nowrap;font-size:14px;font-weight:670}
+.costume button {display:flex;align-items:center;gap:4px;padding:7px 8px;min-height:34px;border-radius:22px;white-space:nowrap;font-size:14px;font-weight:670}
 .costume button[aria-pressed=true] {color:#d22143;box-shadow:0 3px 7px #aa594519;background:white}
 .costume button[data-outfit=daisy][aria-pressed=true] {color:var(--green)}
+.costume button[data-outfit=sailor][aria-pressed=true] {color:#26579c}
+.costume button[data-outfit=honey][aria-pressed=true] {color:#8e520d}
+.costume button[data-outfit=lilac][aria-pressed=true] {color:#7841a5}
+.costume button:hover:not([aria-pressed=true]) {background:#fffcf4a8}
+@container stage (max-width:406px) {
+  .costume button span {display:none}
+  .costume button[data-outfit] {min-width:42px;justify-content:center}
+}
 .costume img {width:24px}
 #artwork {display:grid;position:absolute;inset:68px 0 42px;place-items:center;container-type:size}
 #artwork::before,#artwork::after {position:absolute;content:"";width:min(73%,104cqh);aspect-ratio:1;border-radius:50%;background:var(--halo);z-index:-1}
@@ -125,17 +134,17 @@ h1 span {color:var(--rose)}
 .primary:hover:not(:disabled) {filter:brightness(1.04)}
 .primary:active {transform:translateY(2px);box-shadow:none}
 #tabs {display:flex;gap:4px;padding:0 16px 13px;justify-content:space-between}
-#tabs button {padding:6px 8px;border-radius:20px;font-size:14px;flex:auto;white-space:nowrap;font-weight:600}
+#tabs button {padding:6px 2px;min-height:34px;border-radius:20px;font-size:14px;flex:1;white-space:nowrap;font-weight:600}
 #tabs button:hover {background:#fff3ed}
 #tabs [aria-pressed=true],#tabs [aria-pressed=true]:hover {background:#e3f6eb;color:var(--green)}
 #motions {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-content:start;overflow:auto;padding:3px 9px 9px 3px;margin:0 6px 15px 12px}
-#motions button {display:flex;flex-direction:column;align-items:center;position:relative;border:1px solid #f2e1d7;border-radius:16px;background:#fffbf8;padding:5px 2px 8px;font-size:13px;font-weight:600;white-space:nowrap}
+#motions button {display:flex;flex-direction:column;align-items:center;position:relative;border:1px solid #f2e1d7;border-radius:16px;background:#fffbf8;padding:5px 2px 8px;font-size:13px;font-weight:600;line-height:1.35;text-wrap:balance}
 #motions button:hover {background:#fff5ed}
 #motions [aria-pressed=true] {border-color:#4eb792;background:#edfff4;color:#16694d;box-shadow:0 0 0 1px #43b18a}
 #motions [aria-pressed=true]::after {content:"";background:#31ab80;border-radius:50%;width:18px;height:18px;position:absolute;top:4px;right:4px}
 #motions svg {position:absolute;width:14px;height:14px;display:none;top:6px;right:6px;z-index:1;color:white}
 #motions [aria-pressed=true] svg {display:block}
-#motions i {width:91%;aspect-ratio:1;background-image:var(--moves);background-size:800% 400%;background-repeat:no-repeat;display:block;margin-bottom:4px}
+#motions i {width:91%;aspect-ratio:1;background-image:var(--moves);background-size:var(--grid);background-repeat:no-repeat;display:block;margin-bottom:4px}
 #slots button:focus-visible,#motions button:focus-visible {outline-offset:-2px}
 .notes {align-items:flex-start;gap:18px;margin:20px 5px 35px;font-size:13px;color:var(--soft)}
 .notes summary {cursor:pointer}
@@ -198,7 +207,7 @@ dialog progress {accent-color:var(--rose);width:100%}
   .stage-card {overflow:visible;background:none;box-shadow:none;border:none;display:contents}
   #stage {border:1px solid var(--bord);border-radius:24px;flex:none;height:clamp(244px,33svh,319px)}
   .costume {top:11px}
-  .costume button {font-size:13px;padding:5px 10px}
+  .costume button {font-size:13px;padding-block:5px}
   .costume img {width:21px}
   #artwork {inset:48px 0 39px}
   .paper-controls {bottom:10px;left:13px;width:calc(100% - 26px)}
@@ -210,7 +219,7 @@ dialog progress {accent-color:var(--rose);width:100%}
   .motion-card {height:306px}
   .motion-card h2 {padding:11px 17px 7px;font-size:17px}
   #tabs {padding:0 13px 6px}
-  #tabs button {padding:4px 6px}
+  #tabs button {padding-block:4px}
   #motions {margin-bottom:10px;overscroll-behavior:auto}
   #motions i {width:62px;max-width:90%}
   .notes {display:block;margin:15px 3px 24px}

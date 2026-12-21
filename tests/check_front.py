@@ -12,6 +12,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
 from scene_packet import decode as unpack_scene
+from theme import LABELS, OUTFITS
 
 
 def payload(path, prefix, suffix='");\n'):
@@ -44,6 +45,13 @@ def verify(site,models,standalone):
     info=(media/'data.js').read_text(encoding='utf-8')
     assert info.startswith('window.Snowberry = ') and info.endswith(';\n')
     catalog=json.loads(info.split(' = ',1)[1][:-2])
+    assert tuple(catalog['outfits'])==OUTFITS
+    for name, attr in [('index','costume'), ('model','costume'), ('mix','outfit')]:
+        page=(site/f'{name}.html').read_text(encoding='utf-8')
+        buttons=re.findall(f'<button data-{attr}="([a-z]+)"[^>]+title="([^"]+)"><img src="([^"]+)"',page)
+        assert [(key,title) for key,title,image in buttons]==list(LABELS.items()),name
+        icons=[(site/image).read_bytes() for key,title,image in buttons]
+        assert len(set(icons))==len(OUTFITS),name
     states=catalog['states']
     assert len(states)==32 and 'reactions' not in catalog
     assert set(catalog['anchors'])=={s['id'] for s in states}
@@ -59,9 +67,10 @@ def verify(site,models,standalone):
     source=Path(__file__).resolve().parents[1]/'art/reactions.json'
     assert reactions==json.loads(source.read_text(encoding='utf-8'))
     clips=states+reactions
-    assert len(clips)==len({s['id'] for s in clips})==48
-    assert sum(s['frames'] for s in clips)==1856
-    assert 'src="media/reactions.js"' in (site/'model.html').read_text(encoding='utf-8')
+    assert len(clips)==len({s['id'] for s in clips})==64
+    assert sum(s['frames'] for s in clips)==2536
+    for target in ('model.html','mix.html'):
+        assert 'src="media/reactions.js"' in (site/target).read_text(encoding='utf-8')
     raw=payload(media/'tools.js','window.Snowberry.toolAtlas="data:image/webp;base64,','";\n')
     sheet(raw,192,128,strict=False)
     n=0
@@ -71,7 +80,8 @@ def verify(site,models,standalone):
         assert (media/'tools.js').read_text(encoding='ascii') in html
         assert extra in html and info in html
         from base64 import b64encode
-    for key in ('berry','daisy'):
+    outfits_seen=set()
+    for key in OUTFITS:
         root=media/key
         data=payload(root/'scene.js',f'window.Snowberry.modelData("{key}","')
         glb=unpack_scene(data)
@@ -90,6 +100,8 @@ def verify(site,models,standalone):
         sheet(moves,192,len(states))
         poses=(root/'poses.webp').read_bytes()
         sheet(poses,192,len(clips))
+        assert sha256(poses).digest() not in outfits_seen, ('Reused outfit sheet',key)
+        outfits_seen.add(sha256(poses).digest())
         with Image.open(BytesIO(moves)) as mixer, Image.open(BytesIO(poses)) as viewer:
             assert mixer.getchannel('A').tobytes()==viewer.crop((0,0,*mixer.size)).getchannel('A').tobytes()
         if standalone:
@@ -120,8 +132,9 @@ def verify(site,models,standalone):
                 n+=sheet(encoded,240,state['frames'])
             except AssertionError as exc:
                 raise AssertionError((p,exc)) from exc
-    assert n==3712
-    print(f'OK: 2 models, 96 viewer thumbnails, 64 cursor loops, {n} Cycles frames and 128 tool cells.')
+    count=len(OUTFITS)
+    assert n==count*2536
+    print(f'OK: {count} models, {count*len(clips)} viewer thumbnails, {count*32} cursor loops, {n} Cycles frames and 128 tool cells.')
 
 
 if __name__=='__main__':

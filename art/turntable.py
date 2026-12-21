@@ -12,7 +12,7 @@ from pathlib import Path
 import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from build import render, studio
+from build import OUTFITS, render, studio
 from character import Flurry
 from motion import Pose
 from forms import material, place
@@ -111,7 +111,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument('--out', type=Path, required=True)
     p.add_argument('--mode', choices=['clay', 'wire'], required=True)
-    p.add_argument('--costume',choices=('berry','daisy'),default='berry')
+    p.add_argument('--costume',choices=OUTFITS,default='berry')
     p.add_argument('--size', type=int, default=576)
     p.add_argument('--samples', type=int, default=12)
     p.add_argument('--steps', type=int, default=48)

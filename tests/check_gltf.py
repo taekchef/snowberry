@@ -19,9 +19,14 @@ def quaternion(rx,ry,rz):
 def check_eyes(name, poses, values):
     """Exactly one eyelid per side. An anxious blink must not turn into a smile."""
     kinds = ('open eye', 'worried eye', 'startled eye', 'lowered eyelid',
-             'sleeping eye', 'squeezed eye', 'laughing eye')
-    for suffix, attr in (('', 'blink_l'), ('.001', 'blink_r')):
-        scales = np.stack([values('CTRL · '+key+suffix, 'scale') for key in kinds],axis=1)
+             'sleeping eye', 'squeezed eye', 'laughing eye', 'scowl')
+    for side, (suffix, attr) in enumerate((('', 'blink_l'), ('.001', 'blink_r'))):
+        keys = [key+suffix for key in kinds[:-1]] + ['scowl '+str(side)]
+        scales = np.stack([values('CTRL · '+key, 'scale') for key in keys],axis=1)
+        stars = values('CTRL · starlight '+str(side), 'scale')[:,0]>.5
+        glance = values('CTRL · glance'+suffix, 'scale')[:,0]>.5
+        assert np.array_equal(stars, [p.twinkle for p in poses])
+        assert (stars != glance).all(), (name,attr,'double catchlight')
         active = scales[:,:,0] > .5
         assert np.allclose(scales, np.where(active[:,:,None], 1., .00001), atol=.0001)
         assert (active.sum(axis=1)==1).all(), (name, attr, 'overlapping or missing eyelids')
@@ -34,6 +39,8 @@ def check_eyes(name, poses, values):
                 expected = 'lowered eyelid'
             elif p.startled:
                 expected = 'startled eye'
+            elif p.scowl:
+                expected = 'scowl'
             elif p.worry > .52:
                 expected = 'worried eye'
             else:
@@ -45,7 +52,18 @@ def check_eyes(name, poses, values):
 
 def check_head_sections(vertices, indices):
     """Measure the exported head in its own coordinates, excluding ears and ink."""
-    triangles = vertices[indices.reshape(-1, 3)].astype(float)
+    faces = indices.reshape(-1, 3).astype(np.int64)
+    # Every undirected edge has two incident faces with opposite winding.
+    # A ray near the axis can pass through even a subpixel open polar ring.
+    edges = np.stack((faces.ravel(), np.roll(faces, -1, axis=1).ravel()), axis=1)
+    edge_id = np.sort(edges, axis=1) @ np.array([len(vertices), 1])
+    pairs = edges[np.argsort(edge_id)].reshape(-1, 2, 2)
+    assert np.array_equal(pairs[:, 0], pairs[:, 1, ::-1]), 'Open or misoriented head'
+    assert len(np.unique(edge_id)) == len(pairs), 'Nonmanifold head'
+    assert len(vertices) - len(pairs) + len(faces) == 2, 'Unexpected head topology'
+    triangles = vertices[faces].astype(float)
+    v0, v1, v2 = triangles.transpose(1, 0, 2)
+    assert np.all(np.linalg.norm(np.cross(v1-v0, v2-v0), axis=1)>1e-12)
     scale = 100 / float(np.ptp(vertices[:, 0]))
     for name, z, expected in [
         ('eyes', .07, (90.5, 44.2, 48.1)),
@@ -75,7 +93,7 @@ def check(file):
     assert struct.unpack_from('<I4s',blob,end)==(len(binary),b'BIN\0')
     assert doc['buffers']==[{'byteLength':len(binary)}]
     assert not doc.get('images') and not doc.get('textures')
-    assert doc['extras']['outfit'] in ('berry','daisy')
+    assert doc['extras']['outfit'] in ('berry', 'daisy', 'sailor', 'honey', 'lilac')
     nodes=doc['nodes']
     data=[]
     for attr in doc['accessors']:
@@ -159,6 +177,9 @@ def check(file):
         expected=np.column_stack((stretch**-.32,stretch**-.15,stretch))
         assert np.allclose(skull,expected,atol=1e-5), state['id']
         check_eyes(state['id'], poses, values)
+        jaws = sum((i+1)*(values('CTRL · chilled '+str(i), 'scale')[:,0]>.5)
+                   for i in range(2))
+        assert np.array_equal(jaws, [p.chatter for p in poses]), state['id']
         assert np.allclose(values('雪美 · Flurry','translation'),
                            [[s.dx,s.depth,s.jump] for s in poses],atol=1e-5)
         expected=[quaternion(s.pitch,s.tilt,s.yaw) for s in poses]

@@ -13,10 +13,21 @@ sys.path.insert(0,str(root/'src'))
 import formats
 import package_windows
 from icons import ANCHOR, symbol
-from theme import SIZES, STATES, WINDOWS_ORDER, points
+from theme import SIZES, STATES, WINDOWS_ORDER, points, tool_catalog
 
 
 class EngineTest(unittest.TestCase):
+    def test_plain_catalog(self):
+        before = json.dumps(STATES)
+        data = tool_catalog()
+        self.assertNotIn('outfits',data)
+        self.assertEqual(len(data['states']),32)
+        self.assertEqual(before,json.dumps(STATES))
+        for row in data['states']:
+            self.assertNotIn('action',row)
+            self.assertNotIn('cue',row)
+            self.assertEqual(row['hotspots'],points(row['id']))
+
     def test_packaging(self):
         with TemporaryDirectory() as tmp:
             base=Path(tmp)

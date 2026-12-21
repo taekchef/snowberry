@@ -1,11 +1,14 @@
 # Snowberry · Linux 指针
 
-每套衣服都有动态和静态版。四种主题各含 32 个状态，提供 32、48、64 和 96 px 四档。建议从 48 px 开始，字体放大或高分屏可试 64 px。动态版每帧 50 毫秒。
+每套衣服都有动态和静态版。十种主题各含 32 个状态，提供 32、48、64 和 96 px 四档。建议从 48 px 开始，字体放大或高分屏可试 64 px。动态版每帧 50 毫秒。
 
 | 衣服 | 动态 | 静态 |
 | --- | --- | --- |
 | 草莓装 | `Snowberry-Berry` | `Snowberry-Berry-Still` |
 | 雏菊毛衣 | `Snowberry-Daisy` | `Snowberry-Daisy-Still` |
+| 海风水手服 | `Snowberry-Sailor` | `Snowberry-Sailor-Still` |
+| 蜂蜜小裙 | `Snowberry-Honey` | `Snowberry-Honey-Still` |
+| 丁香花裙 | `Snowberry-Lilac` | `Snowberry-Lilac-Still` |
 
 ## 安装
 
@@ -39,9 +42,9 @@ Xcursor 主题根据应用请求的指针类型切换动作。它不会读取移
 
 部分工具包会一次性加载整套动画。若打开窗口较慢，先试 32 或 48 px，也可换用同款 `-Still` 主题。选择与实际文件最接近的尺寸可减少缩放模糊。
 
-## 搭配独立跟随程序
+## 想让她跟着指针跑
 
-在 X11 桌面使用独立的雪美跟随程序时，建议保留系统指针，或另装 `Snowberry-Pointers-Linux.tar.gz` 中的 `Snowberry-Strawberry` 草莓工具主题，避免出现两只雪美。工具主题的「等待」和「后台运行」保留动画，其余 30 个静止图标每档仅需一帧，桌面无需循环播放相同图案。
+在 X11 桌面切回原来的系统指针，进入 `Snowberry-Companion-Linux` 文件夹，运行 `sh ./Snowberry.sh`。程序会同时启动雪美和配套的草莓指针。Wayland 下请使用支持的系统主题，暂时没有全局跟随和手势。
 
 ## 格式和许可
 

@@ -141,4 +141,4 @@ python src/macos.py --windows build/windows --name MyTheme --out build/MyTheme.z
 
 ## 许可
 
-通用代码、工具图形和小草莓示例适用仓库内的 MIT License。自行带入的角色、商标和其他素材应另行说明来源和许可。仓库不包含游戏文件、第三方角色模型、渲染图或系统配置快照。
+MIT License 只适用于源代码，不涵盖美术资产。请确认你有权使用自己带入的角色、商标和其他素材。独立的 Cursor Kit 只附小草莓示例与草莓工具图标，不附桌面角色的模型、动画、图集或跟随程序。

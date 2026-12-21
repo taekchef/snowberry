@@ -8,28 +8,24 @@ const mediaQuery = root.dataset.media ? '?v='+root.dataset.media : '';
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const touch = matchMedia('(hover: none) and (pointer: coarse)');
 const byId = Object.fromEntries(clips.map((clip, i) => [clip.id, {...clip,index:i}]));
-const repo = 'https://github.com/taekchef/snowberry';
-const dl = 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.1.0/';
-// The two rows are for choosing a download. Keep the per-platform
-// installation and removal instructions together in the linked guides.
+const dl = 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/';
+// A private preview opts in through the HTML, never a URL parameter.
+// Only the all-in-one archive has desktop packages beside Snowberry-Preview.
+const localPreview = root.hasAttribute('data-local');
+const bundled = root.dataset.local==='../';
+// One package per OS. Keep its link, requirements and walkthrough in sync.
 const data = {
   Windows: {
     extension:'zip',
-    pet:'Windows 10 / 11 · x64 · 未签名',
-    cursor:'17 个系统位置 · ANI / CUR',
-    guide:'docs/INSTALL.txt',
+    needs:'Windows 10 / 11 · x64 · 未签名',
   },
   macOS: {
     extension:'zip',
-    pet:'macOS 12+ · 实验版，需本机编译',
-    cursor:'Mousecape · 24 种动作',
-    guide:'docs/MACOS.md',
+    needs:'macOS 12+ 实验版 · 换箭头需另装 Mousecape',
   },
   Linux: {
     extension:'tar.gz',
-    pet:'仅 X11 · Python 3 + GTK 3',
-    cursor:'Xcursor · X11 / Wayland',
-    guide:'docs/LINUX.md',
+    needs:'X11 可跟随 · Wayland 仅支持系统指针',
   },
 };
 const platform = navigator.userAgentData?.platform || navigator.platform || '';
@@ -40,7 +36,9 @@ let os = platformLink || (/Mac|iPhone|iPad/i.test(platform) ? 'macOS'
 // A follower action has no native pointer field on the homepage. Retain the
 // last workshop pixel size without changing the separate follow canvas size.
 const makerEdge=['32','48','64','96'].includes(deepLink.get('px'))?Number(deepLink.get('px')):0;
-let outfit = deepLink.get('outfit')==='daisy'?'daisy':'berry';
+const wardrobe=all('[data-outfit]');
+const looks=wardrobe.map(b=>b.dataset.outfit);
+let outfit = looks.includes(deepLink.get('outfit')) ? deepLink.get('outfit') : looks[0];
 let animated = !reduce.matches;
 let following = false, turning = false;
 let player, current, subset;
@@ -49,13 +47,21 @@ const defaults = {size:64,gap:8,threshold:1};
 const tuning = {...defaults};
 let detailsPlaying = animated;
 let rate = readRate(deepLink.get('rate')), noticeTimer;
-const lastChoice = {follow:'run',cursor:'arrow'};
+const lastChoice = {follow:'run',emote:'shiver',cursor:'arrow'};
 const gestures = {
   walk:'慢移', run:'快移', brake:'快移后停住', joy:'单击', shy:'双击', dance:'三击',
   rise:'↑ 上移', dive:'↓ 下移', climb:'↗ 斜上移', glide:'↘ 斜下移',
   tug:'按住拖动', land:'松开', curious:'静置 6 秒', inspect:'静置 8 秒',
-  sing:'静置 11 秒', nap:'静置 20 秒',
+  sing:'静置 11 秒', nap:'静置 20 秒', shiver:'来回晃一晃',
+  sparkle:'画个圆', love:'画颗心', yawn:'写个 Z',
 };
+const emotes = {
+  shiver:'好冷呀', sneeze:'阿嚏！', yawn:'困啦', stretch:'伸懒腰',
+  clap:'好棒呀', laugh:'哈哈哈', surprise:'咦！', idea:'有啦！',
+  cry:'呜呜呜', pout:'哼！', sigh:'唉…', love:'啾！',
+  sparkle:'星星眼', sweep:'扫一扫', water:'浇点水', snack:'好甜呀',
+};
+const galleryOf = clip => clip.group!=='跟随' ? 'cursor' : Object.hasOwn(emotes,clip.id) ? 'emote' : 'follow';
 const heldPoses = new Map();
 function readRate(value) {
   return ['0.25','0.5','1','1.5','2'].includes(value) ? Number(value) : 1;
@@ -65,9 +71,11 @@ const src = (look,id) => ({...byId[id],src:'media/'+look+'/'+id+'.webp'+mediaQue
 const smallClips = new Set(['arrow','context','grab','grabbing','person','text','link','help',...clips.filter(c=>c.group==='跟随').map(c=>c.id)]);
 const petSrc = (look,id) => smallClips.has(id)
   ? {...byId[id],src:'media/'+look+'/'+id+'-pet.webp'+mediaQuery} : src(look,id);
+const thumbRows = Math.ceil(clips.length/8);
+root.style.setProperty('--thumb-height',thumbRows*100+'%');
 function thumbPosition(id) {
   const i=byId[id].index;
-  return (i%8)*100/7+'% '+Math.floor(i/8)*20+'%';
+  return (i%8)*100/7+'% '+Math.floor(i/8)*100/(thumbRows-1)+'%';
 }
 function thumb(id) {
   return '<span aria-hidden="true" class="thumb" style="background-position:'+thumbPosition(id)+'"></span>';
@@ -79,8 +87,26 @@ function fail(){
 }
 
 // Stationary actions use the same context as the cursor drawn by the browser.
-for(const el of all('header a,footer a,[data-download],[data-platform]')) el.dataset.snowberry='link';
+for(const el of all('header a,footer a,[data-download],[data-platform],.links a,#video-link')) el.dataset.snowberry='link';
+for(const el of all('[data-pose]')) el.style.backgroundPosition=thumbPosition(el.dataset.pose);
 for(const el of all('[data-install]')) el.dataset.snowberry='help';
+if (localPreview) {
+  for (const el of all('[data-public]')) {
+    el.hidden=true;
+    el.removeAttribute('href');
+  }
+  for (const el of all('[data-install]')) el.textContent=bundled?'桌面包':'用法';
+  document.querySelector('.systems[role=group]').setAttribute('aria-label','按系统查看用法');
+  $('steps-title').textContent='桌面版怎么用？';
+  for (const label of all('[data-folder]')) {
+    const verb=label.closest('[data-guide]').dataset.guide==='macOS'?'双击':'找到';
+    label.textContent=bundled?'在 Snowberry-Preview 旁'+verb:verb+'单独保存的';
+  }
+  if (!bundled) {
+    $('package-title').textContent='请使用另存的桌面包';
+    for (const el of all('[data-download] use,#package-link use')) el.setAttribute('href','#chevron');
+  }
+}
 for(const [key,css] of [['arrow','--berry-cursor'],['link','--berry-link'],['text','--berry-text']]){
   root.style.setProperty(css,'url("media/tools/'+key+'.png") '+byId[key].hotspot.join(' ')+', pointer');
 }
@@ -108,6 +134,7 @@ const hero = createMascot($('mascot'),{
 });
 const hint = $('hello').querySelector('span');
 const prompts = {
+  ...emotes,
   arrow:'跟上啦', run:'跑起来', brake:'刹住啦', walk:'小碎步', joy:'送给你',
   shy:'害羞啦', dance:'跳个舞', nap:'呼噜噜', inspect:'好香呀', sing:'啦啦啦',
   curious:'蝴蝶！', person:'谢谢你', context:'看这里', grab:'伸伸手', grabbing:'抱紧啦',
@@ -166,9 +193,11 @@ async function warmFollower() {
   const token=++warmSequence;
   // A cold link competes with the gallery. Always leave bandwidth for a
   // live gesture and stop queueing sheets the moment the user switches.
-  for (const pair of [['arrow','walk'],['run','brake'],['joy','tug'],['land','rise'],['dive','climb'],['glide']]) {
+  const ids=['arrow','walk','run','brake','joy','tug','land','rise','dive','climb','glide'];
+  if (!touch.matches) ids.push('shiver','sparkle','love','yawn');
+  for (let i=0;i<ids.length;i+=2) {
     if (!following || token!==warmSequence || navigator.connection?.saveData) return;
-    await pet.warm(pair);
+    await pet.warm(ids.slice(i,i+2));
   }
 }
 function follow(flag) {
@@ -180,14 +209,15 @@ function follow(flag) {
   $('fit-try').textContent=flag?'结束跟随':'试试跟随';
   $('try').setAttribute('aria-pressed',String(flag));
   $('try').querySelector('span').textContent=flag?'结束跟随':'试试跟随';
-  $('pet').setAttribute('aria-label', flag?'跟随试用区，可移动或点击':'摸摸雪美，单击送心、双击害羞、三击跳舞。左右拖动或按方向键转身');
+  const tryTip=touch.matches?'轻点或拖动雪美':'按住拖动，松开后试试晃动、画圈、画爱心或写 Z';
+  $('pet').setAttribute('aria-label', flag?'跟随试用区，'+tryTip:'摸摸雪美，单击送心、双击害羞、三击跳舞。左右拖动或按方向键转身');
   $('hello').setAttribute('aria-label',flag?'结束跟随':'让雪美送一颗心');
-  $('pet').title=flag?'移动、急停、点击或拖动':'点一下送心，点两下害羞，左右拖动转身';
+  $('hello').title=flag?'结束跟随':'送一颗心';
+  $('pet').title=flag?tryTip+'。按 Esc 退出':'点一下送心，点两下害羞，左右拖动转身';
   restHint();
   coordinate();
   if (flag){
     warmFollower();
-    $('tune').nextElementSibling.textContent=touch.matches?'拖动雪美':'按住拖动 · Esc 退出';
   } else {
     hero.idle();
     if (deepLink.has('follow')) remember();
@@ -264,14 +294,18 @@ function switchLook(look) {
   outfit=look;
   studioLink();
   root.style.setProperty('--thumbs','url("media/'+look+'/thumbs.webp'+mediaQuery+'")');
+  root.style.setProperty('--portrait','url("media/'+look+'/cover.webp'+mediaQuery+'")');
   $('pet').classList.remove('ready');
   $('pet').querySelector('img').src='media/'+look+'/cover.webp'+mediaQuery;
   restingFloor=byId.arrow.ground[byId.arrow.still];
   if (!$('pet').classList.contains('mirroring')) projectFloor(floor,restingFloor);
-  for(const el of all('[data-outfit]')) el.setAttribute('aria-pressed',String(el.dataset.outfit===look));
-  $('toggle-look').querySelector('img').src='media/'+(look==='berry'?'daisy-coat':'berry-hat')+'.svg';
-  $('toggle-look').querySelector('span').textContent=look==='berry'?'换雏菊毛衣':'换草莓装';
-  $('toggle-look').setAttribute('aria-label',look==='berry'?'换雏菊毛衣':'换草莓装');
+  for(const el of wardrobe) el.setAttribute('aria-pressed',String(el.dataset.outfit===look));
+  const next=wardrobe[(looks.indexOf(look)+1)%looks.length];
+  const toggle=$('toggle-look');
+  toggle.querySelector('img').src=next.querySelector('img').src;
+  toggle.querySelector('span').textContent='换'+next.title;
+  toggle.title='换'+next.title;
+  toggle.setAttribute('aria-label',toggle.title);
   hero.setOutfit(look);
   pet.setOutfit(look);
   warmFollower();
@@ -281,12 +315,12 @@ function switchLook(look) {
   updateFit();
   if (current) remember();
 }
-for(const el of all('[data-outfit]')) el.addEventListener('click',()=>{
+for(const el of wardrobe) el.addEventListener('click',()=>{
   turn.stop();
   if(el.dataset.outfit!==outfit)switchLook(el.dataset.outfit);
   else hero.play('arrow');
 });
-$('toggle-look').onclick=()=>switchLook(outfit==='berry'?'daisy':'berry');
+$('toggle-look').onclick=()=>switchLook(looks[(looks.indexOf(outfit)+1)%looks.length]);
 // Render the resting desktop geometry, including the transparent margins of
 // both canvases. During a long drag the crown sits directly below the tip.
 function positionPair(){
@@ -356,6 +390,7 @@ function shareStatus(copied,manual=false) {
   if (copied) shareTimer=setTimeout(()=>shareStatus(false),1800);
 }
 $('fit-share').onclick=async()=>{
+  if (localPreview) return;
   const link=trialLink();
   let copied=false;
   try {
@@ -374,27 +409,6 @@ $('fit-share').onclick=async()=>{
 };
 const recording=$('recording');
 const video=recording.querySelector('video');
-const reels={
-  flight:[1080,1350,$('video-caption').textContent],
-  wine:[960,540,'Wine 虚拟桌面 · 模拟输入'],
-  x11:[1460,1120,'X11 虚拟桌面 · 模拟输入']
-};
-for(const button of all('[data-video]')){
-  button.onclick=()=>{
-    if(button.getAttribute('aria-pressed')==='true')return;
-    for(const option of all('[data-video]')) option.setAttribute('aria-pressed',String(button===option));
-    const name=button.dataset.video;
-    const [w,h,caption]=reels[name];
-    video.pause();
-    video.setAttribute('width',w);
-    video.setAttribute('height',h);
-    video.setAttribute('aria-label',button.textContent+' 跟随演示，无声视频');
-    video.setAttribute('poster','media/'+name+'.jpg'+mediaQuery);
-    video.setAttribute('src','media/'+name+'.mp4'+mediaQuery);
-    $('video-caption').textContent=caption;
-    if(animated)video.play().catch(()=>{});
-  };
-}
 if (typeof IntersectionObserver!=='undefined') {
   const videos=new IntersectionObserver(([entry])=>{ if (!entry.isIntersecting) video.pause(); });
   videos.observe(video);
@@ -405,15 +419,47 @@ function download(name) {
   os=name;
   if (current) studioLink();
   for (const b of all('[data-os]')) b.setAttribute('aria-pressed',String(b.dataset.os===name));
-  const {extension,pet:about,cursor,guide}=data[name];
-  $('install-doc').href=repo+'/blob/main/'+guide;
-  $('choices').innerHTML=[['Companion-','桌面跟随',about,'run'],['','系统指针',cursor,'arrow']].map(
-    ([part,label,blurb,id])=>'<article class="choice"><div class="art">'+
-    (part?'':'<img alt="" width="28" height="28" src="media/tools/arrow.svg">')+thumb(id)+'</div>'+
-    '<h3>'+label+'</h3><p class="blurb">'+blurb+'</p>'+
-    '<a class="fetch" href="'+dl+'Snowberry-'+part+name+'.'+extension+
-    '" aria-label="下载 '+name+' '+label+'">'+icon('download')+'下载</a></article>').join('');
+  for (const group of all('[data-guide]')) group.hidden=group.dataset.guide!==name;
+  const {extension,needs}=data[name];
+  $('install-doc').textContent=name+' 详细图解 →';
+  $('install-doc').href='guide-'+name+'.html';
+  $('requirements').textContent=needs;
+  const link=$('package-link'), label=link.querySelector('span');
+  const file='Snowberry-Companion-'+name+'.'+extension;
+  if (bundled) {
+    link.href='../'+file;
+    link.setAttribute('download',file);
+    label.textContent=name+' 桌面包';
+  } else if (localPreview) {
+    link.href='#steps';
+    label.textContent='看 '+name+' 用法';
+  } else {
+    link.href=dl+file;
+    label.textContent='下载 '+name+' 版';
+  }
 }
+let commandTimer;
+$('copy-command').onclick=async()=>{
+  const button=$('copy-command'), code=button.querySelector('code');
+  try {
+    await navigator.clipboard.writeText(code.textContent);
+    $('command-status').textContent='命令已复制';
+    button.querySelector('use').setAttribute('href','#check');
+    clearTimeout(commandTimer);
+    commandTimer=setTimeout(()=>{
+      button.querySelector('use').setAttribute('href','#copy-icon');
+      $('command-status').textContent='';
+    },1800);
+  } catch {
+    // file:// previews and restrictive clipboard settings still allow selecting text.
+    if (os!=='Linux')return;
+    const range=document.createRange(), selection=window.getSelection();
+    range.selectNodeContents(code);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    $('command-status').textContent='命令已选中，请手动复制';
+  }
+};
 for (const b of all('[data-platform]')) b.onclick=e=>{
   // Keep real links for copy, long press and opening on another device.
   if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -470,7 +516,7 @@ function frameLabel(frame,count,id) {
   }
 }
 function choose(id, keepAddress=false, startFrame=null) {
-  // A paused comparison can go back and forth between the two categories
+  // A paused comparison can go back and forth between categories
   // and individual clips. Restore the inspected pose until playback resumes.
   if (current && !detailsPlaying) {
     heldPoses.set(current, Number(scrub.value)-1);
@@ -478,9 +524,9 @@ function choose(id, keepAddress=false, startFrame=null) {
   }
   const item=byId[id];
   const reaction=item.group==='跟随';
-  const key=reaction?'follow':'cursor';
+  const key=galleryOf(item);
   if (!subset?.includes(id)) {
-    subset=clips.filter(c=>(c.group==='跟随')===reaction).map(c=>c.id);
+    subset=clips.filter(c=>galleryOf(c)===key).map(c=>c.id);
     $('list').innerHTML=subset.map(k=>
       '<button class="tile" type="button" data-id="'+k+'"><span class="tile-art">'+
       (reaction?thumb(k):'<img width="42" height="42" alt="" src="media/tools/'+k+'.svg">')+
@@ -640,13 +686,13 @@ function next(dir) {
 }
 $('previous').onclick=()=>next(-1);
 $('next').onclick=()=>next(1);
-// Allow a one-finger swipe through the enlarged pictures. Vertical scrolling,
-// pinching, the real-size hotspot field and live dragging own their gestures.
+// The gallery is outside the follower's gesture surface, so one-finger
+// swipes here still work during a trial. Leave the hotspot tester alone.
 const stage=$('stage');
 let swipe;
 stage.onpointerdown=e=>{
   swipe=null;
-  if (e.pointerType!=='touch' || !e.isPrimary || following || !field.hidden ||
+  if (e.pointerType!=='touch' || !e.isPrimary || !field.hidden ||
       e.target.closest('button')) return;
   swipe={x:e.clientX,y:e.clientY,id:e.pointerId,clip:current};
 };
@@ -654,7 +700,7 @@ stage.onpointercancel=()=>{swipe=null;};
 stage.onpointerup=e=>{
   const start=swipe;
   swipe=null;
-  if (!start || start.id!==e.pointerId || start.clip!==current || following || !field.hidden) return;
+  if (!start || start.id!==e.pointerId || start.clip!==current || !field.hidden) return;
   const dx=e.clientX-start.x, dy=e.clientY-start.y;
   if (Math.abs(dx)>=Math.max(38,stage.clientWidth*.13,Math.abs(dy)*1.65)) next(dx<0?1:-1);
 };

@@ -226,3 +226,7 @@ class Props:
         for name in ['copy', 'twin', 'menu', 'letter', 'cell']:
             root = self.nodes[name] = pivot('PROP · ' + name, owner.body)
             card(root, owner.m, 'copy' if name == 'twin' else name)
+        import feelings
+        import chores
+        feelings.register(self, owner)
+        chores.register(self, owner)

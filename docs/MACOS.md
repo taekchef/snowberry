@@ -5,7 +5,7 @@
 ## 选一份主题
 
 1. macOS 15 及以前选 `macOS-15-and-earlier`。macOS 26 Tahoe 起可试 `macOS-26-and-later`，请先确认所用 Mousecape 支持新系统的指针名称。
-2. 想看动作选 `Animated`，喜欢静态选 `Static`。双服装版中，`Berry` 是草莓装，`Daisy` 是雏菊毛衣。
+2. 想看动作选 `Animated`，喜欢静态选 `Static`。如果导出了多套装扮，按文件名前缀挑一套。
 3. `32pt` 是标准大小，`48pt` 是放大版。每份都含普通屏和 Retina 两档图像，只要导入一份。
 
 例如，在 macOS 15 上试草莓装，可选 `macOS-15-and-earlier/Animated/Berry-32pt.cape`。
@@ -35,4 +35,4 @@ Mousecape 使用 macOS 私有接口。新版系统目录额外写入 ArrowS 和 
 - [Tahoe 新标识](https://github.com/alexzielenski/Mousecape/issues/287) 与 [恢复问题记录](https://github.com/alexzielenski/Mousecape/issues/265)
 - [新版标识的备份和恢复修复提案](https://github.com/alexzielenski/Mousecape/pull/308)
 
-Mousecape 由第三方维护，请遵守其使用许可。双服装版的角色权利说明见 NOTICE.txt。
+Mousecape 由第三方维护，请遵守其使用许可。素材的许可范围请看包内的 NOTICE.txt。

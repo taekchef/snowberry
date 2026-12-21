@@ -113,14 +113,63 @@ def test(page,url,build,folder,touch,full):
             if r.url.startswith('http') and not r.url.startswith(url) else None)
     page.goto(url+'mix.html',wait_until='load')
     expect(page.locator('#slots button')).to_have_count(17)
-    expect(page.locator('#motions button')).to_have_count(32)
+    expect(page.locator('#motions button')).to_have_count(64)
+    expect(page.locator('#tabs button')).to_have_text(['全部','跟随','表情','常用','调整','拖放','工具'])
     wait_picture(page,'arrow')
+    outfits=page.evaluate('Snowberry.outfits')
+    assert outfits==['berry','daisy','sailor','honey','lilac']
+    expect(page.locator('.costume button')).to_have_count(len(outfits))
+    original=page.url.split('#')[-1]
+    assert original.startswith('v2-') and len(original)==20
+    # Invalid outfit numbers in an otherwise well-formed bookmark must
+    # fall back to the default recipe without requesting arbitrary assets.
+    broken='zA'*17
+    page.goto(url+'mix.html?outfit=berry&role=arrow#v3-'+broken)
+    wait_picture(page,'arrow')
+    assert page.url.split('#')[-1]==original
+    for outfit in outfits[2:]:
+        click(page,f'[data-outfit={outfit}]')
+        wait_picture(page,'arrow')
+        code=page.url.split('#')[-1]
+        assert code.startswith('v3-') and len(code)==37
+        assert code[3:5]=='ABCDE'[outfits.index(outfit)]+'A'
+        page.reload()
+        wait_picture(page,'arrow')
+        expect(page.locator(f'[data-outfit={outfit}]')).to_have_attribute('aria-pressed','true')
+        expect(page.locator('#slots [data-id=arrow]')).to_have_attribute('data-edited','true')
+        click(page,'#restore-one')
+        assert page.url.split('#')[-1]==original
+        click(page,'#undo-change')
+        assert page.url.split('#')[-1]==code
+        click(page,'#reset')
+        wait_picture(page,'arrow')
     sizes=[320,360,390,412,550,680,690,691,720,768,810,390] if touch else [1920,1440,1280,1111,1110,1024,950,936,935,1280]
     for w in sizes:
         page.set_viewport_size({'width':w,'height':844 if touch else 900})
         assert page.evaluate('document.documentElement.scrollWidth<=innerWidth'),w
+        assert page.evaluate("""() => Array.from(document.querySelectorAll('#tabs,#tabs button,#motions button'))
+            .every(box=>box.scrollWidth<=box.clientWidth+1)"""),('Motion labels',w)
+        assert page.evaluate("""() => {
+          const panel=document.getElementById('stage').getBoundingClientRect();
+          const row=document.querySelector('.costume').getBoundingClientRect();
+          return row.left>=panel.left && row.right<=panel.right;
+        }"""),w
         if w in (320,390,691,936,1280):
             page.screenshot(path=folder/f'width-{w}.png',full_page=True)
+    click(page,'#tabs [data-group="表情"]')
+    expect(page.locator('#motions button:visible')).to_have_count(16)
+    click(page,'#motions [data-clip="shiver"]')
+    click(page,'[data-outfit="lilac"]')
+    wait_picture(page,'arrow')
+    expect(page.locator('#name')).to_contain_text('冷得直哆嗦')
+    expect(page.locator('#point')).to_contain_text('48 帧')
+    save_pair(page,folder,'Snowberry-lilac-arrow-shiver')
+    state=page.evaluate('Snowberry.states[0]')
+    state.update(frames=48)
+    check_animation(folder/'Snowberry-lilac-arrow-shiver.ani',state,[32,48,64,96],
+                    folder/'Snowberry-lilac-arrow-shiver.cur',20)
+    click(page,'#reset')
+    wait_picture(page,'arrow')
     click(page,'#next')
     wait_picture(page,'link')
     trial(page,folder,touch,'link',48)
@@ -183,25 +232,31 @@ def test(page,url,build,folder,touch,full):
     expect(page.locator('#name')).to_contain_text('抱紧草莓')
     assert page.url.split('#')[-1]==code.split('#')[-1]
     if full and not touch:
-        # A deterministic recipe covering both outfits and 17 non-default gestures.
+        # A deterministic recipe covering every outfit and 17 non-default gestures.
         click(page,'#shuffle')
         click(page,'#undo-change')
-        data=page.evaluate('Snowberry.states')
+        data=page.evaluate('Snowberry.reactions.slice(15)')
         import copy
         shuffled=copy.deepcopy(catalog)
         for j,state in enumerate(shuffled['states']):
-            state['clip']=data[(j+13)%32]['id']
-            state['outfit']=['berry','daisy'][j%2]
+            state['clip']=data[j]['id']
+            state['outfit']=outfits[j%len(outfits)]
             assert state['clip']!=state['id']
         page.locator('#recipe').set_input_files(dict(name='custom.json',mimeType='application/json',
                                                      buffer=json.dumps(shuffled).encode('utf8')))
         expect(page.locator('#toast')).to_contain_text('已导入')
         wait_picture(page,'arrow')
+        bookmark=page.url
+        assert '#v3-' in bookmark
+        page.reload()
+        wait_picture(page,'arrow')
+        assert page.url==bookmark
         more=folder/'mixed'
         more.mkdir(exist_ok=True)
         saved=save(page,more,build)
         result=json.loads(saved.read_text('utf-8'))
         assert [s['clip'] for s in shuffled['states']]==[s['clip'] for s in result['states']]
+        assert [s['outfit'] for s in shuffled['states']]==[s['outfit'] for s in result['states']]
     assert not errors,errors
 
 

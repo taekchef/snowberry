@@ -7,7 +7,8 @@
   if (location.protocol==='file:') return;
   // Start fetching the one shared grid before WebGL context setup blocks
   // layout. The preview and the gallery use this very same URL.
-  const outfit=new URLSearchParams(location.search).get('outfit')==='daisy'?'daisy':'berry';
+  const requested=new URLSearchParams(location.search).get('outfit');
+  const outfit=app.outfits.includes(requested)?requested:app.outfits[0];
   const grid=document.createElement('link');
   grid.rel='preload';
   grid.as='image';
@@ -33,7 +34,7 @@
     }};
   }
   async function load(outfit,clip,preview=false){
-    if (!['berry','daisy'].includes(outfit)||!clips.has(clip)) throw new Error('Invalid pose');
+    if (!app.outfits.includes(outfit)||!clips.has(clip)) throw new Error('Invalid pose');
     let key=outfit+'/'+clip.id;
     // Reuse a full sheet already requested by the maker. A preview sheet
     // always has its own key and can never become an export source.

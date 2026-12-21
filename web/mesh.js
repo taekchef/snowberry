@@ -8,11 +8,22 @@
   const jobs = new Map();
   const ready = new Map();
   const identity = () => new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+  // Contact shadows in each accessory's animated coordinates. Caps use
+  // radius, centre height and half height. Hair clips use ellipsoid axes
+  // and a positive opacity, to avoid a broad hat shadow on one temple.
+  const headwear=new Map([
+    ['CTRL · strawberry hat',[.557,.196,.234,0]],
+    ['CTRL · sailor cap',[.43,.195,.22,0]],
+    ['CTRL · honey pin',[.203,.117,.123,.17]],
+    ['CTRL · lilac bow',[.311,.129,.142,.14]]
+  ]);
+  const emotions=new Set(app.reactions.slice(16).map(clip=>clip.id));
   // Upper bounds on the horizontal reach of each animated prop are checked
   // against every pose in tests/check_pose_bounds.js, at all camera angles.
   const framing=Object.freeze({
     center:2.02, edge:4.66, exportZoom:.76,
     width(id) {
+      if (emotions.has(id)) return 1.08;
       if (['curious','run','sing','dance','shy','joy','brake'].includes(id)) return 1.13;
       if (['progress','glide','tug','climb','rise','dive','land'].includes(id)) return 1.19;
       if (id==='location'||id==='zoom-in'||id==='zoom-out') return 1.22;
@@ -34,13 +45,20 @@
       const buffer = await new Response(unzip).arrayBuffer();
       const scene = parse(buffer, name);
       ready.set(name,scene);
+      // Keep only the last two GLBs in memory during quick outfit changes.
+      if (ready.size>2) ready.delete(ready.keys().next().value);
       job.resolve(scene);
     } catch (e) { job.reject(e); }
   };
   function load(name) {
-    if (ready.has(name)) return Promise.resolve(ready.get(name));
+    if (!app.outfits.includes(name)) return Promise.reject(new Error('Unknown outfit'));
+    if (ready.has(name)) {
+      const scene=ready.get(name);
+      ready.delete(name);
+      ready.set(name,scene);
+      return Promise.resolve(scene);
+    }
     if (jobs.has(name)) return jobs.get(name).promise;
-    if (!['berry','daisy'].includes(name)) return Promise.reject(new Error('Unknown outfit'));
     const source = document.createElement('script');
     const job = {};
     job.promise = new Promise((resolve,reject) => {
@@ -71,7 +89,7 @@
     const len=get(12);
     const doc=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,20,len)));
     if (doc.extras.outfit!==outfit || len%4 || get(20+len)!==bytes.byteLength-28-len ||
-        get(24+len)!==0x004e4942 || doc.animations.length!==48)
+        get(24+len)!==0x004e4942 || doc.animations.length!==app.states.length+app.reactions.length)
       throw new Error('Unexpected clip set');
     const binary=new Uint8Array(bytes,28+len);
     if (packed) {
@@ -118,12 +136,15 @@
         const out=records[sampler.output];
         const count=anim.extras.frames;
         const frames=[];
-        let k=0;
+        let k=0,previous=-1,pose;
         // The extra terminal sample closes loops, or holds the last pose of
         // a one-shot. The exporter only prunes keys in constant intervals.
         for (let j=0; j<=count; j++) {
           while (k+1<input.length && input[k+1]<=j/20+.00001) k++;
-          frames.push(out.data.subarray(k*out.size,(k+1)*out.size));
+          // Pruned holds can reuse one read-only view for many frames.
+          if (k!==previous) pose=out.data.subarray(k*out.size,(k+1)*out.size);
+          previous=k;
+          frames.push(pose);
         }
         return { node:nodes[c.target.node], key:c.target.path, frames,
           step:sampler.interpolation==='STEP', sample:new Float32Array(out.size) };
@@ -246,6 +267,7 @@
     uniform highp int kind;
     uniform highp sampler3D fleece;
     uniform bool garment, clay;
+    uniform vec4 capSize;
     in vec3 albedo, normal, uvw, jawSpace, coatSpace, hatSpace;
     in float height;
     out vec4 color;
@@ -271,6 +293,14 @@
       float d=length(max(vec2(side,cap),vec2(0.)));
       return mix(.83,1.,smoothstep(-.02,.135,d));
     }
+    float hatLight(vec3 p) {
+      if (capSize.w>0.) {
+        float r=length(p/capSize.xyz);
+        return mix(1.-capSize.w,1.,smoothstep(.57,1.54,r));
+      }
+      float rim=max(length(p.xy)-capSize.x,abs(p.z-capSize.y)-capSize.z);
+      return mix(.78,1.,smoothstep(-.02,.145,rim));
+    }
     void main() {
       vec3 n=normalize(normal);
       vec3 c=albedo;
@@ -280,8 +310,7 @@
         float rim=1.-max(0.,n.z);
         c=vec3(.985,.936,.875)*(.147+.52*key+.114*max(0.,n.z)+.064*rim*rim);
         if (kind==2 || kind>=6) {
-          float cap=max(length(hatSpace.xy)-.557,abs(hatSpace.z-.196)-.234);
-          c*=coatLight(coatSpace)*mix(.78,1.,smoothstep(-.02,.145,cap));
+          c*=coatLight(coatSpace)*hatLight(hatSpace);
         }
       } else if (kind!=1) {
         vec3 light=normalize(vec3(.64,.56,.63));
@@ -304,8 +333,7 @@
           c*=1.+(.168*down+.201*tip)*(kind==2 ? 1. : .58);
           if (kind==2 || kind>=6) {
             // Let the cast shadow move with the cap.
-            float cap=max(length(hatSpace.xy)-.557,abs(hatSpace.z-.196)-.234);
-            c*=coatLight(coatSpace)*mix(.78,1.,smoothstep(-.02,.145,cap));
+            c*=coatLight(coatSpace)*hatLight(hatSpace);
           }
           if (kind==5 || kind==6) {
             // Soften the overhead key. Restore warm bounce lost where
@@ -393,12 +421,30 @@
     createFleece(gl);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind','head','coat','garment','hasHat','hat','clay']
+    const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind','head','coat','garment','hasHat','hat','capSize','clay']
         .map(k=>[k,gl.getUniformLocation(program,k)]));
     // Five GLB materials with separate shading for the face, paint and ears.
     const kinds=['Cotton','Ink','Velvet','Knit','Polish'];
     const channels=['POSITION','NORMAL','COLOR_0','JOINTS_0','WEIGHTS_0'];
     let model=null, head=null, coat=null, hat=null, vbo=null, ebo=null, commands=[];
+    // A GLB interleaves geometry with the tracks for every gesture. WebGL
+    // requires separate vertex and index buffers, but neither needs the
+    // animation data. Pack each accessor once, leaving the GLB untouched.
+    function uploadParts(target,ids) {
+      const offsets=new Map();
+      let bytes=0;
+      for (const id of new Set(ids)) {
+        offsets.set(id,bytes);
+        bytes=(bytes+model.records[id].data.byteLength+3)&~3;
+      }
+      const packed=new Uint8Array(bytes);
+      for (const [id,offset] of offsets) {
+        const {start,data}=model.records[id];
+        packed.set(model.binary.subarray(start,start+data.byteLength),offset);
+      }
+      gl.bufferData(target,packed,gl.STATIC_DRAW);
+      return offsets;
+    }
     function release() {
       for (const c of commands) gl.deleteVertexArray(c.vao);
       if (vbo) gl.deleteBuffer(vbo);
@@ -413,14 +459,16 @@
       model=data;
       head=data.order.find(node=>node.name==='CTRL · head');
       coat=data.order.find(node=>node.name==='CTRL · hem');
-      hat=data.order.find(node=>node.name==='CTRL · strawberry hat');
+      hat=data.order.find(node=>headwear.has(node.name));
       gl.uniform1i(uni.hasHat,hat?1:0);
+      gl.uniform4fv(uni.capSize,hat?headwear.get(hat.name):[0,0,0,0]);
+      const parts=data.doc.meshes.flatMap(mesh=>mesh.primitives);
       vbo=gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
-      gl.bufferData(gl.ARRAY_BUFFER,data.binary,gl.STATIC_DRAW);
+      const vertices=uploadParts(gl.ARRAY_BUFFER,parts.flatMap(p=>Object.values(p.attributes)));
       ebo=gl.createBuffer();
       gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ebo);
-      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,data.binary,gl.STATIC_DRAW);
+      const triangles=uploadParts(gl.ELEMENT_ARRAY_BUFFER,parts.map(p=>p.indices));
       for (const node of model.order) {
         if (node.mesh===undefined) continue;
         for (const primitive of model.doc.meshes[node.mesh].primitives) {
@@ -431,7 +479,7 @@
             const loc=channels.indexOf(key);
             const r=model.records[idx];
             gl.enableVertexAttribArray(loc);
-            gl.vertexAttribPointer(loc,r.size,r.type,r.normalized,0,r.start);
+            gl.vertexAttribPointer(loc,r.size,r.type,r.normalized,0,vertices.get(idx));
           }
           let kind=kinds.indexOf(model.doc.materials[primitive.material].name);
           // Paint that feathers into the fleece should share its texture space.
@@ -442,11 +490,13 @@
           const garment=!!head && /^CTRL · (hem|collar|shoulder)/.test(node.name);
           // The head precedes its painted children in scene order. At a
           // grazing angle, ink raised above the fleece can project past it.
-          // Blush includes both the feathered patch and three fine strokes.
-          const paint=(kind===1 || kind===5 || node.name==='CTRL · blush') && head &&
+          // The blush, angry eyes and starry eyes include several materials.
+          // Mask their highlights too, and suppress them all in clay mode.
+          const paint=(kind===1 || kind===5 || /^CTRL · (blush|scowl|starlight)/.test(node.name)) && head &&
             (node.parent===head || node.parent?.parent===head);
           const stencil=node===head?1:paint?2:0;
-          commands.push({vao,node,kind,garment,stencil,index:model.records[primitive.indices]});
+          commands.push({vao,node,kind,garment,stencil,index:model.records[primitive.indices],
+                         offset:triangles.get(primitive.indices)});
         }
       }
       gl.bindVertexArray(null);
@@ -488,7 +538,7 @@
         gl.uniform1i(uni.skin,c.node.skin===undefined?0:1);
         gl.uniform1i(uni.kind,c.kind);
         gl.bindVertexArray(c.vao);
-        gl.drawElements(gl.TRIANGLES,c.index.count,c.index.type,c.index.start);
+        gl.drawElements(gl.TRIANGLES,c.index.count,c.index.type,c.offset);
       }
       if (stencil) gl.disable(gl.STENCIL_TEST);
       gl.bindVertexArray(null);

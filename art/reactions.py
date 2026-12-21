@@ -384,5 +384,9 @@ def act(p, name, t):
         p.swing += .148*s
         float_prop(p,'chime',t,.046,.479,-1,2.046,1.246)
         float_prop(p,'bell',t,.492,.482,1,2.143,1.176)
+    elif name in ('sweep', 'water', 'snack'):
+        import chores
+        chores.act(p, name, t)
     else:
-        raise ValueError('No motion: '+name)
+        import feelings
+        feelings.act(p, name, t)

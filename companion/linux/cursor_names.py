@@ -11,6 +11,11 @@ from gi.repository import GLib
 from shape import signature
 
 
+# Active replacement cursors keep their public role but carry a private
+# resource name, so teardown never overwrites a user's fresh selection.
+ACTIVE = b'Snowberry.Live.'
+
+
 class _Notify(C.Structure):
     _fields_ = [('type', C.c_int), ('serial', C.c_ulong), ('synthetic', C.c_int),
                 ('display', C.c_void_p), ('window', C.c_ulong), ('subtype', C.c_int),
@@ -25,6 +30,7 @@ class _Event(C.Union):
 class CursorNames:
     def __init__(self, display, aliases):
         self.role = self.connection = self.watch = None
+        self.on_name = None
         self.aliases = {name.encode('ascii'): role for name, role in aliases.items()}
         self.cache = {}
         try:
@@ -74,10 +80,16 @@ class CursorNames:
                 # retain an unknown application-defined name.
                 if len(self.cache) >= 128:
                     self.cache.clear()
-                self.cache[atom] = self.aliases.get(C.string_at(address))
+                name = C.string_at(address)
+                live = name.startswith(ACTIVE)
+                role = self.aliases.get(name[len(ACTIVE):] if live else name)
+                self.cache[atom] = (None if live or not role else name, role)
             finally:
                 self.free(address)
-        return self.cache[atom]
+        name, role = self.cache[atom]
+        if self.on_name and name:
+            self.on_name(name, role)
+        return role if role != 'arrow' else None
 
     def _read(self, _fd, flags):
         if flags & (GLib.IO_ERR | GLib.IO_HUP | GLib.IO_NVAL):
@@ -97,4 +109,5 @@ class CursorNames:
         if self.connection:
             self.disconnect(self.connection)
         self.role = self.connection = self.watch = None
+        self.on_name = None
         self.cache.clear()
