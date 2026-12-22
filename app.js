@@ -1,5 +1,5 @@
-import {createMascot, turntable, followerOffsets} from './motion.js?v=c6ef1629da87';
-import clips from './media/actions.js?v=12255cc9ed97';
+import {createMascot, turntable, followerOffsets} from './motion.js?v=98a0ab246e77';
+import clips from './media/actions.js?v=7e835f9f1ea5';
 
 const $ = id => document.getElementById(id);
 const all = query => [...document.querySelectorAll(query)];
@@ -8,7 +8,7 @@ const mediaQuery = root.dataset.media ? '?v='+root.dataset.media : '';
 const reduce = matchMedia('(prefers-reduced-motion: reduce)');
 const touch = matchMedia('(hover: none) and (pointer: coarse)');
 const byId = Object.fromEntries(clips.map((clip, i) => [clip.id, {...clip,index:i}]));
-const dl = 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/';
+const dl = 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/';
 // A private preview opts in through the HTML, never a URL parameter.
 // Only the all-in-one archive has desktop packages beside Snowberry-Preview.
 const localPreview = root.hasAttribute('data-local');
@@ -148,6 +148,7 @@ function restHint(){
 }
 const pet = createMascot($('follower'),{
   source:petSrc, outfit, follow:document, enabled:false, touch:true, tuning,
+  rig:window.Snowberry?.followerRig?.(),
   poster:look=>{
     const image=$('pet').querySelector('img');
     return look===outfit && image.currentSrc===image.src ? image : null;
