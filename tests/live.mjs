@@ -2,6 +2,7 @@
 // Exercise the real pre-skinning layer without relying on the GPU or a monitor.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
 import {gzipSync} from 'node:zlib';
 const table=name=>JSON.parse(readFileSync(new URL('../art/'+name+'.json',import.meta.url)));
 const glb=readFileSync(process.argv[2]||'build/model/berry/Snowberry.glb');
@@ -110,3 +111,49 @@ for(const {id,frames} of [...app.states,...app.reactions]){
 scene.update('arrow',0);
 assert(Buffer.from(scene.bytes).equals(glb),'live playback changed an authored key');
 console.log('OK · 64 actions, continuous turns, planted feet and unmodified source keys');
+
+// Check the actual site adapter without needing a particular graphics driver.
+// The offline studio should still work when the small follower uses sheets.
+const adapter=readFileSync(new URL('../site/rig.js',import.meta.url),'utf8');
+async function checkFollower(renderer,shouldLoad) {
+  let now=0,loads=0,released=0;
+  const gl={
+    getExtension:()=>renderer?{UNMASKED_RENDERER_WEBGL:1}:null,
+    getParameter:()=>renderer,
+  };
+  const canvas={
+    addEventListener(){},
+    getContext(type,options){
+      assert.equal(type,'webgl2');
+      assert.equal(options.failIfMajorPerformanceCaveat,true);
+      return renderer==='denied'?null:gl;
+    }
+  };
+  const api={
+    geometry:{
+      viewer:()=>({upload(){},release(){released++;}}),
+      load:async()=>{ loads++;return scene; },
+    },
+    motionPlayer:()=>({draw:()=>({frame:5}),trail(){}}),
+  };
+  runInNewContext(adapter,{window:{Snowberry:api,WebGL2RenderingContext:true,DecompressionStream:true},
+    document:{createElement:()=>canvas},navigator:{},performance:{now:()=>now}});
+  const rig=api.followerRig();
+  rig.prepare(outfit);
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(loads,Number(shouldLoad),renderer);
+  assert.equal(rig.ready(outfit),shouldLoad,renderer);
+  if(!shouldLoad)return;
+  const ctx={canvas:{width:64,height:64},clearRect(){},drawImage(){}};
+  for(now of [0,16,520,536,552,950])assert.equal(rig.draw(ctx,null,{}),5);
+  now=1350;
+  assert.equal(rig.draw(ctx,null,{}),undefined);
+  assert.equal(released,1);
+  rig.prepare(outfit);
+  assert.equal(loads,1);
+  assert(!rig.ready(outfit));
+}
+for(const renderer of ['denied','ANGLE (SwiftShader Device)','llvmpipe (LLVM)','Microsoft Basic Render Driver'])
+  await checkFollower(renderer,false);
+for(const renderer of ['Apple GPU',null])await checkFollower(renderer,true);
+console.log('OK · software fallback, hidden renderer info, transient pause and persistent stalls');

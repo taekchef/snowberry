@@ -3,6 +3,18 @@
 // canvas survives a context loss, missing model or unsupported browser.
 (() => {
   const app=window.Snowberry;
+  function canFollowIn3D(canvas) {
+    // Keep the same drawing buffer as geometry.viewer. Some browsers grant
+    // this context even when every draw would block the input thread on CPU.
+    const gl=canvas.getContext('webgl2',{alpha:true,antialias:true,stencil:true,
+      preserveDrawingBuffer:true,failIfMajorPerformanceCaveat:true});
+    if(!gl)return false;
+    const info=gl.getExtension('WEBGL_debug_renderer_info');
+    if(!info)return true;
+    // Local capability check only. Never store the renderer string.
+    return !/swiftshader|llvmpipe|softpipe|software rasterizer|microsoft basic render driver/i
+      .test(gl.getParameter(info.UNMASKED_RENDERER_WEBGL));
+  }
   app.followerRig=()=>{
     if (!window.WebGL2RenderingContext || !window.DecompressionStream ||
         navigator.connection?.saveData) return null;
@@ -23,6 +35,7 @@
         canvas.width=canvas.height=416;
         canvas.addEventListener('webglcontextlost',release,{once:true});
         try {
+          if(!canFollowIn3D(canvas)) { release(); return; }
           viewer=app.geometry.viewer(canvas);
         } catch {
           release();
@@ -45,7 +58,9 @@
       // A software WebGL implementation can be slower than the original
       // sheets. Don't force a visitor to stay on a stalled rendering path.
       slow=dt>.047?slow+1:Math.max(0,slow-1);
-      if (slow>=9) { release(); return; }
+      // Two severe stalls would already span the gesture sampling window.
+      // A single pause (such as switching tabs) must not disable live motion.
+      if (slow>=9 || (dt>.25 && slow>=2)) { release(); return; }
       const {frame}=player.draw(viewer,{...pose,dt});
       for (const target of [ctx,mirror]) {
         if(!target)continue;
