@@ -29,7 +29,7 @@ import studio
 import studio_card
 import asset_urls
 import getting_started
-from contact import footprints
+from contact import WEBGL, footprints, framing
 
 RESPONSES = json.loads((ROOT/'art/reactions.json').read_text(encoding='utf-8'))
 NOTES = {
@@ -150,6 +150,10 @@ def assets(cache, build, out, resume, native_only=False):
     for prop in ('stage','flower','berry'):
         with Image.open(cache/'set'/(prop+'.png')) as picture:
             picture.save(out/(prop+'.webp'), quality=92, method=5)
+    cameras = {framing(cache/outfit) for outfit in OUTFITS}
+    if len(cameras) != 1:
+        raise ValueError('All outfits must use the same camera for shared shadow tracks')
+    camera = cameras.pop()
     items = []
     for state in RESPONSES+STATES:
         name = state['id']
@@ -159,9 +163,10 @@ def assets(cache, build, out, resume, native_only=False):
         item = dict(id=name, name=CUES[name] if extra else state['name'], action=state['action'],
                     group='跟随' if extra else state['group'],
                     cue=NOTES[name] if extra else state['cue'], frames=count, still=still)
-        item['ground'] = footprints(name, count)
+        item['ground'] = footprints(name, count, camera)
         if name=='arrow':
-            item['spinGround'] = footprints('spin', 48)
+            item['groundCamera'] = 'webgl' if camera == WEBGL else 'cycles'
+            item['spinGround'] = footprints('spin', 48, camera)
         if not extra:
             graphic(out,name)
             item.update(hotspot=hotspot(name,32))
@@ -213,7 +218,15 @@ def runtime(out):
     motion=(out/'motion.js').read_text('utf-8')
     assert motion.count('export function ')==3
     motion=motion.replace('export function ','function ')
-    body="(function(){\n'use strict';\n"+data+motion+'\n'+app.removeprefix(imports)+'\n})();\n'
+    # No model is loaded until the first follow gesture. Keeping the small
+    # renderer here lets the offline package run from file:// as well.
+    def table(name):
+        return json.loads((ROOT/'art'/(name+'.json')).read_text('utf8'))
+    cfg=dict(states=table('states'),reactions=table('reactions'),outfits=list(OUTFITS))
+    rig='window.Snowberry='+json.dumps(cfg,ensure_ascii=False,separators=(',',':'))+';\n'
+    rig+='\n'.join(path.read_text('utf8') for path in
+                   (ROOT/'web/mesh.js', ROOT/'web/live.js', SITE/'rig.js'))
+    body="(function(){\n'use strict';\n"+rig+'\n'+data+motion+'\n'+app.removeprefix(imports)+'\n})();\n'
     return body
 
 
@@ -237,7 +250,7 @@ def local_preview(folder, bundled=False):
     html=html.replace('<html lang="zh-Hans">',f'<html lang="zh-Hans" data-local="{attr}">')
     html=re.sub(r'(<a\b[^>]*?\bdata-public\b[^>]*?) href="[^"]*"',r'\1 hidden',html)
     html=re.sub(r'<noscript>.*?</noscript>', '<noscript>本地预览需要 JavaScript。</noscript>',html)
-    assert '/v3.2.0' not in html
+    assert '/v3.7.0' not in html
     home.write_text(html,encoding='utf-8',newline='\n')
     # Hide the public share button in the matching private copy of the studio.
     data=folder/'media/data.js'

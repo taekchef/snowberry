@@ -1,4 +1,4 @@
-# 雪美和草莓指针 · Linux
+# 雪美和草莓指针 · Linux 3.7.0
 
 **看图上手**　解压后打开 `Snowberry-Guide.png`。
 
@@ -8,7 +8,9 @@
 
 **X11**　移动鼠标，雪美就会跟上来。支持临时换指针的桌面会同时显示草莓。面板里点「装扮」换衣服，最小化后照常跟随。点「退出」收起雪美，恢复临时换过的指针。
 
-**Wayland**　选一套衣服，点「安装雪美指针」。再到 KDE「系统设置 → 光标」或 GNOME「优化 → 外观 → 光标」选择刚装好的 Snowberry 主题。雪美和草莓会一起出现在光标上。Wayland 只提供系统指针，八向跟随和手势需要 X11 会话。
+**Wayland**　选一套衣服，点「安装雪美指针」。再到 KDE「系统设置 → 光标」或 GNOME「优化 → 外观 → 光标」选择名称里有 3.7.0 的 Snowberry 主题。雪美和草莓会一起出现在光标上。Wayland 只提供系统指针，八向跟随和手势需要 X11 会话。
+
+**从旧版升级**　先退出旧版，解压到新文件夹，再从新文件夹启动。带雪美的新旧主题可以共存，想换回旧版时在系统设置里重新选它。已经装好的纯草莓主题可以继续用。
 
 ## 和她打个招呼
 
@@ -42,7 +44,7 @@
 
 ## 命令行
 
-在解压目录运行 `sh ./Snowberry.sh --help` 查看选项。示例 `sh ./Snowberry.sh --outfit sailor --size 80 --gap 16 --sensitivity calm --minimized`。可加 `--no-pointer` 保留原指针。
+在解压目录运行 `sh ./Snowberry.sh --version` 查看版本，运行 `sh ./Snowberry.sh --help` 查看选项。示例 `sh ./Snowberry.sh --outfit sailor --size 80 --gap 16 --sensitivity calm --minimized`。可加 `--no-pointer` 保留原指针。
 
 只有系统 Python 也能安装指针主题。运行 `sh ./Snowberry.sh --install-pointer --outfit berry`，然后在系统光标设置里选择主题。装扮代号依次为 `berry` 草莓装、`daisy` 雏菊毛衣、`sailor` 海风水手服、`honey` 蜂蜜小裙和 `lilac` 丁香花裙。省略 `--outfit berry` 只装草莓工具图标。安装器遇到同名文件会保留原件。
 

@@ -7,7 +7,7 @@ import shutil
 import json
 import subprocess
 import tempfile
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 from package_windows import archive
 from theme import LABELS, OUTFITS, ROOT, STATES
@@ -85,6 +85,48 @@ def bundle_source(tmp,build,dist):
     with ZipFile(target) as archive:
         assert archive.testzip() is None
         print(target.name,archive.comment.decode('ascii'),digest(target),flush=True)
+
+
+def bundle_models(build,dist):
+    """Add just the five GLBs to the public source snapshot, never the local cache."""
+    source=dist/'Snowberry-Source.zip'
+    target=dist/'Snowberry-Source-Models.zip'
+    prefix='Snowberry-Source/'
+    checks={}
+    def append_model(out,name,data):
+        item=ZipInfo(prefix+name,(2026,1,1,0,0,0))
+        item.create_system=3
+        item.external_attr=0o100644 << 16
+        out.writestr(item,data,compress_type=ZIP_DEFLATED,compresslevel=6)
+    with ZipFile(source) as src, ZipFile(target,'w') as out:
+        out.comment=src.comment
+        for entry in src.infolist():
+            if not entry.filename.startswith(prefix) or '..' in Path(entry.filename).parts:
+                raise ValueError('Expected a source archive created by bundle_source')
+            data=src.read(entry)
+            if not entry.is_dir():
+                name=entry.filename[len(prefix):]
+                if name.startswith('build/') or name=='SHA256SUMS.txt' or name in checks:
+                    raise ValueError('Unexpected generated file in source archive')
+                checks[name]=sha256(data).hexdigest()
+            out.writestr(entry,data)
+        for key in MODELS:
+            path=build/'model'/key/'Snowberry.glb'
+            if path.is_symlink() or not path.is_file():
+                raise ValueError(f'Missing regular model file for {key}')
+            data=path.read_bytes()
+            if not data.startswith(b'glTF') or digest(dist/(MODELS[key]+'.glb'))!=sha256(data).hexdigest():
+                raise ValueError(f'Distribution model mismatch for {key}')
+            name=f'build/model/{key}/Snowberry.glb'
+            append_model(out,name,data)
+            checks[name]=sha256(data).hexdigest()
+        listing=''.join(f'{checks[k]}  {k}\n' for k in sorted(checks))
+        append_model(out,'SHA256SUMS.txt',listing.encode('utf-8'))
+    with ZipFile(target) as saved:
+        assert saved.testzip() is None
+        for path,checksum in checks.items():
+            assert sha256(saved.read(prefix+path)).hexdigest()==checksum
+        print(target.name,saved.comment.decode('ascii'),digest(target),flush=True)
 
 
 def bundle_cache(tmp,cache,dist):
@@ -205,7 +247,7 @@ def checksums(dist):
 
 if __name__=='__main__':
     p=argparse.ArgumentParser()
-    p.add_argument('targets',nargs='+',choices=['studio','source','viewer','complete','renders','album','webp','sums'])
+    p.add_argument('targets',nargs='+',choices=['studio','source','source-models','viewer','complete','renders','album','webp','sums'])
     p.add_argument('--build',type=Path,default=ROOT/'build')
     p.add_argument('--dist',type=Path,default=ROOT/'dist')
     p.add_argument('--cache',type=Path,help='folder containing all outfits and set')
@@ -219,8 +261,10 @@ if __name__=='__main__':
     dist.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build) as stage:
         tmp=Path(stage)
-        if 'source' in a.targets:
+        if {'source','source-models'}.intersection(a.targets):
             bundle_source(tmp,build,dist)
+        if 'source-models' in a.targets:
+            bundle_models(build,dist)
         if 'viewer' in a.targets:
             bundle_viewer(tmp,dist)
         if 'studio' in a.targets:

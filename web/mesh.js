@@ -21,7 +21,7 @@
   // Upper bounds on the horizontal reach of each animated prop are checked
   // against every pose in tests/check_pose_bounds.js, at all camera angles.
   const framing=Object.freeze({
-    center:2.02, edge:4.66, exportZoom:.76,
+    center:2.02, edge:4.66, exportZoom:.76, companionPitch:.024,
     width(id) {
       if (emotions.has(id)) return 1.08;
       if (['curious','run','sing','dance','shy','joy','brake'].includes(id)) return 1.13;
@@ -158,16 +158,17 @@
       node:nodes[id], bind:inverse.subarray(i*16,i*16+16), dest:palette.subarray(i*16,i*16+16)
     }));
     let last=null;
-    function update(id, frame) {
+    function update(id, frame, layer) {
       const clip=clips.get(id);
-      if (last!==clip) {
+      if (last!==clip || layer) {
         for (let i=0; i<nodes.length; i++) {
           const init=doc.nodes[i], node=nodes[i];
           if (init.translation) node.translation=init.translation;
           if (init.rotation) node.rotation=init.rotation;
           if (init.scale) node.scale=init.scale;
         }
-        last=clip;
+        // A live pass may override channels absent from this clip.
+        last=layer ? null : clip;
       }
       if (clip) {
         const t=frame%clip.count, i=Math.floor(t), u=t-i;
@@ -177,6 +178,7 @@
             ? a : between(track.sample,a,b,u);
         }
       }
+      if (layer) layer(between);
       for (const n of order) {
         compose(n.local,n.translation,n.rotation,n.scale);
         if (n.parent) multiply(n.world,n.parent.world,n.local);
@@ -234,21 +236,32 @@
     layout(location=2) in vec4 pigment;
     layout(location=3) in vec4 joints;
     layout(location=4) in vec4 weights;
-    uniform mat4 world, bones[3], head, coat, hat;
+    layout(location=5) in vec3 lidPitch;
+    uniform mat4 world, bones[3], head, coat, hat, earL, earR;
     uniform bool hasHat;
     uniform int kind;
     uniform mat3 camera;
     uniform vec3 lens;
+    uniform float perspective;
     uniform bool skin, garment;
     out vec3 normal, albedo, uvw, jawSpace, coatSpace, hatSpace;
-    out float height;
+    out float height, skySide, earContact, tiltHead;
     void main() {
       mat4 transform = world;
       if (skin) {
         transform = bones[int(joints.x)]*weights.x+bones[int(joints.y)]*weights.y
                   + bones[int(joints.z)]*weights.z;
       }
-      vec3 p=(transform*vec4(pos,1.)).xyz;
+      vec3 at=pos;
+      // At steep head angles the painted rings would skew in opposite
+      // directions. Glide the outer corners along the actual eye bed.
+      tiltHead=normalize(camera*head[2].xyz).z;
+      if (lidPitch.x!=0.) {
+        float tilt=clamp(tiltHead*2.44,-1.,1.);
+        at.z+=tilt*lidPitch.x;
+        at.y+=tilt*(lidPitch.y+tilt*lidPitch.z);
+      }
+      vec3 p=(transform*vec4(at,1.)).xyz;
       // Local coordinates keep soft contact attached to the head, collar
       // and hat through turns and non-uniform squashes.
       jawSpace=garment ? (inverse(head)*vec4(p,1.)).xyz : vec3(0.);
@@ -257,41 +270,62 @@
       hatSpace=hasHat && velvet ? (inverse(hat)*vec4(p,1.)).xyz : vec3(0.,0.,2.);
       normal=normalize(camera*transpose(inverse(mat3(transform)))*nrm);
       albedo=pigment.rgb;
-      uvw=kind==5 ? (inverse(head)*vec4(p,1.)).xyz : pos;
+      uvw=(kind==1 || kind==5) ? (inverse(head)*vec4(p,1.)).xyz : pos;
       height=p.y;
+      // A broad side light catches the whole cheek, not just the normal
+      // of the small muzzle. Its direction is fixed in camera space.
+      skySide=0.;
+      earContact=0.;
+      if (kind==1 || kind==5 || kind==6) {
+        skySide=(camera*mat3(head)*uvw).x;
+        if (kind==6 && pos.z>.20) {
+          // Approximate the ear with an ellipsoid in its own moving
+          // frame. Bake the soft occlusion into the interpolated light.
+          mat4 ear=pos.x<0. ? earL : earR;
+          vec3 local=(inverse(ear)*vec4(p,1.)).xyz;
+          float d=length((local-vec3(0.,-.077,.012))/vec3(.408,.408,.181));
+          earContact=1.-smoothstep(.89,1.53,d);
+        }
+      }
       vec3 pt=camera*(p-vec3(0.,lens.z,0.));
-      gl_Position=vec4(pt.x*lens.x,pt.y*lens.y,-pt.z*.156,1.);
+      vec3 center=camera*(head[3].xyz-vec3(0.,lens.z,0.));
+      // Optional perspective about the head pivot keeps the reference
+      // camera registered through a nod. A zero lens stays orthographic.
+      float w=1.-(pt.z-center.z)*perspective;
+      gl_Position=vec4((pt.xy+(w-1.)*center.xy)*lens.xy,-pt.z*.156,w);
     }`;
   const fragment = `#version 300 es
     precision highp float;
     uniform highp int kind;
     uniform highp sampler3D fleece;
-    uniform bool garment, clay;
+    uniform bool garment, clay, embroidery;
     uniform vec4 capSize;
     in vec3 albedo, normal, uvw, jawSpace, coatSpace, hatSpace;
-    in float height;
+    in float height, skySide, earContact, tiltHead;
     out vec4 color;
     vec3 srgb(vec3 c) {
       c=max(vec3(0),c);
       return mix(12.92*c,1.055*pow(c,vec3(.416667))-.055,step(.0031308,c));
     }
+    // A broad area source softens the terminator on the convex cheeks.
+    float diffuse(float x) { return .5*(x+sqrt(x*x+.089)); }
     float collarLight(vec3 q) {
       // Approximate the six lower rings of art/face.py in terms of r².
       // The muzzle extends forward. The back of the head is shallower.
       float y=(q.y+.118*exp(-4.7*q.x*q.x)*smoothstep(0.,.4,-q.y))/(q.y<0.?.894:.856);
       float r2=q.x*q.x+y*y;
       float underside=-.974+r2*(.1923+r2*(.0394+.1157*r2));
-      return mix(.64,1.,smoothstep(-.025,.18,underside-q.z));
+      return mix(.58,1.,smoothstep(-.054,.219,underside-q.z));
     }
     // A matching soft shadow on the lower jaw, paws and belly.
     // The hem is a rounded truncated cone with an elliptical section.
     float coatLight(vec3 p) {
       float r=length(p.xy*vec2(1.,1./.846));
       float z=clamp((p.z+.56)/.79,0.,1.);
-      float side=r-(.917-.169*z*z);
+      float side=r-(.932-.176*z*z);
       float cap=max(p.z-.223,-.557-p.z);
       float d=length(max(vec2(side,cap),vec2(0.)));
-      return mix(.83,1.,smoothstep(-.02,.135,d));
+      return mix(.74,1.,smoothstep(-.033,.191,d));
     }
     float hatLight(vec3 p) {
       if (capSize.w>0.) {
@@ -299,7 +333,7 @@
         return mix(1.-capSize.w,1.,smoothstep(.57,1.54,r));
       }
       float rim=max(length(p.xy)-capSize.x,abs(p.z-capSize.y)-capSize.z);
-      return mix(.78,1.,smoothstep(-.02,.145,rim));
+      return mix(.72,1.,smoothstep(-.031,.183,rim));
     }
     void main() {
       vec3 n=normalize(normal);
@@ -313,75 +347,161 @@
           c*=coatLight(coatSpace)*hatLight(hatSpace);
         }
       } else if (kind!=1) {
-        vec3 light=normalize(vec3(.64,.56,.63));
-        vec3 key=vec3(.352,.371,.404)*max(0.,dot(n,light));
-        vec3 fill=vec3(.246,.19,.149)*max(0.,dot(n,normalize(vec3(-.7,.54,.8))));
+        vec3 light=normalize(vec3(.44,.76,.52));
+        vec3 key=vec3(.352,.371,.404)*diffuse(dot(n,light));
+        vec3 fill=vec3(.246,.19,.149)*diffuse(dot(n,normalize(vec3(-.7,.54,.8))));
         vec3 bounce=vec3(.154,.099,.094)*max(0.,-n.y);
         vec3 rim=vec3(.235,.206,.195)*max(0.,dot(n,normalize(vec3(.2,1.,-.7))));
         c*=vec3(.644,.62,.63)+key+fill+bounce+rim;
         if (kind==2 || kind>=5) {
           // Let the white fleece turn away from the light before lifting
           // just the tips along the silhouette.
-          c=albedo*(vec3(.493,.463,.49)+key*1.46+fill*1.01+1.25*bounce+1.22*rim);
-          c*=.93+.07*smoothstep(.1,1.7,height);
+          c=albedo*(vec3(.428,.422,.445)+key*1.06+fill*.92+.52*bounce+1.38*rim);
+          c*=.948+.052*smoothstep(.1,1.7,height);
           float edge=1.-abs(n.z);
-          c+=.078*vec3(1.,.924,.84)*edge*edge;
+          c+=.092*vec3(1.,.924,.84)*edge*edge;
           // Two scales of local, filtered nap. They travel with the fur
           // and average to a solid tone at cursor scale.
           float down=texture(fleece,uvw*vec3(1.86,1.86,1.59)).r-.5;
           float tip=texture(fleece,uvw.zxy*vec3(3.34,3.88,3.88)).r-.5;
-          c*=1.+(.168*down+.201*tip)*(kind==2 ? 1. : .58);
+          c*=1.+(.159*down+.206*tip)*(kind==2 ? .84 : 1.);
           if (kind==2 || kind>=6) {
             // Let the cast shadow move with the cap.
             c*=coatLight(coatSpace)*hatLight(hatSpace);
           }
+          if (kind==2) {
+            // Keep the feet readable on the shaded side, particularly at 48 pt.
+            float ground=1.-smoothstep(.16,.83,height);
+            c+=albedo*(.188*ground+vec3(.069,.046,.035));
+            // Follow the dye rather than world height to keep moving paws
+            // and the feet the same mint colour when she jumps.
+            float mint=smoothstep(.096,.277,albedo.g-albedo.r);
+            c+=albedo*mint*vec3(.326,.218,.216);
+            float belly=smoothstep(.21,.49,height)*(1.-smoothstep(.53,.85,height));
+            c+=vec3(.18,.105,.105)*belly*(1.-mint);
+            c+=vec3(.125,.08,.08)*belly*(.5+.5*n.x)*(1.-mint);
+          }
           if (kind==5 || kind==6) {
-            // Soften the overhead key. Restore warm bounce lost where
-            // art/face.py paints beyond the normalized GLB colour range.
-            float sky=smoothstep(.08,.81,n.y)*(1.-.9*smoothstep(.02,.48,n.x));
-            c*=1.-sky*vec3(.086,.168,.204);
-            float cheek=smoothstep(.06,.69,-uvw.z), chin=smoothstep(.69,.94,-uvw.z);
-            float side=smoothstep(.35,.94,abs(uvw.x));
-            float peach=smoothstep(.15,.4,albedo.r-albedo.g);
-            vec3 warm=cheek*vec3(.114,.092,.067)+chin*vec3(.142,-.047,-.074);
-            warm.r+=.036+.105*side+.183*cheek*peach;
-            warm.gb*=1.-.52*peach;
-            c+=albedo*warm*smoothstep(.63,.96,albedo.r);
+            float peach=smoothstep(.12,.45,albedo.r-albedo.g);
+            float forward=smoothstep(.12,.7,-uvw.y);
+            float low=smoothstep(.3,.92,-uvw.z);
+            float upper=smoothstep(-.38,.63,uvw.z);
+            float floorLight=smoothstep(.54,.96,-n.y);
+            float dip=smoothstep(.05,.51,tiltHead);
+            float pin=smoothstep(.36,.90,n.y);
+            // A broad area light travels over both round cheeks. The wide
+            // softbox catches the temple while the muzzle receives sky fill.
+            float key=smoothstep(-.44,.54,n.y+.13*n.x);
+            float fill=smoothstep(-.21,.64,n.y-.59*n.x);
+            float lit=.28*fill+.72*key;
+            float turn=smoothstep(.18,.84,-n.y)*(1.-.88*floorLight);
+            float rim=1.-smoothstep(.025,.60,abs(n.z));
+            float under=1.-smoothstep(-.48,.55,n.y-.36*n.x);
+            vec3 base=mix(vec3(.76,.689,.688),vec3(.984,.94,.923),lit);
+            base+=vec3(.136,.106,.097)*smoothstep(-.53,.77,.65*skySide+.35*n.x);
+            base+=vec3(.047,.046,.018)*smoothstep(.03,.7,-n.x)*forward;
+            base+=vec3(.062,.054,.047)*forward*(1.-dip);
+            base+=vec3(.071,.084,.074)*smoothstep(-.05,.66,-n.x)*(1.-dip);
+            base-=vec3(.04,.074,.061)*turn*(.43+.57*forward);
+            base+=vec3(.021,.021,.021)*floorLight*low;
+            base+=vec3(.076,.094,.079)*pin+vec3(.085,.072,.069)*rim;
+            base-=vec3(.191,.224,.201)*dip*under*forward;
+            base+=vec3(.111,.155,.115)*smoothstep(-.28,.52,-n.x)*dip;
+            base-=vec3(.131,.172,.166)*dip*forward*(1.-pin);
+            base+=vec3(.040,.075,.053)*upper*(1.-dip);
+            // Soft window fill across the cheeks and the base of the ear.
+            float beam=smoothstep(-.71,.66,.64*skySide+.36*n.x);
+            base=mix(base,vec3(.891,.694,.724)+beam*vec3(.244,.487,.443),
+                     (1.-dip)*(.399-.036*forward));
+            float underEye=length((vec2(abs(uvw.x),uvw.z)-vec2(.75,-.257))/vec2(.42,.3));
+            base+=vec3(.027,-.011,-.008)*exp(-underEye*underEye)*forward;
+            vec3 blush=mix(vec3(.864,.919,.949),vec3(1.025,1.056,1.026),lit);
+            blush*=1.-vec3(.271,.461,.47)*dip*under;
+            blush+=vec3(.055,.08,.114)*floorLight;
+            c=albedo*mix(base,blush,peach);
+            // Soft contact under the projecting muzzle, before ground fill.
+            float shade=smoothstep(.08,.54,-n.y)*(1.-smoothstep(.58,.95,-n.y));
+            float cheek=smoothstep(.34,.79,-uvw.z);
+            float lip=peach*smoothstep(.09,.42,-uvw.z);
+            c*=1.-vec3(.103,.13,.122)*shade*(lip+.16*cheek)*(.41+.59*dip);
+            c+=vec3(.029,.037,.016)*peach*floorLight;
+            c-=vec3(.038,.071,.058)*forward*floorLight*low*(1.-peach);
+            c+=vec3(.018,.003,.0)*forward;
+            c+=vec3(.034,.051,.033)*smoothstep(.24,.91,-n.x);
+            c-=vec3(.031,.028,.021)*smoothstep(.45,.92,n.x)*forward;
+            c*=1.+(.158*down+.152*tip);
+            c*=1.-vec3(.154,.182,.163)*earContact;
           }
           if (kind==7) {
             // Warm the lining without tinting the cream rim.
             float pink=smoothstep(.15,.50,albedo.r-albedo.g);
-            c.r=mix(c.r,1.13,.39*pink);
-            c.gb*=1.+pink*(.045-.24*smoothstep(-.03,.17,-uvw.y));
+            // The front and back of an ear share the same radial coordinates.
+            // Keep the bowl's shadow inside the lining as the ear turns.
+            float cavity=pink*smoothstep(-.02,.035,uvw.z)
+                         *(1.-smoothstep(.218,.302,length(uvw.xy)));
+            c+=albedo*vec3(.312,.269,.275)*(1.-pink);
+            c+=vec3(.036,.044,.042)*smoothstep(.66,1.,n.y)*(1.-pink);
+            // A narrow shadow beneath the rim leaves the centre luminous.
+            float inset=smoothstep(.151,.272,length(uvw.xy));
+            c*=1.-.44*cavity*inset*smoothstep(-.112,.183,uvw.y);
+            c.r=mix(c.r,1.,.568*pink);
+            c.gb*=1.+pink*(.058-.151*smoothstep(-.03,.17,-uvw.y));
+            c+=vec3(.19,.106,.226)*cavity*(1.-.91*inset);
+            float fold=smoothstep(.11,.291,length(uvw.xy))*smoothstep(-.168,.18,uvw.y);
+            c*=1.-.271*pink*fold;
+            c*=vec3(.88,.854,.836)+vec3(.064,.079,.082)*smoothstep(-.61,.71,n.x);
+            float lip=length(uvw.xy);
+            float root=smoothstep(.078,.31,-uvw.y);
+            c+=vec3(.012,.011,.009)*root*(1.-pink);
+            c*=1.-.178*smoothstep(.159,.249,lip)*(1.-smoothstep(.276,.323,lip))*pink;
           }
           vec3 high=max(vec3(0.),c-.85);
-          c-=.70*high*high/(high+.18);
+          c-=.75*high*high/(high+.247);
           // Preserve the plum eyelashes. Shade the peach or mint paint
           // around them, including the feathered white borders.
           if (kind==5) {
             float coverage=.68*smoothstep(.18,.54,albedo.r)+.32*smoothstep(.1,.26,albedo.g);
             c=mix(albedo,c,coverage);
             // Tint the mint centres only after feathering into the fleece.
-            float mint=smoothstep(.32,.5,albedo.g-albedo.r);
-            c*=1.+mint*mix(-.13,.025,smoothstep(-.24,.24,n.x));
+            float mint=smoothstep(.18,.41,albedo.g-albedo.r);
+            float fiber=texture(fleece,uvw*vec3(2.31,1.91,1.44)).r-.5;
+            c=mix(c,albedo*.957,mint*.45);
+            c*=1.-.171*mint*smoothstep(.13,.48,tiltHead);
+            c=mix(c,vec3(.835,.786,.74),max(0.,fiber)*mint*.46);
+            c*=1.+.213*fiber*mint;
           }
         }
         if (kind==0 || kind==3) {
-          float cotton=texture(fleece,uvw*2.62).r-.5;
-          c*=.98+.16*cotton;
-          c*=.88+.12*smoothstep(-.62,.46,n.y+.22*n.x);
+          float cotton=texture(fleece,uvw*2.11).r-.5;
+          c*=.964+.19*cotton;
+          c*=.847+.153*smoothstep(-.62,.46,n.y+.22*n.x);
+          // Continue the key light across the knitted red sweater.
+          if (kind==3) c*=mix(vec3(.572,.451,.482),vec3(1.262,1.243,1.312),
+                              smoothstep(-.68,.72,n.x));
           c+=.028*vec3(1.,.814,.756)*pow(max(0.,dot(n,normalize(light+vec3(0.,0.,1.)))),12.);
         }
         if (kind==3) {
-          float wale=atan(uvw.x,uvw.y)*47.;
+          float wale=atan(uvw.x,uvw.y)*79.;
           float col=cos(wale);
-          float row=130.*uvw.z+1.3*col;
-          c*=1.+(.053*cos(row)+.031*col)*(1.-smoothstep(1.,3.2,fwidth(row)+fwidth(wale)));
+          float row=144.*uvw.z+.83*col;
+          c*=1.+(.066*cos(row)+.042*col)*(1.-smoothstep(1.,3.2,fwidth(row)+fwidth(wale)));
+        }
+        if (embroidery) {
+          float phase=281.*uvw.z-76.*uvw.x;
+          float sheen=.5+.5*cos(phase);
+          float strength=1.-smoothstep(1.95,4.,fwidth(phase));
+          c*=1.+(.45*sheen-.212)*strength;
         }
         if (kind==4) {
           float spec=pow(max(0.,dot(n,normalize(light+vec3(0,0,1)))),38.);
           c+=vec3(.33,.27,.22)*spec;
         }
+      }
+      if (kind==1 && !clay) {
+        float wash=texture(fleece,uvw*2.72).r-.5;
+        c*=.917+.21*wash+.074*smoothstep(-.5,.83,skySide+.13*n.x);
+        c*=1.-.121*smoothstep(.08,.47,tiltHead);
+        c*=1.-vec3(.085,.105,.104)*smoothstep(.14,.62,-n.y+.12*n.x);
       }
       if (garment) c*=collarLight(jawSpace);
       color=vec4(srgb(c),1.);
@@ -401,7 +521,69 @@
     gl.texParameteri(gl.TEXTURE_3D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
     gl.generateMipmap(gl.TEXTURE_3D);
   }
+  // A soft boundary where ink meets short fur. The 192 px companion and
+  // smaller canvases keep their native samples, without a second pass.
+  function makeLens(gl,compile) {
+    const process=gl.createProgram();
+    const vs=compile(gl.VERTEX_SHADER,`#version 300 es
+      out vec2 uv;
+      void main() {
+        uv=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));
+        gl_Position=vec4(uv*2.-1.,0.,1.);
+      }`);
+    const fs=compile(gl.FRAGMENT_SHADER,`#version 300 es
+      precision highp float;
+      in vec2 uv;
+      uniform vec2 delta;
+      uniform sampler2D scene;
+      out vec4 color;
+      void main() {
+        vec2 u=vec2(.925,.38)*delta, v=vec2(-.38,.925)*delta;
+        vec4 base=texture(scene,uv);
+        vec4 soft=.25*base+.125*(texture(scene,uv+u)+texture(scene,uv-u)
+                       +texture(scene,uv+v)+texture(scene,uv-v))
+               +.0625*(texture(scene,uv+u+v)+texture(scene,uv-u-v)
+                       +texture(scene,uv+u-v)+texture(scene,uv-u+v));
+        // Preserve the fleece and the outer silhouette. Let dark, fine
+        // painted features pick up a little colour from their neighbours.
+        float weight=.487+.462*(1.-smoothstep(.22,.94,soft.g));
+        color=mix(base,soft,weight);
+      }`);
+    gl.attachShader(process,vs);
+    gl.attachShader(process,fs);
+    gl.linkProgram(process);
+    gl.deleteShader(vs);
+    gl.deleteShader(fs);
+    if (!gl.getProgramParameter(process,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(process));
+    const delta=gl.getUniformLocation(process,'delta');
+    const copy=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,copy);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    let w=0,h=0;
+    function finish(width,height,radius) {
+      gl.bindTexture(gl.TEXTURE_2D,copy);
+      if (w!==width || h!==height) {
+        w=width; h=height;
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+      }
+      gl.copyTexSubImage2D(gl.TEXTURE_2D,0,0,0,0,0,w,h);
+      gl.useProgram(process);
+      gl.uniform2f(delta,radius/w,radius/h);
+      gl.disable(gl.DEPTH_TEST);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      gl.enable(gl.DEPTH_TEST);
+    }
+    function release() {
+      gl.deleteTexture(copy);
+      gl.deleteProgram(process);
+    }
+    return {finish,release};
+  }
   function viewer(canvas) {
+    let lens=null;
     const gl=canvas.getContext('webgl2',{antialias:true,alpha:true,stencil:true,preserveDrawingBuffer:true});
     if (!gl) throw new Error('WebGL 2');
     function compile(type,text) {
@@ -421,12 +603,12 @@
     createFleece(gl);
     gl.enable(gl.DEPTH_TEST);
     gl.depthFunc(gl.LEQUAL);
-    const uni=Object.fromEntries(['world','bones[0]','skin','lens','camera','kind','head','coat','garment','hasHat','hat','capSize','clay']
+    const uni=Object.fromEntries(['world','bones[0]','skin','lens','perspective','camera','kind','head','coat','garment','embroidery','hasHat','hat','capSize','clay','earL','earR']
         .map(k=>[k,gl.getUniformLocation(program,k)]));
     // Five GLB materials with separate shading for the face, paint and ears.
     const kinds=['Cotton','Ink','Velvet','Knit','Polish'];
-    const channels=['POSITION','NORMAL','COLOR_0','JOINTS_0','WEIGHTS_0'];
-    let model=null, head=null, coat=null, hat=null, vbo=null, ebo=null, commands=[];
+    const channels=['POSITION','NORMAL','COLOR_0','JOINTS_0','WEIGHTS_0','_LID_PITCH'];
+    let model=null, head=null, earL=null, earR=null, coat=null, hat=null, vbo=null, ebo=null, commands=[];
     // A GLB interleaves geometry with the tracks for every gesture. WebGL
     // requires separate vertex and index buffers, but neither needs the
     // animation data. Pack each accessor once, leaving the GLB untouched.
@@ -446,11 +628,14 @@
       return offsets;
     }
     function release() {
+      if (lens) {
+        lens.release(); lens=null;
+      }
       for (const c of commands) gl.deleteVertexArray(c.vao);
       if (vbo) gl.deleteBuffer(vbo);
       if (ebo) gl.deleteBuffer(ebo);
       model=null;
-      head=coat=hat=null;
+      head=earL=earR=coat=hat=null;
       commands=[];
     }
     function upload(data) {
@@ -458,6 +643,8 @@
       release();
       model=data;
       head=data.order.find(node=>node.name==='CTRL · head');
+      earL=data.order.find(node=>node.name==='CTRL · ear L');
+      earR=data.order.find(node=>node.name==='CTRL · ear R');
       coat=data.order.find(node=>node.name==='CTRL · hem');
       hat=data.order.find(node=>headwear.has(node.name));
       gl.uniform1i(uni.hasHat,hat?1:0);
@@ -495,15 +682,16 @@
           const paint=(kind===1 || kind===5 || /^CTRL · (blush|scowl|starlight)/.test(node.name)) && head &&
             (node.parent===head || node.parent?.parent===head);
           const stencil=node===head?1:paint?2:0;
-          commands.push({vao,node,kind,garment,stencil,index:model.records[primitive.indices],
+          const embroidery=kind===0 && data.outfit==='daisy' && node.name==='CTRL · collar';
+          commands.push({vao,node,kind,garment,embroidery,stencil,index:model.records[primitive.indices],
                          offset:triangles.get(primitive.indices)});
         }
       }
       gl.bindVertexArray(null);
     }
-    function draw(id,frame,yaw=0,pitch=.069,zoom=1,clay=false) {
+    function draw(id,frame,yaw=0,pitch=.069,zoom=1,clay=false,layer,perspective=0) {
       if (!model) return;
-      model.update(id,frame);
+      model.update(id,frame,layer);
       const w=canvas.width, h=canvas.height;
       const cw=Math.cos(yaw), sw=Math.sin(yaw), cu=Math.cos(pitch), su=Math.sin(pitch);
       gl.viewport(0,0,w,h);
@@ -512,13 +700,16 @@
       const mat=new Float32Array([cw,su*sw,-cu*sw,0,cu,su,sw,-su*cw,cu*cw]);
       gl.uniformMatrix3fv(uni.camera,false,mat);
       gl.uniform1i(uni.clay,clay?1:0);
+      gl.uniform1f(uni.perspective,perspective/.976);
       const k=zoom*2/framing.edge;
       gl.uniform3f(uni.lens,k*h/w,k,framing.center+.49*Math.max(0,Math.min(1,zoom-1)));
       gl.uniformMatrix4fv(uni['bones[0]'],false,model.palette);
       if (head) gl.uniformMatrix4fv(uni.head,false,head.world);
+      if (earL) gl.uniformMatrix4fv(uni.earL,false,earL.world);
+      if (earR) gl.uniformMatrix4fv(uni.earR,false,earR.world);
       if (coat) gl.uniformMatrix4fv(uni.coat,false,coat.world);
       if (hat) gl.uniformMatrix4fv(uni.hat,false,hat.world);
-      let garment=null, stencil=0;
+      let garment=null, embroidery=null, stencil=0;
       for (const c of commands) {
         if (c.node.hidden || (clay && c.stencil===2)) continue;
         if (mask && stencil!==c.stencil) {
@@ -534,6 +725,10 @@
           garment=c.garment;
           gl.uniform1i(uni.garment,garment?1:0);
         }
+        if (embroidery!==c.embroidery) {
+          embroidery=c.embroidery;
+          gl.uniform1i(uni.embroidery,embroidery?1:0);
+        }
         gl.uniformMatrix4fv(uni.world,false,c.node.world);
         gl.uniform1i(uni.skin,c.node.skin===undefined?0:1);
         gl.uniform1i(uni.kind,c.kind);
@@ -542,6 +737,12 @@
       }
       if (stencil) gl.disable(gl.STENCIL_TEST);
       gl.bindVertexArray(null);
+      const diameter=2.184*h*zoom/framing.edge;
+      if (!clay && h>224 && diameter>106) {
+        if (!lens) lens=makeLens(gl,compile);
+        lens.finish(w,h,Math.min(3.05,.00411*diameter));
+        gl.useProgram(program);
+      }
     }
     return {upload,draw,release};
   }

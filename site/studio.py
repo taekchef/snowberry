@@ -1,7 +1,7 @@
 """Pack the optional 3D page using the same rig and WebPs as the gallery.
 
-Only the separate 3D viewer requests a model. The normal homepage remains
-independent of WebGL and does not download any scene on startup.
+The 3D viewer and optional live follower share a model. The homepage
+remains independent of WebGL and fetches no scene on startup.
 """
 from pathlib import Path
 import json

@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'">
+<title>雪美的头型 · Snowberry</title>
+<link rel="icon" href="@mark@">
+<style>
+:root{--ink:#51362e;--muted:#7e6b5e;--cream:#fff9ec;--new:#087964;--old:#cf4165}
+*{box-sizing:border-box}
+body{margin:0;padding:26px 18px;min-height:100vh;min-height:100svh;display:grid;place-items:center;background:var(--cream);color:var(--ink);font:16px/1.5 ui-rounded,"PingFang SC","Noto Sans CJK SC",system-ui,sans-serif}
+main{width:min(100%,1100px)}
+header,header div,nav,.legend,.legend b,h2,.stat,footer{display:flex;align-items:center}
+header,footer,h2{justify-content:space-between}
+header{gap:12px;flex-wrap:wrap;padding:0 5px 19px}
+header div{gap:11px}header img{width:153px}header img:first-child{width:41px}
+h1{font-size:19px;line-height:1;margin:0 0 0 6px;padding-left:17px;border-left:2px solid #dfcbae}
+.legend{gap:21px}
+.legend b{gap:8px;font-variant-numeric:tabular-nums}
+.legend b:before{content:"";width:36px;border-top:3px solid currentColor}
+.legend b:first-child:before{border-top-style:dashed}
+.old{color:var(--old)}.new{color:var(--new)}
+nav{margin:0 0 20px;padding:5px;background:#f0e8d9;border-radius:30px;gap:3px}
+button{flex:1;border:0;border-radius:28px;background:none;color:inherit;cursor:pointer;font:inherit;font-weight:700;padding:10px 5px}
+button[aria-pressed=true]{background:var(--new);color:white}
+button[aria-pressed=false]:hover{background:#fffbf3}
+button:focus-visible,#side:focus-visible{outline:3px solid var(--old);outline-offset:3px}
+section{display:grid;grid-template-columns:44fr 56fr;gap:18px}
+article{background:#fffffc;border-radius:28px;box-shadow:0 5px #f1e2cb;display:flex;flex-direction:column;min-width:0}
+h2{font-size:19px;margin:20px 25px 10px}
+small,footer{font-size:14px;color:var(--muted);font-weight:500}
+svg{display:block;width:100%;font-family:inherit;overflow:visible}
+svg text{font-size:14px;fill:var(--muted);text-anchor:middle}
+#side{touch-action:none;cursor:ns-resize;border-radius:15px}
+.shape{fill:none;stroke:currentColor;stroke-width:2.6;stroke-linejoin:round;stroke-linecap:round}
+.shape.old{stroke-dasharray:5 6}
+.guide{stroke:#bda78b;stroke-dasharray:4 5;stroke-width:1.2}
+#cut{stroke:#805442;stroke-width:1.6;stroke-dasharray:4 6}
+#cross{margin:auto 0}
+#readings{display:flex;justify-content:space-around}
+#readings div,#readings b{display:block;text-align:center;font-variant-numeric:tabular-nums}
+#readings b{font-size:24px}
+#readings span{font-size:14px;color:var(--muted)}
+.stat{margin:auto 18px 18px;justify-content:center;gap:10px;background:#fff4e6;border-radius:17px;padding:15px;flex-wrap:wrap}
+#readings{margin:0 18px 18px;background:#eff7f2;border-radius:17px;padding:10px 0}
+footer{padding:21px 5px 0;gap:5px 20px;flex-wrap:wrap}
+footer strong{color:var(--new);font-weight:600}
+@media(max-width:770px){
+ body{padding:19px 3vw}main{max-width:540px}
+ header{justify-content:center;gap:16px}h1{font-size:16px;padding-left:12px}
+ header img{width:125px}header img:first-child{width:34px}
+ .legend{font-size:14px;gap:24px}
+ section{grid-template-columns:1fr}
+ h2{font-size:17px;margin:16px 18px 5px}small,footer{font-size:12px}
+ nav{position:sticky;top:5px;z-index:1;gap:1px;margin-bottom:14px}
+ button{font-size:14px;padding:8px 0}
+ #side{max-height:37vh}
+ #cross{max-height:37vh}
+ .stat{font-size:14px;margin:0 12px 12px;padding:11px 5px;gap:8px}
+ #readings{margin:0 12px 12px}#readings b{font-size:19px}#readings span{font-size:12px}
+}
+@media(max-width:355px){.stat{font-size:12px}}
+</style>
+<main>
+<header>
+<div><img src="@mark@" alt=""><img src="@logo@" alt="Snowberry"><h1>雪美的头型</h1></div>
+<div class="legend"><b class="old">3.6</b><b class="new">3.7</b></div>
+</header>
+<nav aria-label="选择切面高度">
+<button data-z="88">头顶</button><button data-z="51">眉毛</button><button data-z="7">眼睛</button><button data-z="-18">脸颊</button><button data-z="-46">口鼻</button><button data-z="-75">下巴</button>
+</nav>
+<section>
+<article>
+<h2>正中侧面 <small>上下拖动虚线</small></h2>
+<svg id="side" viewBox="0 0 432 350" role="slider" aria-label="切面高度" aria-orientation="vertical" tabindex="0">
+<defs><pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse">
+<circle cx="10" cy="10" r="1.2" fill="#c9e4da"/></pattern></defs>
+<path id="fill" fill="#edf9f3"/><use href="#fill" fill="url(#dots)" style="opacity:.38"/>
+<path id="s1" class="shape new"/><path id="s0" class="shape old"/>
+<g id="nose"></g>
+<line id="cut" x1="26" x2="404"/>
+<g id="handle">
+<circle r="17" fill="#683f32"/><path d="M-5 -3 0 -8 5 -3M-5 3 0 8 5 3" fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+</g>
+<text id="where" x="210" y="159"></text>
+</svg>
+<div class="stat">口鼻最前端距头顶 <b class="old" id="p0"></b><span>→</span><b class="new" id="p1"></b></div>
+</article>
+<article>
+<h2>水平切面 <small>从上往下看，脸朝下方</small></h2>
+<svg id="cross" viewBox="0 0 500 334" role="img" aria-label="横切脸部上左右两侧和中间的前后位置变化">
+<defs><linearGradient id="shade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#c7e9db"/></linearGradient></defs>
+<path id="inside" fill="url(#shade)"/><g id="lines"></g>
+<path id="a1" class="shape new"/><path id="a0" class="shape old"/>
+<g id="marks"></g>
+<text x="250" y="315">↓　向前</text>
+</svg>
+<div id="readings" aria-live="polite">
+<div><span>左侧</span><b></b></div><div><span>正中</span><b></b></div><div><span>右侧</span><b></b></div>
+</div>
+</article>
+</section>
+<footer><strong>按 3.6 最大脸宽为 100 计算，正数向前，负数向后。</strong><span>取自两版头部网格，不含耳朵和毛色。侧面百分比按各自头高计算。</span></footer>
+</main>
+<script>
+(()=>{
+ const data=@data@;
+ const {low,high,shapes,scale}=data;
+ const $=id=>document.getElementById(id), path=(id,d)=>$(id).setAttribute('d',d);
+ const side=$('side'), buttons=[...document.querySelectorAll('button')];
+ const labels=[...document.querySelectorAll('#readings b')];
+ const sx=x=>201+x*146,sy=z=>181-z*146;
+ const dots=(x,y,i)=>'<circle fill="currentColor" class="'+(i?'new':'old')+'" cx="'+x+'" cy="'+y+'" r="4.3" stroke="white" stroke-width="1.4"/>';
+ side.setAttribute('aria-valuemin',low);side.setAttribute('aria-valuemax',high);
+ for(let i=0;i<2;i++){
+    const s=shapes[i],p=s.side.map(([x,z])=>[sx(x/scale),sy(z/scale)]);
+    const d='M'+p.join(' L')+'Z';
+    path('s'+i,d);if(i)path('fill',d);
+    const [x,y]=p.reduce((a,b)=>a[0]>b[0]?a:b);
+    $('nose').insertAdjacentHTML('beforeend',dots(x,y,i));
+    $('p'+i).textContent=s.peak.toFixed(1)+'%';
+ }
+ let level=7;
+ function draw(h){
+    level=Math.max(low,Math.min(high,Math.round(h)));
+    const y=sy(level/100);
+    const active=buttons.find(b=>+b.dataset.z===level);
+    const note=active?active.textContent:'自选高度';
+    $('cut').setAttribute('y1',y);$('cut').setAttribute('y2',y);
+    $('handle').setAttribute('transform','translate(28 '+y+')');
+    $('where').textContent=note;
+    $('where').setAttribute('y',y<164?199:142);
+    side.setAttribute('aria-valuenow',level);
+    side.setAttribute('aria-valuetext',note+'，高度 '+level);
+    for(const b of buttons)b.setAttribute('aria-pressed',String(b===active));
+    const rows=shapes.map(s=>s.rows[level-low]);
+    const value=(i,x)=>rows[i][(rows[i].length-1)/2+x]/scale;
+    const half=Math.min(80,...rows.map(s=>(s.length-1)/2-2));
+    const top=Math.max(...rows.flat())/scale,k=220/half;
+    const point=(i,x)=>[250+x*k,251+(value(i,x)-top)*100*k];
+    let guides='',marks='';
+    for(let i=0;i<2;i++){
+       let pts=[];
+       for(let x=-half;x<=half;x++)pts.push(point(i,x));
+       const d='M'+pts.join(' L');
+       path('a'+i,d);
+       if(i)path('inside',d+'L470 0H30Z');
+    }
+    [-43,0,43].forEach((x,j)=>{
+       const [a,b]=point(0,x),[,d]=point(1,x);
+       guides+='<line x1="'+a+'" x2="'+a+'" y1="54" y2="281" class="guide"/>';
+       marks+=dots(a,b,0)+dots(a,d,1);
+       const n=Math.round((value(1,x)-value(0,x))*1000/shapes[0].width)/10;
+       labels[j].textContent=(n>0?'+':n<0?'−':'')+Math.abs(n).toFixed(1);
+       labels[j].className=n>0?'new':n<0?'old':'';
+    });
+    $('marks').innerHTML=marks;
+    $('lines').innerHTML=guides;
+ }
+ for(const b of buttons)b.onclick=()=>draw(+b.dataset.z);
+ function move(e) {
+    const p=side.createSVGPoint();p.x=e.clientX;p.y=e.clientY;
+    draw((181-p.matrixTransform(side.getScreenCTM().inverse()).y)*100/146);
+ }
+ side.onpointerdown=e=>{
+    if(e.button===0&&e.isPrimary){side.setPointerCapture(e.pointerId);move(e);}
+ };
+ side.onpointermove=e=>{if(side.hasPointerCapture(e.pointerId))move(e);};
+ side.onkeydown=e=>{
+    const h={Home:low,End:high,ArrowRight:level+1,ArrowLeft:level-1,ArrowUp:level+1,ArrowDown:level-1,PageUp:level+10,PageDown:level-10}[e.key];
+    if(h!==undefined){e.preventDefault();draw(h);}
+ };
+ draw(level);
+})();
+</script>
+</html>

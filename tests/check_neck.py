@@ -153,10 +153,10 @@ def camera(hips, yaw, pitch, center):
     return view
 
 
-def boundary(test, shape):
+def boundary(test, shape, extent):
     """Locate the first head pixel along vertical scan lines to within .0005 units."""
-    lo, hi = np.full(shape, -.49), np.full(shape, .49)
-    for _ in range(11):
+    lo, hi = np.full(shape, -extent), np.full(shape, extent)
+    for _ in range(12):
         mid = .5 * (lo + hi)
         inside = test(mid)
         hi = np.where(inside, mid, hi)
@@ -212,24 +212,30 @@ def check(path, samples=1):
         other = np.fmax(torso(y), np.fmax(fabric(y), leaves(y)))
         return face(y) > np.nan_to_num(other, nan=-np.inf)
 
-    left, mid, right = boundary(visible, (1, len(x)))[0]
+    left, mid, right = boundary(visible, (1, len(x)), .30*width)[0]
     sag = (left+right)/2 - mid
     assert sag > .015*width, ('flat chin line', sag, width)
 
     # Orthographic zoom only rescales distances. Test the central 40% of the
     # head and allow a natural notch where the cheek overhangs each shoulder.
     views = [(a, .069) for a in (0, 45, -45, 90, -90, 180)] + [(0, -.32), (0, .4)]
+    # The desktop camera sits just below the web camera. Include the
+    # oblique view where the far side of the collar is most exposed in nap.
+    views += [(a, .024) for a in (-55, -45, 0, 45, 55)]
     x = np.linspace(-.2, .2, 5) * width
     for yaw, pitch in views:
         view = camera(hips, np.radians(yaw), pitch, center)
         face = rays(head, view, x, 3.)
-        edge = boundary(lambda y: np.isfinite(face(y)), (count, len(x)))
+        # A deep bow seen from above can project the jaw more than .49
+        # units below the neutral chin. Scale only the search window.
+        reach = .30*width
+        edge = boundary(lambda y: np.isfinite(face(y)), (count, len(x)), reach)
         # The torso or clothes must extend past the projected bottom of the head.
         inside = edge + .005
         covered = np.zeros_like(edge, bool)
         for part in (body, shirt, collar):
             covered |= np.isfinite(rays(part, view, x, 3.)(inside))
-        good = covered & np.isfinite(face(inside)) & (edge > -.489)
+        good = covered & np.isfinite(face(inside)) & (np.abs(edge) < reach-.001)
         if not good.all():
             i, j = np.argwhere(~good)[0]
             raise AssertionError(('neck projection', scene.frames[i], yaw, pitch, x[j], edge[i, j]))

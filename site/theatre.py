@@ -51,7 +51,7 @@ def publish(sampler, dest, separate=False):
     before = before.replace('<html ', f'<html data-media="{signature.hexdigest()[:12]}" ', 1)
     before = before.replace('<div class="brand">', '<a class="brand" href="index.html" aria-label="返回首页">')
     before = before.replace('alt="Snowberry"></div>', 'alt="Snowberry"></a>')
-    before = before.replace('3.2　·　离线版', '3.2　·　抢先看' if separate else '3.2')
+    before = before.replace('3.7　·　离线版', '3.7　·　抢先看' if separate else '3.7')
     before = before.replace('<footer>', '<footer><nav><a href="moves.html">手势图解</a>'
                             '　 · 　<a href="index.html#get">带她回家</a></nav>')
     before = before.replace('</style>', 'footer nav{margin-bottom:10px;font-size:14px}'

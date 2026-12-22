@@ -28,6 +28,8 @@ def check(root, mode='finished'):
     cases=REACTIONS if mode=='reactions' else STATES
     if mode=='finished':
         cases=cases+[dict(id=k,frames=48) for k in ('spin','clay','wire')]
+    if mode=='webgl':
+        cases=cases+[dict(id='spin',frames=48)]
     for state in cases:
         name=state['id']
         count=state['frames']
@@ -62,7 +64,7 @@ def check(root, mode='finished'):
         assert diff.mean()>.03,name
         # A few pixels around the raw subject leave room for the companion
         # window's thin contrast stroke. Test the human-visible frames too.
-        if not border or (mode=='reactions' and border*frame.width<4): edges.append(name)
+        if not border or (mode in ('reactions','webgl') and border*frame.width<4): edges.append(name)
         if state.get('loop',True):
             assert diff[0]<max(1.2,3.0*diff[1:].max()),name
     assert not edges,edges
@@ -73,6 +75,6 @@ if __name__=='__main__':
     import argparse
     cli=argparse.ArgumentParser()
     cli.add_argument('folder', type=Path)
-    cli.add_argument('--mode',choices=('finished','small','reactions'),default='finished')
+    cli.add_argument('--mode',choices=('finished','small','reactions','webgl'),default='finished')
     opts=cli.parse_args()
     check(opts.folder,opts.mode)

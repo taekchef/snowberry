@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
-from contact import COUNTS, footprints, project, supports
+from contact import BLENDER, WEBGL, COUNTS, footprints, project, supports
 from motion import Pose
 from showcase import falloff, shadow
 
@@ -21,6 +21,13 @@ class GroundTests(unittest.TestCase):
         self.assertEqual(air[2::3], [46,0,0])
         self.assertEqual(air[:2],one[:2])
         self.assertEqual(air[3:5],one[3:5])
+
+    def test_projection_uses_render_camera(self):
+        # A web frame has more padding above and below than the Cycles pass.
+        self.assertEqual(project(Pose(), WEBGL), [500,932,100,414,933,100,586,933,100])
+        self.assertEqual(project(Pose(), BLENDER)[:2], [500,978])
+        self.assertEqual(footprints('spin',48,WEBGL)[0], project(Pose(),WEBGL))
+        self.assertEqual(footprints('spin',48)[0], project(Pose(),BLENDER))
 
     def test_flip(self):
         for name,count in COUNTS.items():

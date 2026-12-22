@@ -1,4 +1,7 @@
-"""Check the macOS package. Add --build to compare every visible frame."""
+"""Check the Mac package. For 3.7 use --build to compare the five GLBs
+and --frames to compare all 325 PNGs, the frame catalog and the app icon.
+For the legacy package --build still compares each Blender render.
+"""
 import argparse
 from collections import Counter
 from hashlib import sha256
@@ -57,7 +60,9 @@ def verify_capes(read, pointers):
     assert not sources
 
 
-def verify_frames(index, read, build):
+def verify_frames(index, read, build, live=False):
+    if live:
+        from render_frames import thumbnail
     if build:
         sys.path.insert(0, str(ROOT/'src'))
         from compose import companion, shrink
@@ -98,6 +103,9 @@ def verify_frames(index, read, build):
                     assert encoded.format == 'PNG' and encoded.size == (192*8, 192*((count+7)//8))
                     assert encoded.mode == 'RGBA' or (encoded.mode == 'P' and 'transparency' in encoded.info)
                     sheet = encoded.convert('RGBA')
+                    if live:
+                        expected = thumbnail(sheet, clip)
+                        assert expected.tobytes() == poster.crop((2,2,46,46)).tobytes(), (outfit, name)
                     frames = set()
                     for i in range(((count+7)//8)*8):
                         x, y = i%8*192, i//8*192
@@ -133,12 +141,15 @@ def verify_frames(index, read, build):
     return checked, worst
 
 
-def verify_swift(swiftc, manifest, sample=None):
+def verify_swift(swiftc, manifest, sample=None, live=False):
     if not swiftc:
         print('Swift compiler not available. Package checks only.')
         return
     all_sources = [HERE/'Motion.swift', HERE/'Snowberry.swift']
     flags = [swiftc, '-swift-version', '5', '-parse-as-library']
+    if live:
+        all_sources.insert(1, HERE/'Stage.swift')
+        flags += ['-D', 'SNOWBERRY_LIVE']
     native = sys.platform == 'darwin'
     subprocess.run(flags + ['-typecheck' if native else '-parse'] + all_sources, check=True)
     with TemporaryDirectory() as directory:
@@ -157,11 +168,17 @@ def verify_swift(swiftc, manifest, sample=None):
         print('AppKit parsed only. Window behavior needs macOS.')
 
 
-def check(dist, build, pointers, swiftc):
+def check(dist, build, pointers, swiftc, frames=None):
     package = dist/(NAME+'.zip')
     assert package.stat().st_size < 95 * 1024**2
     with ZipFile(package) as archive:
         prefix = NAME+'/'
+        live = prefix+'Stage.swift' in archive.namelist()
+        if live:
+            from live_build import launcher, stage, index_data
+            from render_icon import check_icon
+        else:
+            assert frames is None, '--frames requires the 3.7 companion'
         checksums = archive.read(prefix+'SHA256SUMS').decode().splitlines()
         hashes = {name: value for value, name in (s.split('  ', 1) for s in checksums)}
         seen = set()
@@ -171,13 +188,25 @@ def check(dist, build, pointers, swiftc):
             assert info.external_attr >> 16 == (0o100755 if name == 'Snowberry.command' else 0o100644)
             data = archive.read(info)
             assert sha256(data).hexdigest() == hashes[name]
+            if frames and (name.startswith('Resources/assets/') or
+                           name in ('Resources/frames.json', 'Resources/Snowberry.icns')):
+                assert data == (frames/name.removeprefix('Resources/')).read_bytes(), name
             seen.add(name)
             return data
 
         local_path = str(ROOT).encode('utf-8')
-        for name in ('Motion.swift', 'Snowberry.swift', 'Info.plist', 'README.md'):
+        for name in ('Motion.swift', 'Snowberry.swift', 'README.md'):
             data = read(name)
             assert data == (HERE/name).read_bytes() and local_path not in data
+        if live:
+            assert read('Stage.swift') == (HERE/'Stage.swift').read_bytes()
+            for look in OUTFITS:
+                data = read(f'Resources/Stage/{look}.html')
+                assert b'@engine@' not in data and local_path not in data
+                assert b"connect-src 'none'" in data and b'window.drawSnow=' in data
+                assert b'window.Snowberry=' in data and b'app.motionPlayer(model)' in data
+                if build:
+                    assert data == stage(look, build/'model'), look
         assert read('LICENSE') == (ROOT/'LICENSE').read_bytes()
         assert read('NOTICE.txt') == (ROOT/'art/NOTICE.txt').read_bytes()
         script = read('Snowberry.command')
@@ -186,18 +215,30 @@ def check(dist, build, pointers, swiftc):
         with Image.open(BytesIO(guide)) as image:
             assert image.format == 'PNG' and min(image.size) >= 480
             image.verify()
-        assert script == (HERE/'script/build_and_run.sh').read_bytes().replace(b'\r\n', b'\n')
+        if live:
+            assert script == launcher()
+        else:
+            assert script == (HERE/'script/build_and_run.sh').read_bytes().replace(b'\r\n', b'\n')
         assert script.startswith(b'#!/bin/bash\n') and b'\r' not in script and local_path not in script
         if shutil.which('bash'):
             subprocess.run(['bash', '-n'], input=script, check=True)
             if Path('/usr/bin/shasum').is_file():
-                subprocess.run([sys.executable, HERE/'tests/LauncherTests.py'], check=True)
+                options = ['--live'] if live else []
+                subprocess.run([sys.executable, HERE/'tests/LauncherTests.py', *options], check=True)
         config = plistlib.loads(read('Info.plist'))
         assert config['CFBundleExecutable'] == 'Snowberry'
         assert config['LSUIElement'] and config['LSMinimumSystemVersion'] == '12.0'
-        assert config['CFBundleShortVersionString'] == '3.2.0' and config['CFBundleVersion'] == '30200'
+        expected = plistlib.loads((HERE/'Info.plist').read_bytes())
+        if live:
+            expected.update(CFBundleShortVersionString='3.7.0', CFBundleVersion='30700.2')
+        else:
+            assert read('Info.plist') == (HERE/'Info.plist').read_bytes()
+        assert config == expected
         assert config['CFBundlePackageType'] == 'APPL'
-        with Image.open(BytesIO(read('Resources/'+config['CFBundleIconFile']))) as icon:
+        icon_data = read('Resources/'+config['CFBundleIconFile'])
+        if live:
+            check_icon(icon_data)
+        with Image.open(BytesIO(icon_data)) as icon:
             assert icon.format == 'ICNS' and icon.size == (1024, 1024)
             icon.load()
         verify_capes(read, pointers)
@@ -216,14 +257,18 @@ def check(dist, build, pointers, swiftc):
             assert f'for option in {option}.allCases' in source
         manifest = read('Resources/frames.json')
         sample = read('Resources/assets/berry/arrow.png')
-        total, worst = verify_frames(json.loads(manifest), read, build)
+        if live:
+            assert manifest == index_data()
+        total, worst = verify_frames(json.loads(manifest), read, None if live else build, live)
         assert seen == set(hashes) and len(seen) == len(checksums)
         assert sorted(archive.namelist()) == sorted(prefix+name for name in [*seen, 'SHA256SUMS'])
     print(f'OK · guide, 8 capes · 5 outfits × 64 clips · 320 menu icons · {total:,} frames · '
           f'{package.stat().st_size/1024**2:.2f} MiB', flush=True)
-    if build:
+    if live:
+        print('5 offline stages checked. All menu icons exact.', flush=True)
+    elif build:
         print(f'All menu icons exact, backgrounds clear. Worst visible RGBa MAE {worst:.3f}.', flush=True)
-    verify_swift(swiftc, manifest, sample)
+    verify_swift(swiftc, manifest, sample, live)
 
 
 if __name__ == '__main__':
@@ -231,8 +276,9 @@ if __name__ == '__main__':
         raise SystemExit('Run without -O so assertions are enabled')
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--dist', type=Path, default=ROOT/'dist')
-    cli.add_argument('--build', type=Path, help='Compare every frame to the supplied render directory')
+    cli.add_argument('--build', type=Path, help='Folder containing model/ for 3.7, or the legacy render directory')
+    cli.add_argument('--frames', type=Path, help='Compare native images and frame metadata to the supplied directory')
     cli.add_argument('--pointers', type=Path, help='Compare all eight embedded capes to the pointer ZIP')
     cli.add_argument('--swiftc', default=shutil.which('swiftc'))
     opts = cli.parse_args()
-    check(opts.dist, opts.build, opts.pointers, opts.swiftc)
+    check(opts.dist, opts.build, opts.pointers, opts.swiftc, opts.frames)

@@ -22,29 +22,32 @@ def stride(p, t, run):
     p.kick_l, p.kick_r = step*k, -step*k
     # The forward-tilted torso otherwise pivots the extended foot below the
     # floor on contact. Compensate its height before adding the flight arc.
-    p.jump = .118+.073*max(0, 1.-(abs(f)-.77)**2*3.4) if run else 0
-    p.turn = (-.948 if run else -.726)+(.092 if run else .053)*k
-    p.lean = (-.039 if run else -.037)+.019*cos(a*2)
-    p.forward = (.335 if run else .066)+.018*cos(2*a)
-    p.dx = .526 if run else .133
-    p.tilt = (.061 if run else .034)*sin(a-.375)
-    p.yaw = .139-.086*k
-    p.pitch = (-.162 if run else -.027)+.038*sin(a*2-1.18)
+    # One quiet compression on contact, one round flight arc per step.
+    # Lift and nod are staggered to keep the cheeks from bobbing rigidly.
+    flight = 1 - (1-bounce)**2
+    p.jump = .112+.096*flight if run else .017*bounce
+    p.turn = (-1.012 if run else -.829)+(.045 if run else .044)*k
+    p.lean = (-.022 if run else -.012)+.014*cos(a*2-.32)
+    p.forward = (.373 if run else .037)+(.022 if run else .012)*cos(2*a-.28)
+    p.dx = .588 if run else .061
+    p.tilt = (.037 if run else .028)*sin(a-.375)
+    p.yaw = (.144 if run else .067)-.043*cos(a-.33)
+    p.pitch = (-.176 if run else -.064)+(.042 if run else .018)*cos(2*a-1.14)
     p.look, p.look_z = -.69, .285
-    p.squash = 1.+(.062 if run else .039)*(bounce-.5)
+    p.squash = 1.+(.041 if run else .025)*(bounce-.5)
     p.swing = (.31 if run else .176)*sin(a-.81)
-    p.curl = .178*sin(2*a-.93)+.051*k
-    p.flutter = (.189 if run else .113)*sin(2*a-1.34)
+    p.curl = .092*sin(2*a-1.37)+.045*k
+    p.flutter = (.138 if run else .093)*sin(2*a-1.67)
     p.blink_l = p.blink_r = 0
     p.happy = .88 if run else 0.
     p.brow = .025*bounce
     # At a full sprint both paws trail behind the shoulder line.
     if run:
-        p.left = (-1.033, .543-.111*k, .967+.116*f)
-        p.right = (1.033, .543+.111*k, .967-.116*f)
+        p.left = (-.934, .502-.081*k, .935+.068*sin(a-.24))
+        p.right = (.934, .502+.081*k, .935-.068*sin(a-.24))
     else:
-        p.left = (-1.023, -.143-.496*k, .839+.096*abs(k)+.153*k)
-        p.right = (1.023, -.143+.496*k, .839+.096*abs(k)-.153*k)
+        p.left = (-1.014, -.146-.404*k, .731+.148*k*k+.109*k)
+        p.right = (1.014, -.146+.404*k, .731+.148*k*k-.109*k)
 
 
 def incline(p, t, up, diagonal):
@@ -270,6 +273,9 @@ def act(p, name, t):
         p.sleep = True
         p.blink_l = p.blink_r = 1.
         p.squash = .958+.021*cos(2*a)-.035*nod
+        # Settle into the shoulder on the same breath as the deep tilt.
+        # A fixed neck height pulls the raised cheek off the far shoulder.
+        p.neck_drop = .043*nod
         p.tilt = -.21-.132*nod+.093*dream
         p.yaw = .109-.052*nod-.113*dream
         p.pitch = .138+.146*nod-.123*dream
@@ -340,10 +346,15 @@ def act(p, name, t):
         bend = ease(t,.091,.346)-ease(t,.564,.784)
         found = pulse(t,.832,.155)
         sniff = pulse(t,.368,.092)+pulse(t,.508,.087)
-        p.pitch = .032+.209*bend+.071*sniff-.114*found
-        p.tilt = -.079-.172*bend+.203*found
-        p.yaw = -.085-.303*bend+.155*found
-        p.lean = -.031*bend
+        # The weight shifts over the near foot before her nose reaches
+        # the flower. Share the bow with the hips so the far cheek stays
+        # seated on the collar at both peaks of the sniff.
+        p.forward = .064*bend+.019*sniff
+        p.lean = -.072*bend
+        p.pitch = .032+.139*bend+.047*sniff-.114*found
+        p.tilt = -.079-.113*bend+.203*found
+        p.yaw = -.085-.291*bend+.155*found
+        p.foot_l = .016*bend
         p.look = -.945*bend
         p.look_z = -1.*bend
         p.squash = 1.-.058*bend-.017*sniff+.027*found

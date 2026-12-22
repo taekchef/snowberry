@@ -8,7 +8,7 @@ else
   python=python3
 fi
 for option in "$@"; do
-  if [ "$option" = '--install-pointer' ]; then
+  if [ "$option" = '--install-pointer' ] || [ "$option" = '--version' ]; then
     exec "$python" -BsE pointer_pack.py "$@"
   fi
 done

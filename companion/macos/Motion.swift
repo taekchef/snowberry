@@ -519,6 +519,8 @@ struct Motion {
     private var speed = 0.0
     private var direction = Direction()
     private var phase = 0.0, cadence = 1.0
+    // Unrounded, unreflected clock for the optional real-time renderer.
+    var rigFrame: Double { phase * Double(catalog.count(current)) }
     private var movedAt, ranAt: Double?
     private var activeAt = 0.0
     private var current = Clip.arrow

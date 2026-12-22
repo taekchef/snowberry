@@ -4,7 +4,8 @@
     python tests/check_clearance.py --cache build --outfit berry --regular
     python tests/check_clearance.py --cache build/daisy/small --states pen picker
 
-Require the matching renders. Never substitute regular frames for optical ones.
+Use --webgl only when the exporter takes all four sizes from finished/.
+The default path requires separate optical renders.
 A pixel belongs to a shape at >= 50% opacity. Small white antialiasing fringes
 of the tool itself are counted separately from the character and its outline.
 """
@@ -183,6 +184,7 @@ def main():
     passes = cli.add_mutually_exclusive_group()
     passes.add_argument('--regular', action='store_true', help='64 and 96 px from finished/')
     passes.add_argument('--small', action='store_true', help='32 and 48 px from small/')
+    passes.add_argument('--webgl', action='store_true', help='Check both size groups from the same WebGL frames')
     cli.add_argument('--states', nargs='+', choices=[s['id'] for s in STATES])
     cli.add_argument('--json', type=Path, help='Write the summary after all checks pass')
     args = cli.parse_args()
@@ -198,7 +200,11 @@ def main():
             cli.error('Selected outfit conflicts with --cache')
         outfits, base = [base.name], base.parent
     states = select(args.states)
-    paths = [(outfit, stage, base/outfit/stage) for outfit in outfits for stage in stages]
+    paths = [(outfit, stage, base/outfit/('finished' if args.webgl else stage))
+             for outfit in outfits for stage in stages]
+    if args.webgl and (len(stages) != 2 or any(not (base/key/'webgl-checks.json').is_file() or
+                                              (base/key/'small').is_dir() for key in outfits)):
+        cli.error('--webgl needs a WebGL outfit folder without a separate small/ pass')
     for _, _, path in paths:
         for state in states:
             for i in range(state['frames']):

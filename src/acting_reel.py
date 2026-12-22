@@ -70,7 +70,7 @@ def frame_base(chapter,total):
     for j,xy in enumerate(PLACES):
         label(panel,xy,j,SHOTS[chapter*GROUP+j]['name'])
     d.rounded_rectangle((48,1259,1032,1318),29,fill=BACK)
-    write(panel,(79,1288),'Snowberry 3.2    ·    非官方同人作品',24,'#805446','lm',bold=False)
+    write(panel,(79,1288),'Snowberry 3.7    ·    非官方同人作品',24,'#805446','lm',bold=False)
     return panel
 
 
@@ -83,9 +83,9 @@ def draw(cache,chapter,total,tick,look):
         count=SHOTS[k]['frames']
         lead=(TICKS-count)//2
         index=round(REPRESENTATIVE[key]*count) if tick is None else min(max(0,tick-lead),count-1)
-        shadow(image,xy,SIDE,key,index)
+        shadow(image,xy,SIDE,key,index,folder=cache/outfit)
         with Image.open(cache/outfit/'reactions'/key/f'{index:03}.png') as src:
-            if src.mode!='RGBA' or src.size!=(512,512):
+            if src.mode!='RGBA' or src.size not in ((480,480),(512,512)):
                 raise ValueError(f'Unexpected render {outfit}/{key}/{index}')
             center(image,shrink(src,SIDE),xy)
     # A small four-step clock, keeping the rest of the card still.

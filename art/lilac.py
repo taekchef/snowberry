@@ -108,7 +108,7 @@ def sleeve(shoulder, m):
 
 
 def accessory(head, m):
-    pin = pivot('CTRL · lilac bow', head, (-.215, -.456, .885))
+    pin = pivot('CTRL · lilac bow', head, (-.215, -.456, .958))
     bow = pivot('Lilac · satin folds', pin, (0, -.054, .042), (-.523, -.242, -.209))
     oval('Bow · barrette', (0, .051, -.012), (.187, .083, .106), m['plum'], bow, rings=12)
     for side in (-1, 1):

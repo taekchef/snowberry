@@ -11,7 +11,7 @@ from PIL import Image, ImageChops, ImageStat
 
 from build import (ANIMATED, BUNDLE, COLS, EDGE, FILES, FPS, HERE, LABELS, MAX_BYTES, OUTFITS,
                    POINTERS, ROOT, SIZES, catalog, gallery, names, native_cursor, points,
-                   read_theme, theme_id, thumbnail)
+                   read_theme, theme_id, theme_label, thumbnail)
 from compose import companion, shrink
 
 
@@ -73,7 +73,8 @@ def check(archive, build=None, pointers=None, native=None):
     for outfit in OUTFITS:
         theme = parts.pop(f'assets/{outfit}/{theme_id(outfit)}.tar.xz')
         header, images, _ = read_theme(BytesIO(theme), names(), outfit)
-        assert LABELS[outfit].encode('utf-8') in header
+        assert ('Name='+theme_label(outfit)).encode('utf-8') in header.splitlines()
+        assert ('Name[zh_CN]='+theme_label(outfit, LABELS[outfit])).encode('utf-8') in header.splitlines()
         for key, data in images.items():
             count = clips[key]['frames'] if key in loops else 1
             assert unpack_from('<I', data, 12)[0] == len(SIZES)*count

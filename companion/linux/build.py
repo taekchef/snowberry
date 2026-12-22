@@ -14,11 +14,11 @@ from PIL import Image
 if __package__:
     from . import gallery
     from .motion import CURSORS, EMOTES, FPS, REACTIONS, POINTER_ROLES, TOOLS
-    from .pointer_pack import POINTERS, read_theme, theme_id
+    from .pointer_pack import POINTERS, read_theme, theme_id, theme_label
 else:
     import gallery
     from motion import CURSORS, EMOTES, FPS, REACTIONS, POINTER_ROLES, TOOLS
-    from pointer_pack import POINTERS, read_theme, theme_id
+    from pointer_pack import POINTERS, read_theme, theme_id, theme_label
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -85,8 +85,8 @@ def native_theme(folder, outfit, loops):
             archive.addfile(info, io.BytesIO(data))
 
         file('index.theme', (
-            f'[Icon Theme]\nName=Snowberry · {outfit.title()}\n'
-            f'Name[zh_CN]=Snowberry · {LABELS[outfit]}\nInherits=Adwaita\n'
+            f'[Icon Theme]\nName={theme_label(outfit)}\n'
+            f'Name[zh_CN]={theme_label(outfit, LABELS[outfit])}\nInherits=Adwaita\n'
         ).encode('utf-8'))
         for name, key in names().items():
             if name == key:

@@ -22,6 +22,9 @@ def place_brow(brow, x, z, angle, pinch):
     # down steeply, give the fading rim a little more room to turn.
     lift = .022*max(0., abs(angle)-.306)+.0065*pinch
     lift += .0026*smooth((abs(angle)-.124)/.185)*(1.-.56*pinch)
+    # A full-width tilted brow spans the steepest part of the temple.
+    # Keep its outermost feathered vertices clear between the keys too.
+    lift += .0073*smooth((abs(angle)-.063)/.135)*(1.-pinch)
     brow.scale = (1.-.205*pinch,)*3
     brow.location = (x, front(x, z)-.0015-lift, z)
     brow.rotation_euler = (align @ tilt).to_euler()
@@ -61,7 +64,7 @@ class Rig:
         # shear the cheeks. Keep the pivot attached to the upper neck.
         rebound = p.squash**.8
         f.neck.scale = (rebound**.32, rebound**.15, 1/rebound)
-        f.neck.location = (0., -.013, CENTER-.703+.009*(p.happy+p.oh))
+        f.neck.location = (0., -.013, CENTER-.703+.009*(p.happy+p.oh)-p.neck_drop)
         f.head.location = f.head.rotation_euler.to_matrix() @ Vector((0, 0, .703))
         if f.hat:
             f.hat.rotation_euler = (.044+.096*p.curl, -.21*p.curl, p.swing*.21)

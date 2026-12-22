@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-Hans">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'">
+<style>
+html,body,canvas{margin:0;overflow:hidden;width:100%;height:100%;background:transparent;pointer-events:none}canvas{display:block}
+</style>
+<canvas id="portrait" width="192" height="192"></canvas>
+<script>
+'use strict';
+@engine@
+(() => {
+  let stage, model, actor, failed=false;
+  const visible=document.getElementById('portrait').getContext('2d');
+  const buffer=document.createElement('canvas');
+  buffer.width=buffer.height=192;
+  buffer.addEventListener('webglcontextlost',()=>{failed=true;});
+  window.drawSnow=input=>{
+    if (failed) return -1;
+    if (!actor) return 0;
+    if (!input.dt) actor.reset();
+    actor.draw(stage,input);
+    visible.clearRect(0,0,192,192);
+    actor.trail(visible,0,0,192);
+    visible.drawImage(buffer,0,0);
+    return 1;
+  };
+  async function load() {
+    const app=window.Snowberry;
+    model=await app.geometry.load(app.outfits[0]);
+    stage=app.geometry.viewer(buffer);
+    stage.upload(model);
+    actor=app.motionPlayer(model);
+  }
+  load().catch(()=>{failed=true;});
+})();
+</script>
+</html>

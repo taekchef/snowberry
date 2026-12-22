@@ -14,7 +14,7 @@ import warnings
 import gallery
 from motion import (CURSORS, FPS, GAPS, GESTURES, REACTIONS, SENSITIVITY, SIZES,
                     STRIDES, TOOLS, Motion, Pose, Position)
-from pointer_pack import POINTERS, install, install_cli, next_step, theme_path
+from pointer_pack import POINTERS, VERSION, character_theme, install, install_cli, next_step, theme_path
 import preferences
 from shape import Shapes
 
@@ -418,8 +418,7 @@ class Controller(Gtk.ApplicationWindow):
         # A standalone Xcursor theme already paints a character. Animated
         # frames can be anonymous, so replacing by name cannot prevent two.
         name = self.settings.get_property('gtk-cursor-theme-name') or os.getenv('XCURSOR_THEME')
-        return any(name == 'Snowberry-'+outfit.title()+suffix
-                   for outfit in self.sprites.outfits for suffix in ('', '-Mini', '-Still'))
+        return character_theme(name, self.sprites.outfits)
 
     def suspend_duplicate(self):
         self.stop()
@@ -796,6 +795,7 @@ def offer_install(reason, directory, parent=None, selected=None):
 
 def options(argv=None, saved=None):
     parser = argparse.ArgumentParser(description='Snowberry · 草莓指针和雪美')
+    parser.add_argument('--version', action='version', version='Snowberry '+VERSION)
     parser.add_argument('--outfit', help='初始装扮，例如 sailor')
     parser.add_argument('--size', type=int, choices=SIZES, default=64, help='逻辑像素')
     parser.add_argument('--gap', type=int, choices=GAPS, default=8, help='与鼠标热点的间距')

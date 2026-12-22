@@ -86,7 +86,7 @@ def sleeve(shoulder, m):
 
 
 def accessory(head, m):
-    pin = pivot('CTRL · honey pin', head, (.302, -.421, .858))
+    pin = pivot('CTRL · honey pin', head, (.302, -.421, .923))
     bee = pivot('Bee · clasp', pin, (0, -.064, .055), (-.532, .247, .431))
     oval('Bee · enamel clasp', (0, .05, -.019), (.183, .064, .098), m['gold'], bee)
     color = '623126'

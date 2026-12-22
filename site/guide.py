@@ -61,7 +61,7 @@ SETUP = """async ([name,local]) => {
   if(local) {
     mark.removeAttribute('href');
     a.removeAttribute('href');
-    a.textContent='Snowberry 3.2 · 本地预览';
+    a.textContent='Snowberry 3.7 · 本地预览';
   }
   bottom.append(panel.querySelector('.tip'),a);
   guide.append(bottom);

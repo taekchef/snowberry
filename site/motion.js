@@ -808,6 +808,8 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
     get active() { return active; },
     get right() { return right; },
     get pace() { return pace; },
+    get vx() { return vx; },
+    get vy() { return vy; },
     get reaction() { return reaction; },
     step, hide,
     idle(now) {
@@ -839,7 +841,7 @@ function pointerDriver(canvas, zone, listen, canMove, sync, onHide, tuning) {
  */
 export function createMascot(canvas, {
   source, outfit = 'berry', follow, interaction, autoIdle = true, initial = 'arrow',
-  touch = false, exclude = [], mirror, poster, tuning = {}, onHide = () => {},
+  touch = false, exclude = [], mirror, poster, rig, tuning = {}, onHide = () => {},
   enabled, onChange = () => {}, onFrame, onError = () => {},
 } = {}) {
   const ctx = canvas.getContext('2d');
@@ -882,19 +884,36 @@ export function createMascot(canvas, {
       frame=(frame+Math.floor(sheet.frames/2))%sheet.frames;
     }
     const key = frame * 2 + (right ? 1 : 0);
-    if (stamp === key && !upgrade) return;
-    if (stamp !== key) paint(ctx, sheet, frame, right);
-    if (large && mirrorVisible) paint(large, playing.detail || sheet, frame, right);
+    if (sheet.live) {
+      let rendered;
+      try {
+        rendered=rig.draw(ctx,mirrorVisible && large,{id,right:!!right,
+          vx:pointer.vx,vy:pointer.vy,frame:phase*sheet.frames/sheet.duration});
+      } catch {
+        rig.release();
+      }
+      if (rendered==null) {
+        // Go straight back to the matching atlas, retaining the clip clock.
+        request=null;
+        select(id);
+        return;
+      }
+      frame=rendered;
+    } else {
+      if (stamp === key && !upgrade) return;
+      if (stamp !== key) paint(ctx, sheet, frame, right);
+      if (large && mirrorVisible) paint(large, playing.detail || sheet, frame, right);
+    }
     if (pointer && canvas.style.visibility !== 'visible') canvas.style.visibility = 'visible';
     if (large && large.canvas.style.visibility !== 'visible') large.canvas.style.visibility = 'visible';
-    if (stamp !== key) onFrame?.(frame, sheet.frames, id, !!right);
+    if (sheet.live || stamp !== key) onFrame?.(frame, sheet.frames, id, !!right);
     stamp = key;
   }
 
   // The small sheet owns the clock. Upgrade only the enlarged image, in place,
   // after its matching low-resolution frame has already been presented.
   async function sharpen(take) {
-    if (!mirrorVisible || take.upgrading || take.detail || !mirror.source ||
+    if (take.sheet.live || !mirrorVisible || take.upgrading || take.detail || !mirror.source ||
         mirror.source === source || navigator.connection?.saveData) return;
     take.upgrading = true;
     let detail;
@@ -919,9 +938,16 @@ export function createMascot(canvas, {
     }
     if (pointer && !pointer.active) return;
     const gesture = manual ? null : pointer?.reaction;
-    if (!restart && request?.id === id && request.outfit === outfit && request.gesture === gesture) return;
-    const next = request = {id, outfit, gesture};
-    readSheet(source, outfit, id, null, !!pointer).then(sheet => {
+    if(pointer)rig?.prepare(outfit);
+    const live=!!(pointer && !manual && rig?.ready(outfit));
+    if (!restart && request?.id === id && request.outfit === outfit &&
+        request.live===live && request.gesture === gesture) return;
+    const next = request = {id, outfit, gesture, live};
+    const descriptor=live && source(outfit,id);
+    const job=live ? Promise.resolve({live,frames:descriptor.frames,
+      duration:descriptor.frames*1000/(descriptor.fps||20)}) :
+      readSheet(source, outfit, id, null, !!pointer);
+    job.then(sheet => {
       if (dead || request !== next) return;
       // Walk and run use the same footfall cycle at different clip lengths.
       const related = playing?.id === id || (stride(playing?.id) && stride(id));
@@ -981,7 +1007,7 @@ export function createMascot(canvas, {
     draw();
     // Decode the next idle sheet just before it will be visible. Interaction
     // stays on demand and a data-saver connection never prefetches anything.
-    if (playing && autoIdle && !manual && !action && !navigator.connection?.saveData) {
+    if (playing && !playing.sheet.live && autoIdle && !manual && !action && !navigator.connection?.saveData) {
       const next = pointer ? pointer.idle(now + 500) :
         phase + 500 >= playing.sheet.duration ? idle[Math.min(index+1,idle.length-1)] : rest;
       if (next !== rest && hinted !== next && !failures.has(next) && !excluded.has(next)) {
@@ -1030,6 +1056,7 @@ export function createMascot(canvas, {
     pointer = pointerDriver(canvas, follow, listen, accepts, sync, () => {
       // Invalidate both pending decodes, even if the same clip is next.
       request = playing = null;
+      rig?.reset();
       if (large) large.canvas.style.visibility = 'hidden';
       onHide();
     }, tuning);
@@ -1118,12 +1145,15 @@ export function createMascot(canvas, {
       }
     },
     warm(ids) {
+      if(pointer && enabled)rig?.prepare(outfit);
+      if(rig?.ready(outfit))return Promise.resolve(ids.map(()=>true));
       return Promise.all(ids.map(id => readSheet(source, outfit, id).then(() => true,
         err => { if (!dead) onError(id, err); return false; })));
     },
     destroy() {
       dead = true;
       pointer?.hide();
+      rig?.release();
       events.abort();
       observer?.disconnect();
       playing = request = null;

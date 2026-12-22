@@ -128,14 +128,14 @@ def check(label):
                 patches[name].append(check_patch(obj, np.asarray(inv @ obj.matrix_world), head))
 
     expected = Counter(('smile', 'smile', 'tip', 'tip', 'join', 'open', 'tongue',
-                        'o', 'little tongue', 'gasp', 'gasp tongue', 'pursed', 'frown'))
+                        'o', 'little tongue', 'gasp', 'gasp tongue', 'pursed', 'pout tip', 'pout tip', 'frown'))
     assert {key: len(values) for key, values in patches.items()} == expected, label
     distances = []
     # A tongue stays fully inside the opening. The other accents only
     # overlap part of the lower layer, e.g. a cap covers one stroke end.
     for upper, lower in [('join', 'smile'), ('tip', 'smile'), ('smile', 'open'),
                          ('join', 'open'), ('tongue', 'open'), ('little tongue', 'o'),
-                         ('gasp tongue', 'gasp')]:
+                         ('gasp tongue', 'gasp'), ('pout tip', 'pursed')]:
         for points, _, _, _ in patches[upper]:
             for base, tree, _, _ in patches[lower]:
                 if upper == 'tip' and points[:, 0].mean()*base[:, 0].mean() < 0:

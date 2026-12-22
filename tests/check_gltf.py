@@ -66,9 +66,12 @@ def check_head_sections(vertices, indices):
     assert np.all(np.linalg.norm(np.cross(v1-v0, v2-v0), axis=1)>1e-12)
     scale = 100 / float(np.ptp(vertices[:, 0]))
     for name, z, expected in [
-        ('eyes', .07, (90.5, 44.2, 48.1)),
-        ('muzzle', -.38, (99.7, 55.7, 46.5)),
-        ('chin', -.75, (82.3, 44.2, 34.7)),
+        ('crown', .96, (40.9, 18.4, 19.5)),
+        ('forehead', .33, (84.7, 41.8, 45.8)),
+        ('eyes', .07, (93.3, 45.3, 48.8)),
+        ('cheeks', -.38, (99.6, 54.8, 46.0)),
+        ('muzzle', -.46, (98.3, 55.8, 44.3)),
+        ('chin', -.75, (82.3, 46.9, 33.4)),
     ]:
         # Intersect the triangle edges themselves. The rear cheek rises towards
         # the collar, so a single vertex ring does not describe a level section.
@@ -176,6 +179,9 @@ def check(file):
         skull=values('CTRL · hips','scale')*values('CTRL · neck','scale')
         expected=np.column_stack((stretch**-.32,stretch**-.15,stretch))
         assert np.allclose(skull,expected,atol=1e-5), state['id']
+        neck_z=[1.607+.009*(p.happy+p.oh)-p.neck_drop for p in poses]
+        np.testing.assert_allclose(values('CTRL · neck','translation')[:,2],
+                                   neck_z,atol=1e-5,err_msg=state['id'])
         check_eyes(state['id'], poses, values)
         jaws = sum((i+1)*(values('CTRL · chilled '+str(i), 'scale')[:,0]>.5)
                    for i in range(2))

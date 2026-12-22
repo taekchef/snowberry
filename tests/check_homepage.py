@@ -199,9 +199,9 @@ def check_page(folder, dist):
     assert html.index('id="choices"') < html.index('id="steps"') < html.index('<footer>')
     assert html.count('class="figure ')==3*len(STARTERS)
     dl = re.search(r"const dl = '(https://[^']+)';", app).group(1)
-    assert dl == 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/'
+    assert dl == 'https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/'
     assert dl+'Snowberry-Source.zip' in page.urls
-    assert 'https://github.com/taekchef/snowberry/releases/tag/v3.2.0' in page.urls
+    assert 'https://github.com/taekchef/snowberry/releases/tag/v3.7.0' in page.urls
     assert {'media/flight.mp4','media/flight.jpg'} <= page.refs
     for name in ('flight.mp4','flight.jpg'):
         assert (folder/'media'/name).read_bytes()==(ROOT/'docs'/name).read_bytes(),name
@@ -303,6 +303,11 @@ def check_assets(folder, cache, build):
         assert 0<=clip['still']<row['frames'] and clip['cue'] and clip['name'], key
         tracks=[(clip['ground'],clip['frames'])]
         if key=='arrow':
+            assert clip['groundCamera'] in ('webgl','cycles')
+            if cache:
+                for costume in OUTFITS:
+                    is_live = (cache/costume/'webgl-checks.json').is_file()
+                    assert is_live == (clip['groundCamera']=='webgl')
             tracks.append((clip['spinGround'],48))
         for track, count in tracks:
             assert len(track)==count

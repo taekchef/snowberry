@@ -135,7 +135,7 @@ def movie(cache,out,look,still=False,gestures=False):
             pen.ellipse((px-18,py-18,px+18,py+18),outline='#fff4b2',width=4)
         image.alpha_composite(pet,(LEFT+round(2*step['left']),TOP+round(2*step['top'])))
         image.alpha_composite(hand,(px-hx*2,py-hy*2))
-        shadow(image,(259,1068),large.width,key,step['frame'],flip)
+        shadow(image,(259,1068),large.width,key,step['frame'],flip,folder=cache/outfit)
         center(image,large,(259,1068))
         return image.convert('RGB')
 

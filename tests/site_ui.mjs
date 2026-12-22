@@ -171,7 +171,7 @@ if(local!==null){
   assert.equal(copied,undefined);
   assert($('fit-url').hidden && $('fit-share').hidden);
   assert($('all-releases').hidden);
-  assert(!query('a[href*="v3.2.0"]'));
+  assert(!query('a[href*="v3.7.0"]'));
   assert(!query('a[href*="Snowberry-Source"]'));
 }else{
   assert.equal(copied,(offline?'https://taekchef.github.io/snowberry/':siteBase)
@@ -212,7 +212,7 @@ assert.equal($('rotate').getAttribute('aria-pressed'),'true');
 click('#rotate');
 await flush();
 assert.equal(query('[data-os][aria-pressed=true]').dataset.os,'Windows');
-const base='https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/';
+const base='https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/';
 const facts={
   Windows:['x64','未签名','Snowberry.exe','换装','退出雪美'],
   macOS:['实验版','命令行工具','Mousecape','Snowberry.command','Snowberry.app','Apply Cape','⌘R'],
@@ -253,7 +253,7 @@ assert.equal(query('video').getAttribute('src'),'media/flight.mp4'+mediaQuery);
 assert.equal($('video-link').getAttribute('href'),query('video').getAttribute('src'));
 assert.equal(query('video').getAttribute('poster'),'media/flight.jpg'+mediaQuery);
 for (const ext of ['.mp4','.jpg']) assert(existsSync(join(dir,'media/flight'+ext)));
-if(local===null)assert.equal($('all-releases').href,'https://github.com/taekchef/snowberry/releases/tag/v3.2.0');
+if(local===null)assert.equal($('all-releases').href,'https://github.com/taekchef/snowberry/releases/tag/v3.7.0');
 assert(!query('dialog,details'));
 // The previous control test left Daisy selected. Cycling the entire
 // wardrobe must end on the same pose and outfit it started on.

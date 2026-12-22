@@ -18,7 +18,7 @@ import resvg_py
 
 from theme import ROOT, STATES, FPS
 from icons import ANCHOR
-from contact import supports
+from contact import BLENDER, framing, supports
 import score
 
 MILK = '#fffaf0'
@@ -137,10 +137,11 @@ def falloff(width, height):
     return Image.fromarray(np.rint(stops[0]+r*(stops[1]-stops[0])).astype('uint8'))
 
 
-def shadow(img, xy, side, clip, index, mirror=False):
+def shadow(img, xy, side, clip, index, mirror=False, *, folder=None):
     """Place the same soft floor and two ankle contacts as the web stage."""
     x,y=xy
-    for n,(sx,sy,alpha) in enumerate(supports(clip,index,mirror)):
+    camera = framing(folder) if folder is not None else BLENDER
+    for n,(sx,sy,alpha) in enumerate(supports(clip,index,mirror,camera)):
         if not alpha:
             continue
         w,h=(.17,.036) if n else (.688,.122)

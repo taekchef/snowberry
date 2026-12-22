@@ -38,6 +38,7 @@ class Pose:
     lean: float = 0.
     forward: float = 0.
     pitch: float = 0.
+    neck_drop: float = 0.
     tilt: float = 0.
     yaw: float = 0.
     look: float = 0.
@@ -58,8 +59,8 @@ class Pose:
     blush: bool = False
     happy: float = 0.
     oh: float = 0.
-    left: tuple = (-1.16, -.129, .763)
-    right: tuple = (1.16, -.129, .763)
+    left: tuple = (-1.193, -.157, .758)
+    right: tuple = (1.193, -.157, .758)
     foot_l: float = 0.
     foot_r: float = 0.
     kick_l: float = 0.
@@ -86,8 +87,8 @@ def pose(name, t):
     p.squash += .012*s
     p.yaw = -.082+.039*c
     p.tilt = -.028+.032*s
-    p.left = (-1.096-.041*s, -.224, .747+.038*s)
-    p.right = (1.096+.041*s, -.224, .747+.038*s)
+    p.left = (-1.171-.041*s, -.224, .732+.038*s)
+    p.right = (1.171+.041*s, -.224, .732+.038*s)
     blink_time = .67+.014*(sum(map(ord, name))%17)
     p.close(min(1, pulse(t, blink_time, .066)*1.55))
     p.curl = sin(a-.53)*.047

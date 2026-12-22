@@ -8,7 +8,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'src'))
-from release import archive, stage_immutable
+from release import MODELS, archive, bundle_models, stage_immutable
 
 
 class StagingTests(unittest.TestCase):
@@ -33,6 +33,31 @@ class StagingTests(unittest.TestCase):
             self.assertEqual(source.read_bytes(), original)
             with ZipFile(a) as z:
                 self.assertEqual(z.read('Kit/action.png'), original)
+
+    def test_source_models_has_explicit_inputs(self):
+        with TemporaryDirectory() as tmp:
+            root=Path(tmp)
+            src=root/'Snowberry-Source.zip'
+            with ZipFile(src,'w') as z:
+                z.comment=b'commit'
+                z.writestr('Snowberry-Source/README.md','Hello')
+            for key,stem in MODELS.items():
+                model=root/'model'/key/'Snowberry.glb'
+                model.parent.mkdir(parents=True)
+                model.write_bytes(b'glTF'+key.encode())
+                (root/(stem+'.glb')).write_bytes(model.read_bytes())
+                (model.parent/'other.png').write_bytes(b'not part of the build')
+            bundle_models(root,root)
+            with ZipFile(root/'Snowberry-Source-Models.zip') as z:
+                self.assertEqual(z.comment,b'commit')
+                self.assertEqual(len(z.namelist()),len(MODELS)+2)
+                text=z.read('Snowberry-Source/SHA256SUMS.txt').decode()
+                self.assertNotIn('other.png',text)
+                for key in MODELS:
+                    self.assertIn(f'  build/model/{key}/Snowberry.glb',text)
+            (root/'Snowberry.glb').write_bytes(b'glTFdifferent')
+            with self.assertRaisesRegex(ValueError,'mismatch'):
+                bundle_models(root,root)
 
     def test_no_replacement_even_when_linking_is_unavailable(self):
         with TemporaryDirectory() as tmp:

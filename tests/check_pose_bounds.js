@@ -65,7 +65,10 @@ async function check(outfit) {
   assert.ok(Buffer.from(scene.bytes).equals(glb),outfit+' GLB bytes changed in transit');
   const {records,order,palette,doc}=scene;
   const supports=['hips','foot L','foot R'].map(part=>order.find(n=>n.name==='CTRL · '+part));
-  const pitch=Math.atan2(.975,14);
+  const camera=gallery?.find(c=>c.id==='arrow')?.groundCamera;
+  if(gallery) assert(['webgl','cycles'].includes(camera),'Missing ground projection');
+  const [viewWidth,aim,pitch]=camera==='webgl' ?
+    [edge,center,.069] : [4.31,2.065,Math.atan2(.975,14)];
   const geometry=[];
   for (const node of order) {
     if (node.mesh===undefined) continue;
@@ -93,8 +96,8 @@ async function check(outfit) {
         // Check the separate 2D contact spots against the moving GLB itself.
         assert.equal(floor[t].length,9);
         supports.forEach(({world:m},i)=>{
-          const x=500+1000*m[12]/4.31;
-          const y=500+1000*(2.065*Math.cos(pitch)+m[14]*Math.sin(pitch))/4.31;
+          const x=500+1000*m[12]/viewWidth;
+          const y=500+1000*(aim*Math.cos(pitch)+m[14]*Math.sin(pitch))/viewWidth;
           const lift=Math.max(0,m[13]-(i ? .156 : 0));
           const a=100*Math.max(0,1-lift*(i ? 5 : 1.8));
           [x,y,a].forEach((v,j)=>assert(Math.abs(floor[t][3*i+j]-v)<.501,

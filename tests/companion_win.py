@@ -8,6 +8,7 @@ from struct import pack, unpack_from
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -82,8 +83,28 @@ def compare_strips(data, states, build):
           f'peak channel error {peak}, all transparent backgrounds clean.')
 
 
+def check_version(data):
+    """Check both versions shown by Windows Explorer against the app manifest."""
+    manifest = (SOURCE/'manifest.xml').read_bytes()
+    assert bytes(data[24, 1]) == manifest
+    identity = ElementTree.fromstring(manifest).find('{urn:schemas-microsoft-com:asm.v1}assemblyIdentity')
+    version = identity.attrib['version']
+    major, minor, patch, revision = map(int, version.split('.'))
+    expected = (major << 16 | minor, patch << 16 | revision)
+    info = bytes(data[16, 1])
+    # VS_FIXEDFILEINFO starts on a DWORD boundary following the UTF-16 key.
+    key = 'VS_VERSION_INFO\0'.encode('utf-16le')
+    assert info[6:6+len(key)] == key
+    start = (6+len(key)+3) & ~3
+    fixed = unpack_from('<6I', info, start)
+    assert fixed[0] == 0xFEEF04BD and fixed[2:4] == fixed[4:6] == expected
+    assert info.count((version+'\0').encode('utf-16le')) == 2
+    print('Windows manifest, file and product versions:', version)
+
+
 def check_artwork(exe, pe, pointers, states, build):
     data = resources(exe, pe)
+    check_version(data)
     count = len(builder.OUTFITS)
     assert count == 5
     faces = {3000+costume*len(states)+index for costume in range(count)
@@ -136,6 +157,8 @@ def check_archive(path, pointers, states, build=None):
     with ZipFile(path) as archive:
         assert sorted(archive.namelist()) == sorted(expected)
         assert archive.testzip() is None
+        for file, source in [('LICENSE.txt', ROOT/'LICENSE'), ('NOTICE.txt', ROOT/'art/NOTICE.txt')]:
+            assert archive.read(prefix+file) == source.read_text('utf-8').replace('\n', '\r\n').encode('utf-8-sig')
         readme = archive.read(prefix+'Readme.txt')
         source = SOURCE/('Readme.txt' if pointers else 'Readme-follow.txt')
         assert readme == source.read_text('utf-8').replace('\n', '\r\n').encode('utf-8-sig')

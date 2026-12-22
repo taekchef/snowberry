@@ -70,6 +70,7 @@ private final class Art {
 @MainActor private final class SpriteView: NSView {
     private var tile: CGImage?
     private var mirrored = false
+    var drawingRig = false { didSet { needsDisplay = true } }
 
     func show(_ frame: CGImage, mirrored: Bool) {
         tile = frame
@@ -80,7 +81,7 @@ private final class Art {
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         context.clear(bounds)
-        guard let image = tile else { return }
+        guard !drawingRig, let image = tile else { return }
         context.saveGState()
         if mirrored {
             context.translateBy(x: bounds.width, y: 0)
@@ -118,6 +119,10 @@ private final class Art {
     private let status = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let sprite = SpriteView(frame: NSRect(x: 0, y: 0, width: 64, height: 64))
     private lazy var panel = SpritePanel.make(sprite)
+    #if SNOWBERRY_LIVE
+    private lazy var stage = Stage(in: sprite)
+    private var realTime = true
+    #endif
     private var motion: Motion
     private var placement = Placement()
     private var lastPose: Pose?
@@ -166,6 +171,12 @@ private final class Art {
     }
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        #if SNOWBERRY_LIVE
+        stage.onChange = { [weak self] active in
+            self?.sprite.drawingRig = active
+            if !active { self?.lastPose = nil }
+        }
+        #endif
         status.menu = mainMenu()
         status.button?.toolTip = "雪美 · 草莓指针、换装或退出"
         let center = NSWorkspace.shared.notificationCenter
@@ -286,6 +297,10 @@ private final class Art {
         perform.submenu = gestures
         perform.isEnabled = !still && !paused
         menu.addItem(.separator())
+        #if SNOWBERRY_LIVE
+        let rendering = stage.faulty ? "实时 3D（当前用兼容动画）" : "实时 3D"
+        _ = item(rendering, #selector(toggleLive), checked: realTime, in: menu)
+        #endif
         _ = item("静态跟随", #selector(toggleStill), checked: still, in: menu)
         item("回应点击、拖动和手势", #selector(toggleClicks), checked: respondToClicks, in: menu).isEnabled = !still
         _ = item("记住设置", #selector(toggleRemember), checked: rememberSettings, in: menu)
@@ -295,6 +310,9 @@ private final class Art {
     }
 
     @objc private func togglePause() { paused.toggle(); restart() }
+    #if SNOWBERRY_LIVE
+    @objc private func toggleLive() { realTime.toggle(); restart() }
+    #endif
     @objc private func toggleStill() { still.toggle(); settingsChanged() }
     @objc private func toggleClicks() { respondToClicks.toggle(); settingsChanged() }
     @objc private func quit() { NSApp.terminate(nil) }
@@ -358,6 +376,9 @@ private final class Art {
     }
 
     private func restart() {
+        #if SNOWBERRY_LIVE
+        stage.reset(discard: still || !realTime || asleep)
+        #endif
         motion.restart(sensitivity: sensitivity)
         lastPose = nil
         screen = nil
@@ -420,7 +441,13 @@ private final class Art {
             panel.orderOut(nil)
             return
         }
-        if lastPose != pose {
+        #if SNOWBERRY_LIVE
+        if realTime && !still {
+            if !sameScreen { stage.reset() }
+            stage.update(pose, now: now, point: point, frame: motion.rigFrame, outfit: outfit.id)
+        }
+        #endif
+        if !sprite.drawingRig && lastPose != pose {
             do {
                 sprite.show(try art.frame(pose, in: outfit), mirrored: pose.mirrored)
                 lastPose = pose

@@ -17,6 +17,7 @@ from mathutils import Matrix, Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from body import FOOT
+from face import IRIS_X, IRIS_Z, front
 from character import Flurry
 from motion import Pose, performance
 from rig import Rig
@@ -164,6 +165,19 @@ def geom(mesh, mat, matrix):
     return xyz,normals,col,triangles
 
 
+def wide_eye_lift(vertices, side):
+    """Resample the painted ring against the head for upward and downward views."""
+    samples=[]
+    for x, _, z in vertices:
+        dz = -.185 * side * float(x)
+        x, z = side*IRIS_X+float(x), IRIS_Z+float(z)
+        y = front(x, z)
+        hi, lo = front(x, z+dz)-y, front(x, z-dz)-y
+        # The shader interpolates the three surface samples as a quadratic.
+        samples.append((dz, (hi-lo)*.5, (hi+lo)*.5))
+    return np.asarray(samples, dtype=np.float32)
+
+
 def geometry(scene, rig, ids):
     m=rig.f.m
     ink={m[k] for k in ('dark','glass','catch','iris','mint','lip','frown','mouth','tongue')}
@@ -204,6 +218,10 @@ def geometry(scene, rig, ids):
         attributes={'POSITION':scene.store(xyz,'VEC3',target=34962,bounds=True),
                     'NORMAL':scene.store(normal,'VEC3',target=34962),
                     'COLOR_0':scene.store(colors,'VEC4',5123,34962,normalized=True)}
+        if parent>=0 and scene.doc['nodes'][parent]['name'].startswith('CTRL · startled eye'):
+            side=1 if scene.doc['nodes'][parent]['name'].endswith('.001') else -1
+            samples=wide_eye_lift(xyz,side)
+            attributes['_LID_PITCH']=scene.store(samples,'VEC3',target=34962)
         if parent==-1:
             def smooth(x):
                 v=np.clip(x,0.,1.)

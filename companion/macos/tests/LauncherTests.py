@@ -2,6 +2,7 @@
 from hashlib import sha256
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -46,7 +47,7 @@ open_fixture() {
 '''
 
 
-def test_launcher():
+def test_launcher(live=False):
     with tempfile.TemporaryDirectory(prefix='雪美 · Mac ') as tmp:
         root = Path(tmp)
         files = {
@@ -58,6 +59,14 @@ def test_launcher():
             'Resources/Pointers/macOS-26-and-later/Animated/Strawberry-32pt.cape': b'fake cape',
         }
         body = SCRIPT
+        if live:
+            sys.path.insert(0, str(ROOT))
+            from live_build import launcher
+            body = launcher().decode()
+            assert '-D SNOWBERRY_LIVE' in body and '-framework WebKit' in body
+            assert 'Motion.swift Stage.swift Snowberry.swift' in body
+            files['Stage.swift'] = b'fake source'
+            files['Resources/Stage/berry.html'] = b'fake stage'
         for original, stub in [('uname -s', 'host'), ('/usr/bin/xcode-select', 'tools'),
                                ('/usr/bin/xcrun', 'compiler'), ('/usr/bin/plutil', 'true'),
                                ('/usr/bin/open', 'open_fixture')]:
@@ -116,4 +125,4 @@ def test_launcher():
 
 
 if __name__ == '__main__':
-    test_launcher()
+    test_launcher('--live' in sys.argv)

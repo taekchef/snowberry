@@ -33,8 +33,8 @@ def python(file,*args):
 
 def main():
     parser=ArgumentParser(description=__doc__)
-    choices=['model','render','reactions','optical','film','portrait','windows','studio',
-             'showcase','kit','verify','all','glb','linux','macos','pointers','homepage','companions']
+    choices=['model','garden','webgl','render','reactions','optical','film','portrait','windows','studio',
+             'showcase','kit','verify','all','glb','linux','macos','pointers','homepage','companions','live_macos','viewer']
     parser.add_argument('targets',nargs='+',choices=choices)
     parser.add_argument('--build',type=Path,default=ROOT/'build',help='intermediate outputs')
     parser.add_argument('--dist',type=Path,default=ROOT/'dist',help='delivery directory')
@@ -53,7 +53,7 @@ def main():
         parser.error('Pass an existing .blend and select a single --outfit')
     if opt.saved_scene and 'optical' in opt.targets:
         parser.error('Optical size is generated from the procedural rig. Omit optical for a custom scene.')
-    if opt.outfit!='all' and set(opt.targets)&{'studio','verify','all','showcase','linux','macos','homepage','companions'}:
+    if opt.outfit!='all' and set(opt.targets)&{'studio','verify','all','showcase','linux','macos','homepage','companions','live_macos','viewer'}:
         parser.error('This package or check uses all outfits')
     build, release = opt.build.resolve(), opt.dist.resolve()
     cache=(opt.cache or build).resolve()
@@ -125,6 +125,21 @@ def main():
                 blender('turntable.py','--costume',outfit,'--out',raw,'--mode',mode,
                         '--size',edge,'--samples',samples,*resume)
                 clean(raw/mode,dest/mode)
+        garden()
+
+    def webgl():
+        """Bake all 64 clips directly from the live GLBs into a clean cache."""
+        if cache != build or opt.saved_scene:
+            parser.error('WebGL renders read the exported GLBs in --build/model and use --build as cache')
+        python('src/render_webgl.py','--build',build,'--outfits',*variants,*resume)
+        for outfit in variants:
+            folder = build/outfit
+            python('tests/check_renders.py',folder/'finished','--mode','webgl')
+            python('tests/check_renders.py',folder/'reactions','--mode','reactions')
+            shutil.copyfile(folder/'portrait/portrait.png',release/(OUTFITS[outfit][3]+'-Front.png'))
+
+    def garden():
+        """Render just the scenery for a WebGL build or a full Cycles build."""
         for prop,edge,samples in [('stage',1536,40),('berry',576,32),('flower',432,28)]:
             if opt.resume and (build/'garden_raw'/(prop+'.png')).is_file():
                 continue
@@ -165,6 +180,19 @@ def main():
             python('src/'+exporter+'.py','--windows',tools,'--name','Strawberry',
                    '--out',release/('Snowberry-Pointers-'+filename))
 
+    def live_macos():
+        frames = build/'mac-frames'
+        models = build/'model'
+        themes = release/'Snowberry-Pointers-macOS.zip'
+        if not themes.is_file():
+            parser.error('Run the pointers target before live_macos')
+        for script in ('render_frames', 'render_icon'):
+            python('companion/macos/'+script+'.py','--models',models,'--out',frames)
+        python('companion/macos/live_build.py','--release','--pointers',themes,
+               '--models',models,'--frames',frames,'--out',release/'Snowberry-Companion-macOS.zip')
+        python('companion/macos/check.py','--build',build,'--dist',release,'--frames',frames,
+               '--pointers',themes)
+
     def companions():
         """Package the pointer and the follower together for each desktop."""
         tools = {
@@ -175,6 +203,9 @@ def main():
         for platform, tool in tools.items():
             if not tool.exists():
                 parser.error('Run the pointers target before companions')
+            if platform=='macos':
+                live_macos()
+                continue
             options=['--native',build] if platform=='linux' else []
             python(f'companion/{platform}/build.py','--build',cache,'--dist',release,'--pointers',tool,*options)
         python('tests/companion_win.py','--zip',release/'Snowberry-Companion-Windows.zip',
@@ -182,7 +213,6 @@ def main():
         python('companion/linux/test_motion.py')
         python('companion/linux/check_package.py',release/'Snowberry-Companion-Linux.tar.gz',
                '--build',cache,'--native',build,'--pointers',tools['linux'])
-        python('companion/macos/check.py','--build',cache,'--dist',release,'--pointers',tools['macos'])
 
     def homepage():
         """Build both the static site and an offline double-clickable ZIP."""
@@ -232,6 +262,25 @@ def main():
             copy_kit(Path(stage))
             shutil.copyfile(Path(stage)/'Snowberry-Maker.html',release/'Snowberry-Maker.html')
             archive(Path(stage),portable,'Snowberry-CursorKit/')
+
+    def viewer():
+        """Standalone offline viewer, without the extra Cycles studio passes."""
+        from model_view import thumbnails, tools, pack, REACTIONS
+        from atlas import static_files
+        from scene_packet import build as write_scene
+        with TemporaryDirectory(dir=build) as temp:
+            stage=Path(temp)
+            shutil.copytree(ROOT/'web',stage,dirs_exist_ok=True)
+            media=stage/'media'
+            static_files(media)
+            (media/'reactions.js').write_text('window.Snowberry.reactions='+
+                json.dumps(REACTIONS,ensure_ascii=False,separators=(',',':'))+';\n',encoding='utf-8')
+            thumbnails(cache,stage)
+            for part in variants:
+                write_scene(build/'model'/part/'Snowberry.glb',media/part/'scene.js',part)
+            tools(stage)
+            pack(stage,release/'Snowberry-3D.html')
+        python('src/release.py','viewer','--build',build,'--dist',release)
 
     def studio():
         if not all((build/'model'/part/'Snowberry.blend').is_file() for part in variants):
@@ -290,8 +339,8 @@ def main():
         if node and int(subprocess.check_output([node,'-p','process.versions.node.split(".")[0]']))>=18:
             run(node,'tests/check_pose_bounds.js',build/'model')
 
-    tasks={fn.__name__:fn for fn in (model,render,reactions,optical,film,portrait,windows,
-                                     linux,macos,pointers,studio,showcase,kit,verify,glb,homepage,companions)}
+    tasks={fn.__name__:fn for fn in (model,garden,webgl,live_macos,render,reactions,optical,film,portrait,windows,
+                                     linux,macos,pointers,viewer,studio,showcase,kit,verify,glb,homepage,companions)}
     order=['model','glb','render','reactions','optical','film','portrait','windows','linux',
            'macos','pointers','companions','homepage','studio','verify','showcase']
     for key in (order if 'all' in opt.targets else opt.targets):

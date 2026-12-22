@@ -104,7 +104,7 @@ def windows():
        '看到草莓和跟着跑的雪美，就可以玩了。点屏幕右下角时钟旁的雪美头像，再点「换装」。'
        '找不到头像，就点小箭头 ⌃ 或再双击一次 <b>Snowberry.exe</b>。'),
     ],[
-      ('下次怎么开？','双击解压后的 Snowberry.exe，保留这个文件夹就好。'),
+      ('下次怎么开？','双击解压后的 Snowberry.exe。升级时先退出旧版，解压到新文件夹。'),
       ('怎么关掉？','点右下角的雪美头像 → 退出雪美，原指针会回来。'),
       ('看到了安全提示？','程序尚未签名。请核对下载来源和安全提示。不确定时先取消，别关闭系统防护。'),
       ('只能看到草莓？','先退出全屏。在头像菜单里选择「继续跟随」。若只有「暂停跟随」，说明跟随已经打开。'),
@@ -115,7 +115,7 @@ def macos():
     return [
       (archive('macOS'),'在「下载」里找到雪美',
        '打开访达，点左边的「下载」。双击 <code>'+package('macOS')+'</code>。'
-       '如果已经有同名文件夹，直接打开它。'),
+       '已自动解压就打开文件夹。升级时先退出旧版，解压到新文件夹。'),
       (launch('macOS'),'第一次打开这个文件',
        '在解压后的文件夹里双击 <b>Snowberry.command</b>。它会打开「终端」，'
        '用苹果的工具在你的 Mac 上生成雪美 App。'),
@@ -124,7 +124,7 @@ def macos():
        '如果弹出苹果的<a href="'+CLT+'">命令行工具</a>安装窗口，点「安装」。'
        '装好后再双击 <b>Snowberry.command</b>，按 Y 回车，等雪美出现。'),
       (tray('macOS'),'雪美跟上了，箭头还没变？',
-       '启动只开启跟随。要换箭头，先装 <a href="'+CAPE+'">Mousecape</a>。'
+       '默认开启实时 3D 跟随。要换箭头，先装 <a href="'+CAPE+'">Mousecape</a>。'
        '点屏幕顶部的雪美头像 → 草莓指针 → <b>导入到 Mousecape</b>。'),
       (apply_theme('macOS'),'选中草莓，再点应用',
        '在 Mousecape 里选中 <b>Snowberry Strawberry</b>，点 <b>Capes → Apply Cape</b>。'
@@ -154,7 +154,7 @@ def linux():
        '点「装扮」给她换衣服。把面板和终端都最小化，别关掉。'
        '如果看到的是「给雪美挑件衣服」，请看下一步。'),
       (apply_theme('Linux'),'只看到「给雪美挑件衣服」？',
-       '挑好衣服，点「安装雪美指针」。到 KDE「系统设置 → 光标」或 GNOME「优化 → 外观 → 光标」选 Snowberry。'
+       '挑好衣服，点「安装雪美指针」。到 KDE「系统设置 → 光标」或 GNOME「优化 → 外观 → 光标」选带 3.7.0 的 Snowberry 主题。'
        '在 Wayland 下雪美会随指针一起移动，独立跟跑和手势需要 X11。'),
     ],[
       ('下次怎么开？','要让她跟跑，就在同一文件夹里重新运行命令。已经选好的系统主题会保留。'),
@@ -189,7 +189,7 @@ def guide(system, local=False, bundled=False):
     if local:
         where = '在 Snowberry-Preview 文件夹旁' if bundled else '在电脑上保存桌面包的位置'
         last = {'Windows':'右键点它，选「全部提取」，再点「提取」。',
-                'macOS':'双击解压。如果已经有同名文件夹，直接打开它。',
+                'macOS':'双击解压。已自动解压就打开文件夹。升级时先退出旧版，解压到新文件夹。',
                 'Linux':'右键点它，选「解压到此处」。'}[system]
         diagram=steps[0][0].replace('>下载<','>桌面包<')
         steps[0] = (diagram, '找到并解压桌面包',
@@ -207,7 +207,7 @@ def guide(system, local=False, bundled=False):
     if local:
         manual=f'{system}.txt'
     back_label='回到预览' if local else '回到下载'
-    paper = ('<span class="on-paper">Snowberry 3.2 · 本地预览</span>' if local else
+    paper = ('<span class="on-paper">Snowberry 3.7 · 本地预览</span>' if local else
              f'<a href="{SITE}?os={system}#get" class="on-paper">taekchef.github.io/snowberry</a>')
     extra = '<script src="guide.js" defer></script>' if system=='Linux' else ''
     title = escape(system+' 使用图解')

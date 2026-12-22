@@ -308,7 +308,7 @@ def installation(page, name):
     expect(page.locator('[data-os][aria-pressed=true]')).to_have_attribute('data-os',name)
     link=page.locator('#choices .fetch')
     ext='tar.gz' if name=='Linux' else 'zip'
-    target='https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/'
+    target='https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/'
     expect(link).to_have_count(1)
     local=page.locator('html').get_attribute('data-local')
     file=f'Snowberry-Companion-{name}.{ext}'
@@ -318,7 +318,7 @@ def installation(page, name):
     else:
         expect(page.locator('#fit-share')).to_be_hidden()
         expect(page.locator('#all-releases')).to_be_hidden()
-        expect(page.locator('a[href*="v3.2.0"]')).to_have_count(0)
+        expect(page.locator('a[href*="v3.7.0"]')).to_have_count(0)
         if local=='../':
             expect(link).to_have_attribute('href','../'+file)
             expect(link).to_have_attribute('download',file)

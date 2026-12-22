@@ -1,7 +1,7 @@
-Snowberry 3.2  ·  雪美的草莓指针
+Snowberry 3.7  ·  雪美的草莓指针
 
 在线试用和下载    https://taekchef.github.io/snowberry/
-图解与校验值      https://github.com/taekchef/snowberry/releases/tag/v3.2.0
+图解与校验值      https://github.com/taekchef/snowberry/releases/tag/v3.7.0
 
 先看看
   打开 Snowberry-Play.html，点一个表情、换件衣服，试试在草地上画颗心。
@@ -20,7 +20,9 @@ Snowberry 3.2  ·  雪美的草莓指针
   macOS 12 起，实验版
     解压 Snowberry-Companion-macOS.zip，双击 Snowberry.command，按 Y 再回车。
     如果提示需要苹果命令行工具，按提示安装，完成后再双击一次，按 Y 回车。
-    以后打开 Snowberry.app 即可。配套指针需另装 Mousecape，手动导入并应用。
+    以后打开 Snowberry.app 即可。默认使用实时 3D，也可从菜单切换到逐帧动画。
+    需要草莓指针时，另装 Mousecape。点菜单栏雪美 → 草莓指针 → 导入到 Mousecape。
+    选中 Snowberry Strawberry，点 Capes → Apply Cape。已用草莓指针可以跳过。
     在 Mousecape 按 ⌘R 可以恢复默认指针，之后从菜单栏退出雪美。
     此版本需要在本机编译，尚未在 Mac 上实测。
 
@@ -28,7 +30,7 @@ Snowberry 3.2  ·  雪美的草莓指针
     解压 Snowberry-Companion-Linux.tar.gz。在有 Snowberry.sh 的文件夹打开终端。
     输入 sh ./Snowberry.sh 再回车。需要 Python 3、GTK 3 和 PyGObject。
     X11 会启动跟随和草莓指针。终端可以最小化，别关掉。想关闭时点「退出」。
-    Wayland 只支持系统指针。选「安装雪美指针」，再到系统设置里选 Snowberry。
+    Wayland 只支持系统指针。选「安装雪美指针」，再到系统设置里选带 3.7.0 的 Snowberry 主题。
     选回原主题即可恢复。
 
 试一试

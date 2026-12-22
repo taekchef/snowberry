@@ -18,11 +18,11 @@ def palette(small=False):
         cream=fleece("Snow · fur", "fff7f4", vertex=False),
         face=fleece("Snow · peach", "fff8f4", glow=.203, density=57, spread=.176, loft=.045),
         inner=fleece("Ear · velvet", "ff61a3", glow=.218, density=54, spread=.176, loft=.061),
-        dark=painted("Plum ink", "55152e"),
+        dark=painted("Plum ink", "361f30"),
         glass=painted("Eye · painted gradient", "411631", vertex=True),
         iris=painted("Violet", "43192a"),
         catch=painted("Eye · white", "ffffff", vertex=True),
-        lip=painted("Chestnut", "762e31" if small else "903c3d"),
+        lip=painted("Chestnut", "762e31" if small else "983f41"),
         frown=painted("Mouth · frown shade", "942e29", vertex=True),
         mouth=painted("Mouth · inside", "6a2531"),
         tongue=painted("Tongue", "ff9691"),
@@ -34,9 +34,9 @@ def palette(small=False):
         knit=jersey(),
         sleeve=jersey("Daisy · raglan", "d31736", 16),
         rib=fleece("Knit · seam", "c01a35", vertex=False),
-        thread=threadwork("Cotton · petals","ffeecd",.191,1),
-        floss=threadwork("Cotton · saffron","ffbb1e",.280,1),
-        emerald=threadwork("Cotton · leaves","078e62",.265,1),
+        thread=threadwork("Cotton · petals","f4e2c9",.191,1),
+        floss=threadwork("Cotton · saffron","e9a312",.280,1),
+        emerald=threadwork("Cotton · leaves","027f60",.265,1),
         china=material("Porcelain white", "fffdfa", .31, .22, emissive=.3),
         lilac=material("Periwinkle", "8e89e9", .52),
         cheek=material("Pink lemonade", "ff8e9a", .62),
@@ -101,6 +101,9 @@ class Flurry:
                 tailor.sleeve(shoulder, m)
         self.neck = pivot("CTRL · neck", self.body, (0, -.013, CENTER-.703))
         self.head = pivot("CTRL · head", self.neck, (0, 0, .703))
+        # Leave a narrow line of collar visible under the jaw, even in
+        # a front view. Scale the entire assembly including the paint.
+        self.head.scale = (0.976,)*3
         grid("Flurry · sculpt", 192, 136, head_point, m['face'], self.head, color=fur_color,
              cap=True)
         self.ears = [ear(self.head, m, side) for side in (-1, 1)]
@@ -129,6 +132,6 @@ class Flurry:
             self.hat = self.top = None
         else:
             for side, ear_node in zip((-1, 1), self.ears):
-                ear_node.location.x += .032*side
-                ear_node.location.y += .05
+                ear_node.location.x += .018*side
+                ear_node.location.y += .012
             self.hat, self.top = berry_hat(self.head, m)

@@ -18,6 +18,7 @@ POINTERS = 'Snowberry-Pointers-Linux.tar.gz'
 THEME = 'Snowberry-Strawberry'
 PREFIX = 'Snowberry-Pointers-Linux/'+THEME+'/'
 BAD_PACK = '指针文件不完整，请重新解压。'
+VERSION = '3.7.0'
 
 
 def theme_id(outfit=None):
@@ -25,7 +26,22 @@ def theme_id(outfit=None):
         return THEME
     if not re.fullmatch('[a-z]{1,24}', outfit):
         raise ValueError('装扮名称无效。')
-    return 'Snowberry-'+outfit.title()+'-Mini'
+    # A new character can be installed alongside the previous one. The plain
+    # strawberry pointer keeps its original, version-independent name.
+    return f'Snowberry-{outfit.title()}-Mini-{VERSION}'
+
+
+def character_theme(name, outfits):
+    """Recognise original, static and versioned companion themes on X11."""
+    if not name:
+        return False
+    base = re.sub(r'-Mini-[0-9]+\.[0-9]+\.[0-9]+$', '-Mini', name)
+    return any(base == 'Snowberry-'+outfit.title()+suffix
+               for outfit in outfits for suffix in ('', '-Mini', '-Still'))
+
+
+def theme_label(outfit, label=None):
+    return f'Snowberry · {label or outfit.title()} {VERSION}' if outfit else 'Snowberry Strawberry'
 
 
 def theme_path(root, outfit=None):
@@ -118,7 +134,7 @@ def install(archive, outfit=None):
 
 
 def next_step(outfit=None, label=None):
-    name = ('Snowberry · '+(label or outfit.title())) if outfit else 'Snowberry Strawberry'
+    name = theme_label(outfit, label)
     desktops = os.environ.get('XDG_CURRENT_DESKTOP', '').upper().split(':')
     if 'KDE' in desktops:
         return f'到「系统设置 → 光标」选「{name}」。'
@@ -139,6 +155,7 @@ def install_cli(root, outfit=None):
 
 if __name__ == '__main__':
     parser = ArgumentParser(description='只为当前用户安装 Xcursor 主题')
+    parser.add_argument('--version', action='version', version='Snowberry '+VERSION)
     parser.add_argument('--install-pointer', action='store_true', required=True)
     parser.add_argument('--outfit', help='指定雪美的装扮，留空仅安装草莓图标')
     args = parser.parse_args()

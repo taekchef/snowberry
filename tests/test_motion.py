@@ -37,6 +37,17 @@ class PoseTests(unittest.TestCase):
                 else:
                     self.assertAlmostEqual(value,last[key],msg=(k,key))
 
+    def test_nap_settles_into_the_shoulder(self):
+        # Both breaths should lower the head with the tilt, then lift clear.
+        samples = [pose('nap', i/288) for i in range(288)]
+        for a,b in ((0,144), (144,288)):
+            low = max(samples[a:b], key=lambda p: p.neck_drop)
+            self.assertIs(low,min(samples[a:b], key=lambda p: p.tilt))
+            self.assertTrue(.017 < low.neck_drop < .044)
+        self.assertLess(samples[144].neck_drop,.001)
+        self.assertLess(max(abs(a.neck_drop-b.neck_drop)
+                            for a,b in zip(samples,samples[1:]+samples[:1])),.001)
+
     def test_distinct(self):
         # Compare a few evenly distributed pose samples per clip.
         def signature(k):

@@ -55,7 +55,7 @@ def probe(root, xwd, scale, cursor_size):
     sys.path.insert(0, str(root))
     from snowberry import Gtk, Gdk, GdkPixbuf, GLib, Sprites, Controller, options, offer_install
     from cursor_names import ACTIVE
-    from pointer_pack import read_theme, install, next_step, THEME, theme_id, theme_path
+    from pointer_pack import read_theme, install, next_step, THEME, theme_id, theme_label, theme_path
     from shape import signature
     import preferences
 
@@ -231,6 +231,8 @@ def probe(root, xwd, scale, cursor_size):
         assert not other.play.get_sensitive() and not other.pointer.get_sensitive()
         settings.set_property('gtk-cursor-theme-name', 'Snowberry-Daisy-Still')
         assert not other.play.get_sensitive()
+        settings.set_property('gtk-cursor-theme-name', theme_id('lilac'))
+        assert not other.play.get_sensitive() and not other.pointer.get_sensitive()
         settings.set_property('gtk-cursor-theme-name', 'Snowberry-Strawberry')
         assert other.play.get_sensitive()
         other.remember.set_active(True)
@@ -306,16 +308,28 @@ def probe(root, xwd, scale, cursor_size):
         actions.append('timeout')
         return False
 
+    # Simulate an existing installation in this isolated user's directories.
+    # Upgrading must leave both the previous theme and its legacy link intact.
+    icons = Path(os.environ['XDG_DATA_HOME'])/'icons'
+    previous = icons/'Snowberry-Sailor-Mini'
+    previous.mkdir(parents=True)
+    (previous/'index.theme').write_bytes(b'old')
+    link = Path.home()/'.icons'/previous.name
+    link.parent.mkdir(exist_ok=True)
+    link.symlink_to(previous, target_is_directory=True)
     GLib.idle_add(choose)
     GLib.timeout_add(60, finish)
     guard = GLib.timeout_add_seconds(30, abort)
     assert offer_install('Wayland 仅支持系统指针。', root, selected='berry') == 0
     assert actions == ['安装雪美指针', '完成'], actions
     GLib.source_remove(guard)
-    icons = Path(os.environ['XDG_DATA_HOME'])/'icons'
     chosen = icons/theme_id('sailor')
+    assert chosen != previous and link.is_symlink() and link.samefile(previous)
+    assert (previous/'index.theme').read_bytes() == b'old'
     with patch.dict(os.environ, XDG_CURRENT_DESKTOP='ubuntu:GNOME'):
-        assert '优化 → 外观 → 光标' in next_step('sailor', assets.outfits['sailor'])
+        label = assets.outfits['sailor']
+        hint = next_step('sailor', label)
+        assert '优化 → 外观 → 光标' in hint and theme_label('sailor', label) in hint
     with patch.dict(os.environ, XDG_CURRENT_DESKTOP='KDE'):
         assert '系统设置 → 光标' in next_step()
     assert not (icons/theme_id('berry')).exists()

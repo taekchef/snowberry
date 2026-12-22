@@ -78,7 +78,7 @@ def sleeve(shoulder, m):
 
 
 def accessory(head, m):
-    hat = pivot('CTRL · sailor cap', head, (0, -.141, .908))
+    hat = pivot('CTRL · sailor cap', head, (0, -.141, .976))
     lathe('Cap · soft crown', [
         (.001, -.047), (.342, -.044), (.390, -.015), (.403, .034),
         (.421, .14), (.448, .312), (.455, .373), (.440, .411),

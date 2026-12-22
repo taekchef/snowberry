@@ -61,7 +61,7 @@ def paint(cache, dest):
     for look, path, clip, frame, edge, xy in [
             ('daisy', 'finished', 'spin', 44, 515, (974, 291)),
             ('berry', 'reactions', 'joy', 9, 438, (705, 351))]:
-        shadow(card, xy, edge, clip, frame)
+        shadow(card, xy, edge, clip, frame, folder=cache/look)
         with Image.open(cache/look/path/clip/f'{frame:03}.png') as image:
             center(card, shrink(image, edge), xy)
     orbit = vector("""<svg xmlns="http://www.w3.org/2000/svg" width="677" height="168"

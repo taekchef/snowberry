@@ -1,8 +1,10 @@
 # Snowberry · 雪美的草莓指针
 
+[3.7 的新变化](docs/MOTION-PREVIEW.md) · [看五套衣服的动作演示](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/Snowberry-Motion-Preview.mp4) · [转一圈看脸型](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/Snowberry-Orbit.mp4)
+
 轻轻挪动鼠标，雪美迈着小碎步。斜着往上提，她踮起脚来够你。松开鼠标，画一颗爱心，等她回你一个飞吻。
 
-**[官网试用](https://taekchef.github.io/snowberry/)**　·　[带她回家](https://taekchef.github.io/snowberry/#get)　·　[3D 工坊](https://taekchef.github.io/snowberry/studio.html?outfit=honey&clip=love)　·　[3.2 下载与更新](https://github.com/taekchef/snowberry/releases/tag/v3.2.0)　·　[English](docs/EN.md)
+**[官网试用](https://taekchef.github.io/snowberry/)**　·　[带她回家](https://taekchef.github.io/snowberry/#get)　·　[3D 工坊](https://taekchef.github.io/snowberry/studio.html?outfit=honey&clip=love)　·　[3.7 下载与更新](https://github.com/taekchef/snowberry/releases/tag/v3.7.0)　·　[English](docs/EN.md)
 
 <picture>
   <source media="(max-width: 600px)" srcset="docs/looks-mobile.png">
@@ -15,19 +17,19 @@
 - **[试试跟随](https://taekchef.github.io/snowberry/?follow=1&outfit=sailor)**　斜着挪、按住拖、松开手。在[动作图鉴](https://taekchef.github.io/snowberry/#actions)里换衣、慢放或逐帧看。
 - **[照着画手势](https://taekchef.github.io/snowberry/moves.html)**　画爱心、圆圈、大写 Z，或者晃两下。
 
-[下载离线小剧场](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Play.html) · [离线 3D 查看器](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-3D.zip) · [四页安装图解](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Guide.pdf) · [64 个动作](docs/ACTIONS.md) · [造型参考](docs/REFERENCES.md)
+[下载离线小剧场](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/Snowberry-Play.html) · [离线 3D 查看器](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/Snowberry-3D.zip) · [四页安装图解](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/Snowberry-Guide.pdf) · [64 个动作](docs/ACTIONS.md) · [造型参考](docs/REFERENCES.md)
 
 ## 带她回家
 
-按电脑系统下载一个包，里面已有草莓指针和桌面跟随。请先核对[来源与校验值](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/SHA256SUMS.txt)，完整解压后再运行。
+按电脑系统下载一个包，里面已有草莓指针和桌面跟随。请先核对[来源与校验值](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/SHA256SUMS.txt)，完整解压后再运行。
 
 | 系统 | 打开方式 | 恢复原指针 |
 | --- | --- | --- |
-| [Windows 10 / 11 x64](companion/windows/README.md) · [看图](docs/guide-Windows.png) | 解压 [`Snowberry-Companion-Windows.zip`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Companion-Windows.zip)，在 `Snowberry-Companion` 中双击 `Snowberry.exe`。未签名，无需管理员权限。 | 任务栏右下角点雪美 → 退出雪美 |
-| [macOS 12+ 实验版](companion/macos/README.md) · [看图](docs/guide-macOS.png) | 解压 [`Snowberry-Companion-macOS.zip`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Companion-macOS.zip)，首次双击 `Snowberry.command`，确认后按 Y 回车。按提示安装 Apple 命令行工具后重新运行。启动只开启跟随。另装 [Mousecape](https://github.com/alexzielenski/Mousecape/releases)，点菜单栏雪美 → 草莓指针 → 导入到 Mousecape，选中 Snowberry Strawberry，点 **Capes → Apply Cape**。 | 在 Mousecape 按 ⌘R 恢复默认指针，再从菜单栏退出雪美 |
-| [Linux](companion/linux/README.md) · [看图](docs/guide-Linux.png) | 解压 [`Snowberry-Companion-Linux.tar.gz`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-Companion-Linux.tar.gz)，在有 `Snowberry.sh` 的文件夹打开终端，运行 `sh ./Snowberry.sh`。需要 Python 3、GTK 3 和 PyGObject。 | X11 点「退出」。Wayland 在系统设置中切回原主题 |
+| [Windows 10 / 11 x64](companion/windows/README.md) · [看图](docs/guide-Windows.png) | 解压 [`Snowberry-Companion-Windows.zip`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/Snowberry-Companion-Windows.zip)，在 `Snowberry-Companion` 中双击 `Snowberry.exe`。未签名，无需管理员权限。 | 任务栏右下角点雪美 → 退出雪美 |
+| [macOS 12+ 实验版](companion/macos/README.md) · [看图](docs/guide-macOS.png) | 解压 [`Snowberry-Companion-macOS.zip`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/Snowberry-Companion-macOS.zip)，首次双击 `Snowberry.command`，确认后按 Y 回车。按提示安装 Apple 命令行工具后重新运行。启动只开启跟随。另装 [Mousecape](https://github.com/alexzielenski/Mousecape/releases)，点菜单栏雪美 → 草莓指针 → 导入到 Mousecape，选中 Snowberry Strawberry，点 **Capes → Apply Cape**。 | 在 Mousecape 按 ⌘R 恢复默认指针，再从菜单栏退出雪美 |
+| [Linux](companion/linux/README.md) · [看图](docs/guide-Linux.png) | 解压 [`Snowberry-Companion-Linux.tar.gz`](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/Snowberry-Companion-Linux.tar.gz)，在有 `Snowberry.sh` 的文件夹打开终端，运行 `sh ./Snowberry.sh`。需要 Python 3、GTK 3 和 PyGObject。 | X11 点「退出」。Wayland 在系统设置中切回原主题 |
 
-**从体验版升级**　退出旧版，完整解压到新文件夹。Mac 用户重新运行新文件夹里的 `Snowberry.command`。已经应用的纯草莓主题可以继续用，无需重新导入。
+**升级到 3.7**　退出旧版，完整解压到新文件夹。Mac 用户重新运行新文件夹里的 `Snowberry.command`。已应用的纯草莓主题可以继续用。Mac 默认开启「实时 3D」，关掉就能切到逐帧动画。Wayland 请在系统光标设置里选带 3.7.0 的雪美主题。
 
 macOS 版需要在本机编译，尚待实机验证。Linux 在 **X11** 下提供跟随和手势，**Wayland** 下可安装包含雪美的系统指针主题。个别程序自绘指针，可能看不到主题。若此前装了带雪美的旧指针，先切回原方案，以免出现两只。
 
@@ -47,7 +49,7 @@ macOS 版需要在本机编译，尚待实机验证。Linux 在 **X11** 下提�
 
 ## 用自己的角色
 
-[下载通用工具包](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.2.0/Snowberry-CursorKit.zip)，内附草莓示例。打开 `Snowberry-Maker.html`，导入自己有权使用的透明图像即可制作指针。[工具文档](docs/ENGINE.md) 介绍离线工坊和命令行用法。
+[下载通用工具包](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/Snowberry-CursorKit.zip)，内附草莓示例。打开 `Snowberry-Maker.html`，导入自己有权使用的透明图像即可制作指针。[工具文档](docs/ENGINE.md) 介绍离线工坊和命令行用法。
 
 ```sh
 python -m pip install -r requirements.txt
@@ -63,16 +65,16 @@ python tests/validate.py build/windows --partial
 
 ```sh
 python -m pip install -r requirements-render.txt -r requirements-browser.txt
-python -m playwright install chromium
+python -m playwright install chromium webkit
 python make.py glb
 python site/play.py
 ```
 
-继续生成可编辑工程、透明动画、系统指针、本地网页和各平台的桌面包。桌面程序的构建与验证还需要对应的编译器和系统依赖，详见 [构建与验证](docs/VERIFY.md)。生成文件默认写入 `dist/`。
+要复现 3.7，使用干净的构建目录，或从[附五套模型的源码包](https://raw.githubusercontent.com/taekchef/snowberry/downloads/v3.7.0/Snowberry-Source-Models.zip)开始，按[发布构建步骤](docs/MOTION-PREVIEW.md)生成可编辑工程、动画、指针和网页。桌面程序的构建与验证还需要对应的编译器和系统依赖，详见 [构建与验证](docs/VERIFY.md)。生成文件默认写入 `dist/`。
 
 ```sh
-python make.py model portrait reactions render optical --resume
-python make.py windows linux macos pointers
+python make.py model garden webgl --resume
+python make.py windows pointers
 python site/build.py --sampler dist/Snowberry-Play.html --offline dist/Snowberry-Preview.zip
 python make.py companions
 ```

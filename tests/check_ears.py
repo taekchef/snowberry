@@ -63,6 +63,26 @@ def visible(head, ears, angle):
     return np.array(hits)
 
 
+def check_rear(tree):
+    """The ear lining must not produce a second hollow on the back."""
+    # Read chords on the unposed mesh in ear space. Each midpoint should
+    # be closer to a viewer behind the ear than the chord joining its ends.
+    # Off-centre probes catch a ridge caused by folding the entire rim back.
+    cast = tree.ray_cast
+    minimum = float('inf')
+    for angle in range(0,180,18):
+        c, s = cos(radians(angle)), sin(radians(angle))
+        for offset in (-.16, -.08, 0., .08, .16):
+            def depth(u):
+                origin = (u*c-offset*s, u*s+offset*c, -1.)
+                return cast(origin, (0.,0.,1.))[3]
+            for x in (-.15, -.075, 0., .075, .15):
+                a,b,d = [depth(u) for u in (x-.12, x, x+.12)]
+                assert None not in (a,b,d), (angle,offset,x)
+                minimum = min(minimum, (a+d)*.5-b)
+    assert minimum > .003, ('ear back dimple', minimum)
+
+
 def cap_clearance(scene, ear, xyz):
     """Check whether the strawberry cap hides the centre of the lining."""
     hat = 'CTRL · strawberry hat'
@@ -95,7 +115,8 @@ def check(path):
     for tag, side in [('L', -1), ('R', 1)]:
         name = 'CTRL · ear '+tag
         matrix = scene.transform(name, 'CTRL · head')
-        xyz = scene.surface(name, 'Velvet')[2]
+        ear, _, xyz = scene.surface(name, 'Velvet')
+        check_rear(ear)
         contact = seam(head, xyz, matrix, side)
         frame = np.unravel_index(np.argmin(contact), contact.shape)[0]
         print(f'{path.name} ear {tag} across {len(contact)-1} poses and bind: '
@@ -106,6 +127,7 @@ def check(path):
 
     front = visible(head, ears, 0)
     print('Front lining samples', front)
+    assert not visible(head, ears, 180).any(), 'Pink lining visible from behind'
     assert front.min() >= 500 and abs(front[0]-front[1]) < 15
     for s in [-1, 1]:
         turned = visible(head, ears, s*70)/front
@@ -114,7 +136,7 @@ def check(path):
         # At an oblique angle the lining narrows on both ears. The white
         # outer rim should eclipse the entire opening in exact profile.
         assert np.all((.09 < turned) & (turned < .4))
-        assert np.max(profile) < .015
+        assert not profile.any(), 'Pink lining visible in profile'
 
 
 if __name__ == '__main__':

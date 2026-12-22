@@ -51,7 +51,7 @@ def shelf(card, cache, outfits, cy, mobile):
         folder = cache/key
         icon, color, tool, clip, frame = LOOKS[key]
         with Image.open(folder/'portrait/portrait.png') as portrait:
-            shadow(card, (x, cy), edge, 'spin', 0)
+            shadow(card, (x, cy), edge, 'spin', 0, folder=folder)
             center(card, shrink(portrait, edge), (x, cy))
         width = font(size).getlength(LABELS[key])
         put(card, icon, 54, (x-width/2-8, label_y))

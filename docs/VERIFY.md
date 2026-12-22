@@ -2,9 +2,11 @@
 
 [返回项目首页](../README.md)
 
+[复现 3.7 的 WebGL 动画和桌面包](MOTION-PREVIEW.md) · [Mac 实时版](../companion/macos/BUILD.md)
+
 ## 环境
 
-使用 Blender 4.3.2 的后台模式、Python 3.12、Pillow、NumPy 和 resvg-py。普通图像导出安装 `requirements.txt`，Cycles 降噪还需 `requirements-render.txt`。浏览器测试用 `requirements-browser.txt` 和 Chromium。网页的几何检查使用 Node.js 18 或更新版本。视频演示用 FFmpeg（含 libx264）与 Noto Sans CJK，可通过环境变量 `SNOWBERRY_FONTS` 指向包含 `NotoSansCJK-Bold.ttc` 和 `NotoSansCJK-Regular.ttc` 的目录。
+使用 Blender 4.3.2 的后台模式、Python 3.12、Pillow、NumPy 和 resvg-py。普通图像导出安装 `requirements.txt`，Cycles 降噪还需 `requirements-render.txt`。浏览器测试用 `requirements-browser.txt`、Chromium 和 WebKit。网页的几何检查使用 Node.js 18 或更新版本。视频演示用 FFmpeg（含 libx264）与 Noto Sans CJK，可通过环境变量 `SNOWBERRY_FONTS` 指向包含 `NotoSansCJK-Bold.ttc` 和 `NotoSansCJK-Regular.ttc` 的目录。
 
 以下检查使用 Python 断言，请保持默认模式。长时间渲染可用 `--resume` 跳过已生成的帧。不要对改过模型的旧帧缓存使用此选项。
 
@@ -27,7 +29,7 @@ node tests/check_pose_bounds.js build/model --smooth
 
 [check_ears.py](../tests/check_ears.py) 从 GLB 读回网格和耳朵的动作。它在原帧及帧间检查每只耳根的三个连接点，再用渲染相机的方向检查草莓帽是否挡住耳窝中央。另在静止的头部坐标里，从正面、左右 70° 和左右 90° 投射平行射线，检查粉色内耳可见面积是否随转头缩小。这里测的是几何遮挡，实际画面还会受到俯仰、毛色与灯光的影响。
 
-`glb` 还会调用 [check_neck.py](../tests/check_neck.py)。每套衣服有 2,536 个姿势，先在下巴中央及周围 12 个点测量头与身体、衣领的交叠，再从正面、斜侧、侧面、背面和俯仰共八个视角检查头宽中央 40% 的五条纵线。五套合计 101,440 次姿势投影。它能发现交叠丢失、下颌过平和转头时下巴偏移过大的情况。灯光形成的暗线和脸型是否自然仍要看成片。
+`glb` 还会调用 [check_neck.py](../tests/check_neck.py)。每套衣服有 2,536 个姿势，先在下巴中央及周围 12 个点测量头与身体、衣领的交叠，再从正面、斜侧、侧面、背面和俯仰共 13 个视角检查头宽中央 40% 的五条纵线，包含桌面跟随视角。加上 `--smooth` 后每帧区间取四个时刻，五套合计 659,360 次姿势投影，另检查静止姿势。它能发现交叠丢失、下颌过平和转头时下巴偏移过大的情况。灯光形成的暗线和脸型是否自然仍要看成片。
 
 [check_brows.py](../tests/check_brows.py) 逐帧测量两条薄荷眉到额头表面的间距。普通和小尺寸模型都检查可见顶点和边缘渐隐三角形的重心。五套服装共用头部网格。指定 GLB 时，脚本还会直接读回导出的网格和旋转轨迹，在每对相邻帧之间多取三个时刻，包括循环末尾接回第一帧的过程。间距出现负值，说明有一部分眉毛陷进了额头。
 
@@ -74,7 +76,7 @@ python tests/follow/check.py --json > follow.json
 
 `python tests/check_renders.py build/berry/reactions --mode reactions` 会逐帧检查「悬空踢腿」的换向。把透明度加权的角色重心投影到 64 像素画布，分别衡量直接翻转、错开半个摆动周期翻转，以及翻转时恰好往前播放一帧的水平位移。后两项分别要求小于 2 和 3 像素。把 `berry` 换成 `daisy` 可以检查另一套衣服。此数值仅反映姿势切换，不含鼠标移动和窗口跟随距离。
 
-完成 `reactions`、`render`、`windows` 和 `pointers` 后即可构建桌面整合包。Windows 需要 MinGW-w64，macOS 的源码包由最终用户在本机完成最后一步编译。各目录的 README 列出依赖和使用方式。
+完成 `glb`、`webgl`、`windows` 和 `pointers` 后即可构建桌面整合包。`reactions` 和 `render` 可在另一目录生成 Cycles 版。Windows 需要 MinGW-w64，macOS 的源码包由最终用户在本机完成最后一步编译。各目录的 README 列出依赖和使用方式。
 
 ```sh
 python companion/windows/build.py --pointers build/pointer --smoke
@@ -82,8 +84,7 @@ python tests/companion_win.py --zip dist/Snowberry-Companion-Windows.zip --point
 python companion/linux/build.py --native build --pointers dist/Snowberry-Pointers-Linux.tar.gz
 python companion/linux/test_motion.py
 python companion/linux/check_package.py dist/Snowberry-Companion-Linux.tar.gz --build build --native build --pointers dist/Snowberry-Pointers-Linux.tar.gz
-python companion/macos/build.py --pointers dist/Snowberry-Pointers-macOS.zip
-python companion/macos/check.py --pointers dist/Snowberry-Pointers-macOS.zip
+python make.py live_macos
 ```
 
 可用 `python make.py pointers companions` 一次生成三种配套工具和跟随程序。Windows 编译器和资源编译器可分别用环境变量 `MINGW_CC` 和 `MINGW_WINDRES` 指定。要运行单独的 Windows 本机测试程序，请使用上面的 `--smoke`。
