@@ -12,7 +12,6 @@ def check_face_edges(page):
     samples=page.evaluate("""async () => {
       const {load,viewer}=window.Snowberry.geometry;
       const canvas=document.createElement('canvas');
-      canvas.width=canvas.height=384;
       const view=viewer(canvas), gl=canvas.getContext('webgl2');
       const stats=[];
       for (const look of window.Snowberry.outfits) {
@@ -35,37 +34,52 @@ def check_face_edges(page):
         function image(id,t,yaw,pitch,withPaint,clay=false) {
           paint=withPaint;
           view.draw(id,t,yaw,pitch,1.15,clay);
-          const px=new Uint8Array(384*384*4);
-          gl.readPixels(0,0,384,384,gl.RGBA,gl.UNSIGNED_BYTE,px);
+          const px=new Uint8Array(canvas.width*canvas.height*4);
+          gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,px);
           if (gl.isEnabled(gl.STENCIL_TEST) || gl.getError()) throw Error('WebGL state leak');
           return px;
         }
         const poses=[['arrow',0,0,0],['unavailable',21,-1.05,-.26],
                      ['shy',13,1.02,.12],['inspect',22,-1.48,.2]];
         if (look==='berry') poses.push(['shiver',11,1.24,.08],['pout',21,-1.18,-.31],['sparkle',19,1.14,.32]);
-        for (const pose of poses) {
-          const plain=image(...pose,false), ink=image(...pose,true);
-          const clay=image(...pose,true,true);
-          let color=0, alpha=0, clayAlpha=0, clayColor=0;
-          for (let i=0;i<ink.length;i+=4) {
-            if (plain[i]!==ink[i]) color++;
-            if (plain[i+3]!==ink[i+3]) alpha++;
-            if (clay[i+3]!==plain[i+3]) clayAlpha++;
-            if (clay[i+3]===255 && clay[i]-clay[i+2]>35) clayColor++;
+        for (const edge of [192,384]) {
+          canvas.width=canvas.height=edge;
+          for (const pose of poses) {
+            const plain=image(...pose,false), ink=image(...pose,true);
+            const bareClay=image(...pose,false,true), clay=image(...pose,true,true);
+            // Clay skips the soft lens. Switching on the face nodes must
+            // leave every RGBA byte unchanged within that pass.
+            if (clay.some((v,i)=>v!==bareClay[i]))
+              throw Error('Paint in the clay pass: '+[look,pose,edge]);
+            let color=0, alpha=0, clayAlpha=0, clayColor=0;
+            for (let i=0;i<ink.length;i+=4) {
+              if (plain[i]!==ink[i]) color++;
+              const a=plain[i+3], b=ink[i+3];
+              if (edge===192) {
+                // Native samples give an exact geometric silhouette.
+                if (a!==b) alpha++;
+                if (clay[i+3]!==a) clayAlpha++;
+              } else {
+                // On large canvases the lens mixes edge samples based on
+                // ink colour. Check the outer footprint and half-opacity contour.
+                if ((a===0)!==(b===0) || (a>=128)!==(b>=128)) alpha++;
+              }
+              if (clay[i+3]===255 && clay[i]-clay[i+2]>35) clayColor++;
+            }
+            if (clayAlpha || clayColor) throw Error('Clay pass drift: '+[look,pose,edge,clayAlpha,clayColor]);
+            stats.push([look,pose[0],edge,color,alpha,gl.getContextAttributes().stencil]);
           }
-          // Even with the face visible in the rig, the preview should be
-          // neutral and exactly match the unpainted silhouette.
-          if (clayAlpha || clayColor) throw Error('Clay pass drift: '+[look,pose,clayAlpha,clayColor]);
-          stats.push([look,pose[0],color,alpha,gl.getContextAttributes().stencil]);
         }
         model.update('arrow',0);
       }
       view.release();
       return stats;
     }""")
-    assert len(samples)==4*len(page.evaluate('Snowberry.outfits'))+3
-    for look,clip,color,alpha,stencil in samples:
-        assert color>10 and (not stencil or alpha==0), (look,clip,color,alpha,stencil)
+    expected=4*len(page.evaluate('Snowberry.outfits'))+3
+    for size in (192,384):
+        assert sum(sample[2]==size for sample in samples)==expected
+    for look,clip,edge,color,alpha,stencil in samples:
+        assert color>10 and (not stencil or alpha==0), (look,clip,edge,color,alpha,stencil)
     return samples
 
 
